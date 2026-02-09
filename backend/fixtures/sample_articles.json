@@ -1,0 +1,422 @@
+[
+  {
+    "model": "articles.article",
+    "pk": 1,
+    "fields": {
+      "source": 10,
+      "category": 2,
+      "title": "AI 반도체 수요 급증, 삼성전자 HBM 생산 확대",
+      "summary": "삼성전자가 HBM(고대역폭메모리) 생산 라인을 확대하며 AI 반도체 수요에 대응한다.",
+      "writer": "김기자",
+      "write_date": "2026-02-05T09:00:00+09:00",
+      "content": "삼성전자는 AI 반도체 시장의 급격한 성장에 대응하기 위해 HBM 생산 설비를 대폭 확대한다고 발표했다. 업계에 따르면 글로벌 AI 칩 수요는 2025년 대비 40% 이상 증가할 것으로 전망된다.",
+      "url": "https://www.etnews.com/sample/001",
+      "image_url": "https://img.etnews.com/sample/001.jpg",
+      "view_count": 1520,
+      "like_count": 45,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-05T09:00:00+09:00",
+      "updated_at": "2026-02-05T09:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 2,
+    "fields": {
+      "source": 2,
+      "category": 4,
+      "title": "한국은행, 기준금리 동결 결정",
+      "summary": "한국은행 금융통화위원회가 기준금리를 현 수준에서 동결하기로 결정했다.",
+      "writer": "이기자",
+      "write_date": "2026-02-05T10:30:00+09:00",
+      "content": "한국은행 금융통화위원회는 2월 통화정책방향 결정회의에서 기준금리를 현행 3.00%로 유지하기로 했다. 이창용 총재는 물가 안정 기조가 유지되고 있으나 환율 불확실성이 커 신중한 접근이 필요하다고 밝혔다.",
+      "url": "https://www.hankyung.com/sample/002",
+      "image_url": "https://img.hankyung.com/sample/002.jpg",
+      "view_count": 2340,
+      "like_count": 67,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-05T10:30:00+09:00",
+      "updated_at": "2026-02-05T10:30:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 3,
+    "fields": {
+      "source": 1,
+      "category": 6,
+      "title": "미중 무역 갈등 재점화, 반도체 수출 규제 강화",
+      "summary": "미국이 중국에 대한 반도체 수출 규제를 추가로 강화하며 무역 갈등이 심화되고 있다.",
+      "writer": "박기자",
+      "write_date": "2026-02-04T14:00:00+09:00",
+      "content": "미국 상무부는 중국에 대한 AI 관련 반도체 수출 규제를 한층 강화하는 새로운 조치를 발표했다. 이번 조치로 한국 반도체 기업들의 중국 사업에도 영향이 불가피할 전망이다.",
+      "url": "https://www.yna.co.kr/sample/003",
+      "image_url": "https://img.yna.co.kr/sample/003.jpg",
+      "view_count": 3100,
+      "like_count": 89,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-04T14:00:00+09:00",
+      "updated_at": "2026-02-04T14:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 4,
+    "fields": {
+      "source": 7,
+      "category": 12,
+      "title": "손흥민, 토트넘에서 시즌 15호 골 기록",
+      "summary": "손흥민이 프리미어리그 경기에서 시즌 15번째 골을 터뜨렸다.",
+      "writer": "최기자",
+      "write_date": "2026-02-04T08:00:00+09:00",
+      "content": "토트넘 핫스퍼의 손흥민이 홈 경기에서 시즌 15호 골을 기록했다. 후반 65분 상대 수비를 제치고 왼발 슛으로 골망을 흔들었다.",
+      "url": "https://news.sbs.co.kr/sample/004",
+      "image_url": "https://img.sbs.co.kr/sample/004.jpg",
+      "view_count": 5200,
+      "like_count": 210,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-04T08:00:00+09:00",
+      "updated_at": "2026-02-04T08:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 5,
+    "fields": {
+      "source": 3,
+      "category": 16,
+      "title": "여야 예산안 협상 타결, 추경 편성 논의 시작",
+      "summary": "여야가 2026년도 예산안 협상에 합의하고 추가경정예산 편성 논의에 착수했다.",
+      "writer": "정기자",
+      "write_date": "2026-02-03T16:00:00+09:00",
+      "content": "여야가 2026년도 예산안 처리에 최종 합의했다. 총 680조원 규모의 예산안이 국회 본회의를 통과했으며, 양당은 경기 부양을 위한 추가경정예산 편성 논의에도 착수하기로 했다.",
+      "url": "https://www.chosun.com/sample/005",
+      "image_url": "https://img.chosun.com/sample/005.jpg",
+      "view_count": 1890,
+      "like_count": 34,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-03T16:00:00+09:00",
+      "updated_at": "2026-02-03T16:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 6,
+    "fields": {
+      "source": 6,
+      "category": 11,
+      "title": "전기차 배터리 수출 사상 최대, LG에너지솔루션 선두",
+      "summary": "한국 전기차 배터리 수출이 역대 최대를 기록하며 LG에너지솔루션이 시장 점유율 1위를 유지했다.",
+      "writer": "한기자",
+      "write_date": "2026-02-03T11:00:00+09:00",
+      "content": "산업통상자원부에 따르면 1월 전기차 배터리 수출액이 전년 동기 대비 35% 증가한 45억 달러를 기록했다. LG에너지솔루션이 글로벌 시장 점유율 25%로 1위를 차지했다.",
+      "url": "https://www.mk.co.kr/sample/006",
+      "image_url": "https://img.mk.co.kr/sample/006.jpg",
+      "view_count": 980,
+      "like_count": 28,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-03T11:00:00+09:00",
+      "updated_at": "2026-02-03T11:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 7,
+    "fields": {
+      "source": 4,
+      "category": 3,
+      "title": "겨울철 독감 유행 주의보, 예방접종 권고",
+      "summary": "질병관리청이 겨울철 독감 유행 주의보를 발령하고 예방접종을 권고했다.",
+      "writer": "윤기자",
+      "write_date": "2026-02-02T13:00:00+09:00",
+      "content": "질병관리청은 최근 독감 의사환자 수가 급증함에 따라 독감 유행 주의보를 발령했다. 65세 이상 고령자와 만성질환자는 무료 예방접종을 받을 수 있으며, 손 씻기 등 개인위생 수칙 준수를 당부했다.",
+      "url": "https://www.joongang.co.kr/sample/007",
+      "image_url": "https://img.joongang.co.kr/sample/007.jpg",
+      "view_count": 760,
+      "like_count": 15,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-02T13:00:00+09:00",
+      "updated_at": "2026-02-02T13:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 8,
+    "fields": {
+      "source": 8,
+      "category": 5,
+      "title": "교육부, 2027학년도 대학입시 개편안 발표",
+      "summary": "교육부가 2027학년도부터 적용될 대학입시 개편안을 확정 발표했다.",
+      "writer": "송기자",
+      "write_date": "2026-02-02T10:00:00+09:00",
+      "content": "교육부는 2027학년도 대학입시 개편안을 발표했다. 수능 선택과목 체제를 개편하고, 학생부 종합전형의 평가 기준을 표준화하는 것이 핵심 내용이다.",
+      "url": "https://news.kbs.co.kr/sample/008",
+      "image_url": "https://img.kbs.co.kr/sample/008.jpg",
+      "view_count": 1200,
+      "like_count": 22,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-02T10:00:00+09:00",
+      "updated_at": "2026-02-02T10:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 9,
+    "fields": {
+      "source": 5,
+      "category": 8,
+      "title": "국립중앙박물관 특별전 '고려의 미' 개막",
+      "summary": "국립중앙박물관에서 고려 시대 예술을 조명하는 특별전이 개막했다.",
+      "writer": "강기자",
+      "write_date": "2026-02-01T15:00:00+09:00",
+      "content": "국립중앙박물관이 고려 시대의 예술과 문화를 조명하는 특별전 '고려의 미'를 개막했다. 청자, 불화, 금속공예 등 300여 점의 유물이 전시된다.",
+      "url": "https://www.donga.com/sample/009",
+      "image_url": "https://img.donga.com/sample/009.jpg",
+      "view_count": 560,
+      "like_count": 18,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-01T15:00:00+09:00",
+      "updated_at": "2026-02-01T15:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 10,
+    "fields": {
+      "source": 9,
+      "category": 7,
+      "title": "서울 핫플레이스 성수동, 새로운 복합문화공간 오픈",
+      "summary": "성수동에 카페, 갤러리, 편집숍이 결합된 대형 복합문화공간이 문을 열었다.",
+      "writer": "임기자",
+      "write_date": "2026-02-01T12:00:00+09:00",
+      "content": "서울 성동구 성수동에 연면적 3,000평 규모의 복합문화공간이 오픈했다. 로컬 브랜드 편집숍, 독립 서점, 루프탑 카페 등이 입점해 MZ세대의 관심을 끌고 있다.",
+      "url": "https://imnews.imbc.com/sample/010",
+      "image_url": "https://img.imbc.com/sample/010.jpg",
+      "view_count": 890,
+      "like_count": 42,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-01T12:00:00+09:00",
+      "updated_at": "2026-02-01T12:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 11,
+    "fields": {
+      "source": 10,
+      "category": 2,
+      "title": "네이버, 자체 AI 모델 하이퍼클로바X 업데이트 발표",
+      "summary": "네이버가 하이퍼클로바X의 대규모 업데이트를 발표하며 국내 AI 생태계 확장에 나선다.",
+      "writer": "김기자",
+      "write_date": "2026-02-01T09:00:00+09:00",
+      "content": "네이버가 자체 개발 대규모 언어모델인 하이퍼클로바X의 최신 버전을 공개했다. 한국어 이해 능력이 크게 향상되었으며, 기업용 API 서비스도 함께 출시한다.",
+      "url": "https://www.etnews.com/sample/011",
+      "image_url": "https://img.etnews.com/sample/011.jpg",
+      "view_count": 2100,
+      "like_count": 55,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-02-01T09:00:00+09:00",
+      "updated_at": "2026-02-01T09:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 12,
+    "fields": {
+      "source": 2,
+      "category": 4,
+      "title": "코스피 2700 돌파, 외국인 순매수 지속",
+      "summary": "외국인 투자자들의 지속적인 순매수에 힘입어 코스피가 2700선을 돌파했다.",
+      "writer": "이기자",
+      "write_date": "2026-01-31T15:30:00+09:00",
+      "content": "코스피 지수가 외국인 투자자들의 7거래일 연속 순매수에 힘입어 2700포인트를 돌파했다. 반도체, 자동차 업종이 상승을 주도했다.",
+      "url": "https://www.hankyung.com/sample/012",
+      "image_url": "https://img.hankyung.com/sample/012.jpg",
+      "view_count": 1800,
+      "like_count": 38,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-31T15:30:00+09:00",
+      "updated_at": "2026-01-31T15:30:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 13,
+    "fields": {
+      "source": 1,
+      "category": 9,
+      "title": "서울 강남역 일대 대규모 정전, 2시간 만에 복구",
+      "summary": "서울 강남역 인근에서 발생한 대규모 정전이 2시간 만에 복구되었다.",
+      "writer": "박기자",
+      "write_date": "2026-01-31T18:00:00+09:00",
+      "content": "서울 강남역 일대에서 오후 3시경 대규모 정전이 발생해 상가와 지하철 역사에 혼란이 빚어졌다. 한국전력은 변전소 설비 고장이 원인이라고 밝혔으며, 약 2시간 만에 전력 공급을 정상화했다.",
+      "url": "https://www.yna.co.kr/sample/013",
+      "image_url": "https://img.yna.co.kr/sample/013.jpg",
+      "view_count": 4500,
+      "like_count": 12,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-31T18:00:00+09:00",
+      "updated_at": "2026-01-31T18:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 14,
+    "fields": {
+      "source": 3,
+      "category": 10,
+      "title": "출산율 반등 신호, 1월 출생아 수 전년 대비 5% 증가",
+      "summary": "통계청 발표에 따르면 1월 출생아 수가 전년 동기 대비 5% 증가했다.",
+      "writer": "정기자",
+      "write_date": "2026-01-30T10:00:00+09:00",
+      "content": "통계청이 발표한 인구동향에 따르면 2026년 1월 출생아 수는 전년 동기 대비 5.2% 증가한 2만 3천 명을 기록했다. 정부의 출산 장려 정책이 일부 효과를 보고 있다는 분석이다.",
+      "url": "https://www.chosun.com/sample/014",
+      "image_url": "https://img.chosun.com/sample/014.jpg",
+      "view_count": 3200,
+      "like_count": 95,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-30T10:00:00+09:00",
+      "updated_at": "2026-01-30T10:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 15,
+    "fields": {
+      "source": 7,
+      "category": 15,
+      "title": "BTS 정국, 솔로 월드투어 시작…첫 공연 매진",
+      "summary": "BTS 정국의 솔로 월드투어가 서울을 시작으로 막을 올렸다.",
+      "writer": "최기자",
+      "write_date": "2026-01-30T20:00:00+09:00",
+      "content": "BTS 멤버 정국이 솔로 월드투어의 첫 공연을 서울 잠실종합운동장에서 성공적으로 마쳤다. 3일간 진행되는 서울 공연은 모두 매진되었으며, 이후 일본, 미국, 유럽으로 투어를 이어간다.",
+      "url": "https://news.sbs.co.kr/sample/015",
+      "image_url": "https://img.sbs.co.kr/sample/015.jpg",
+      "view_count": 8900,
+      "like_count": 350,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-30T20:00:00+09:00",
+      "updated_at": "2026-01-30T20:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 16,
+    "fields": {
+      "source": 6,
+      "category": 14,
+      "title": "제주도 올레길, 겨울 트레킹 명소로 인기",
+      "summary": "겨울철 제주 올레길이 트레킹 명소로 주목받으며 관광객이 크게 증가했다.",
+      "writer": "한기자",
+      "write_date": "2026-01-29T14:00:00+09:00",
+      "content": "겨울철에도 온화한 기후를 자랑하는 제주 올레길이 트레킹 명소로 인기를 끌고 있다. 특히 7코스(서귀포~중문)와 10코스(화순~모슬포)가 겨울 풍경이 아름다워 추천 코스로 꼽힌다.",
+      "url": "https://www.mk.co.kr/sample/016",
+      "image_url": "https://img.mk.co.kr/sample/016.jpg",
+      "view_count": 670,
+      "like_count": 31,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-29T14:00:00+09:00",
+      "updated_at": "2026-01-29T14:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 17,
+    "fields": {
+      "source": 4,
+      "category": 13,
+      "title": "여성 창업 지원 사업 확대, 올해 5천억 규모",
+      "summary": "중소벤처기업부가 여성 창업 지원 사업을 올해 5천억 원 규모로 확대한다.",
+      "writer": "윤기자",
+      "write_date": "2026-01-29T11:00:00+09:00",
+      "content": "중소벤처기업부는 여성 창업자를 위한 금융 지원, 멘토링, 공간 제공 등을 포함한 종합 지원 사업을 올해 5천억 원 규모로 확대 시행한다고 밝혔다.",
+      "url": "https://www.joongang.co.kr/sample/017",
+      "image_url": "https://img.joongang.co.kr/sample/017.jpg",
+      "view_count": 430,
+      "like_count": 8,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-29T11:00:00+09:00",
+      "updated_at": "2026-01-29T11:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 18,
+    "fields": {
+      "source": 8,
+      "category": 17,
+      "title": "부산 해운대 해수욕장 방파제 보강 공사 완료",
+      "summary": "부산 해운대 해수욕장의 방파제 보강 공사가 예정보다 한 달 앞서 완료되었다.",
+      "writer": "송기자",
+      "write_date": "2026-01-28T09:00:00+09:00",
+      "content": "부산시는 해운대 해수욕장의 방파제 보강 공사가 예정보다 한 달 앞서 완료되었다고 밝혔다. 이번 공사로 태풍 피해 방지 능력이 기존 대비 30% 향상될 것으로 기대된다.",
+      "url": "https://news.kbs.co.kr/sample/018",
+      "image_url": "https://img.kbs.co.kr/sample/018.jpg",
+      "view_count": 320,
+      "like_count": 5,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-28T09:00:00+09:00",
+      "updated_at": "2026-01-28T09:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 19,
+    "fields": {
+      "source": 5,
+      "category": 18,
+      "title": "보드게임 카페 열풍, MZ세대 새로운 여가 트렌드",
+      "summary": "보드게임 카페가 MZ세대 사이에서 새로운 여가 문화로 자리잡고 있다.",
+      "writer": "강기자",
+      "write_date": "2026-01-28T16:00:00+09:00",
+      "content": "최근 전국적으로 보드게임 카페가 빠르게 늘어나고 있다. 디지털 피로감에서 벗어나 오프라인에서 소통하려는 MZ세대의 니즈가 반영된 결과라는 분석이다.",
+      "url": "https://www.donga.com/sample/019",
+      "image_url": "https://img.donga.com/sample/019.jpg",
+      "view_count": 540,
+      "like_count": 25,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-28T16:00:00+09:00",
+      "updated_at": "2026-01-28T16:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.article",
+    "pk": 20,
+    "fields": {
+      "source": 9,
+      "category": 2,
+      "title": "카카오, 자율주행 택시 시범 운행 시작",
+      "summary": "카카오모빌리티가 서울 강남에서 자율주행 택시 시범 운행을 시작했다.",
+      "writer": "임기자",
+      "write_date": "2026-01-27T10:00:00+09:00",
+      "content": "카카오모빌리티가 서울 강남 일대에서 레벨4 자율주행 택시의 시범 운행을 시작했다. 카카오T 앱을 통해 호출할 수 있으며, 안전을 위해 보조 운전자가 동승한다.",
+      "url": "https://imnews.imbc.com/sample/020",
+      "image_url": "https://img.imbc.com/sample/020.jpg",
+      "view_count": 3800,
+      "like_count": 120,
+      "embedding": null,
+      "deleted_at": null,
+      "created_at": "2026-01-27T10:00:00+09:00",
+      "updated_at": "2026-01-27T10:00:00+09:00"
+    }
+  }
+]

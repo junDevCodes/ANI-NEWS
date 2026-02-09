@@ -1,0 +1,388 @@
+import logging
+
+from django.db import models, transaction
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+from rest_framework.views import APIView
+
+from articles.serializers import (
+    ArticleCreateSerializer,
+    ArticleDetailSerializer,
+    ArticleLikeResponseSerializer,
+    ArticleListSerializer,
+    ArticleSearchResultSerializer,
+)
+from articles.services.recommendation_service import RecommendationService
+from articles.services.search_service import SearchService
+from common.cache import (
+    TTL_ARTICLE_LIST,
+    TTL_RECOMMENDATION,
+    article_list_key,
+    cache_get,
+    cache_set,
+    invalidate_article_caches,
+    recommendation_key,
+)
+from common.exceptions import ArticleNotFoundException, InvalidSearchQueryException, ValidationException
+from common.response import error_response, paginated_response, success_response
+
+logger = logging.getLogger("articles")
+
+
+def _safe_int(value, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _get_article_model():
+    from django.apps import apps
+
+    return apps.get_model("articles", "Article")
+
+
+def _get_interaction_model():
+    from django.apps import apps
+
+    return apps.get_model("articles", "UserArticleInteraction")
+
+
+def _get_active_article_or_raise(article_model, article_id: int):
+    queryset = article_model.objects
+    if hasattr(article_model, "deleted_at"):
+        queryset = queryset.filter(deleted_at__isnull=True)
+    try:
+        return queryset.get(id=article_id)
+    except article_model.DoesNotExist as exc:
+        raise ArticleNotFoundException(article_id=article_id) from exc
+
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=["articles"],
+        summary="기사 목록 조회",
+        parameters=[
+            OpenApiParameter("category", str),
+            OpenApiParameter("sort", str),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+    )
+)
+class ArticleListView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        Article = _get_article_model()
+        category = request.query_params.get("category", "?꾩껜")
+        sort_by = request.query_params.get("sort", "latest")
+        page_size = max(1, min(_safe_int(request.query_params.get("page_size"), 10), 50))
+        page = max(1, _safe_int(request.query_params.get("page"), 1))
+        if sort_by not in {"latest", "popular"}:
+            sort_by = "latest"
+
+        # 비인증 사용자: 캐시된 데이터 반환
+        is_anon = not request.user.is_authenticated
+        cache_key = article_list_key(category, sort_by, page, page_size) if is_anon else None
+        if cache_key:
+            cached = cache_get(cache_key)
+            if cached is not None:
+                return paginated_response(
+                    data=cached["data"],
+                    pagination=cached["pagination"],
+                    request=request,
+                )
+
+        articles, total_count = Article.get_article_list(
+            category=category, page=page, limit=page_size, sort_by=sort_by
+        )
+
+        # N+1 방지: 인증 사용자의 좋아요 기사 ID를 미리 조회
+        ctx = {"request": request}
+        if request.user.is_authenticated and articles:
+            Interaction = _get_interaction_model()
+            article_ids = [a.id for a in articles]
+            ctx["liked_article_ids"] = set(
+                Interaction.objects.filter(
+                    user=request.user,
+                    article_id__in=article_ids,
+                    interaction_type="like",
+                ).values_list("article_id", flat=True)
+            )
+
+        serializer = ArticleListSerializer(articles, many=True, context=ctx)
+        total_pages = (total_count + page_size - 1) // page_size if total_count else 0
+        pagination = {
+            "type": "offset",
+            "current_page": page,
+            "per_page": page_size,
+            "total_pages": total_pages,
+            "total_count": total_count,
+        }
+
+        # 비인증 사용자: 직렬화된 데이터를 캐싱
+        if cache_key:
+            cache_set(cache_key, {"data": serializer.data, "pagination": pagination}, TTL_ARTICLE_LIST)
+
+        return paginated_response(
+            data=serializer.data,
+            pagination=pagination,
+            request=request,
+        )
+
+
+@extend_schema_view(get=extend_schema(tags=["articles"], summary="기사 상세 조회"))
+class ArticleDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, article_id):
+        Article = _get_article_model()
+        article = _get_active_article_or_raise(Article, article_id)
+
+        Article.objects.filter(id=article.id).update(view_count=models.F("view_count") + 1)
+        article.refresh_from_db()
+
+        if request.user.is_authenticated:
+            try:
+                _get_interaction_model().create_read(request.user, article)
+            except Exception:
+                logger.warning("읽음 상호작용 기록 실패", exc_info=True)
+
+        return success_response(
+            data=ArticleDetailSerializer(article, context={"request": request}).data,
+            request=request,
+        )
+
+
+@extend_schema_view(
+    get=extend_schema(tags=["articles"], summary="기사 검색", parameters=[OpenApiParameter("q", str)])
+)
+class ArticleSearchView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        query = (request.query_params.get("q") or "").strip()
+        if len(query) < 2:
+            raise InvalidSearchQueryException()
+
+        page = max(1, _safe_int(request.query_params.get("page"), 1))
+        limit = max(1, min(_safe_int(request.query_params.get("limit"), 10), 50))
+        category = request.query_params.get("category")
+        rows, total_count = SearchService().search(query=query, page=page, limit=limit, category=category)
+        total_pages = (total_count + limit - 1) // limit if total_count else 0
+        return paginated_response(
+            data=ArticleSearchResultSerializer(rows, many=True).data,
+            pagination={
+                "type": "offset",
+                "current_page": page,
+                "per_page": limit,
+                "total_pages": total_pages,
+                "total_count": total_count,
+            },
+            request=request,
+            meta={"query": query},
+        )
+
+
+@extend_schema_view(get=extend_schema(tags=["articles"], summary="큐레이션 기사 조회"))
+class ArticleCuratedView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        algorithm = request.query_params.get("algorithm", "cosine")
+        category = request.query_params.get("category", "?꾩껜")
+        page = max(1, _safe_int(request.query_params.get("page"), 1))
+        limit = max(1, min(_safe_int(request.query_params.get("limit"), 10), 50))
+        rows, total_count = RecommendationService().get_recommendations(
+            user_id=request.user.id,
+            category=category,
+            page=page,
+            limit=limit,
+            algorithm=algorithm,
+        )
+        total_pages = (total_count + limit - 1) // limit if total_count else 0
+
+        # N+1 방지: 좋아요 기사 ID 미리 조회
+        ctx = {"request": request}
+        if rows:
+            Interaction = _get_interaction_model()
+            article_ids = [a.id for a in rows]
+            ctx["liked_article_ids"] = set(
+                Interaction.objects.filter(
+                    user=request.user,
+                    article_id__in=article_ids,
+                    interaction_type="like",
+                ).values_list("article_id", flat=True)
+            )
+
+        return paginated_response(
+            data=ArticleListSerializer(rows, many=True, context=ctx).data,
+            pagination={
+                "type": "offset",
+                "current_page": page,
+                "per_page": limit,
+                "total_pages": total_pages,
+                "total_count": total_count,
+            },
+            request=request,
+            meta={"algorithm": algorithm},
+        )
+
+
+@extend_schema_view(post=extend_schema(tags=["articles"], summary="기사 생성"))
+class ArticleCreateView(APIView):
+    permission_classes = [IsAdminUser]
+    throttle_scope = "article_write"
+
+    def post(self, request):
+        serializer = ArticleCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            raise ValidationException(errors=_format_field_errors(serializer.errors))
+        Article = _get_article_model()
+        data = serializer.validated_data
+        try:
+            article = Article.post_article(
+                title=data["title"],
+                writer=data["writer"],
+                write_date=data["write_date"],
+                category=data["category"],
+                content=data["content"],
+                url=data["url"],
+                keywords=data.get("keywords", []),
+                embedding=data.get("embedding", []),
+            )
+        except Exception:
+            logger.exception("기사 생성 실패")
+            return error_response(
+                code="ARTICLE_CREATE_ERROR",
+                message="기사 생성 중 오류가 발생했습니다.",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                request=request,
+            )
+        # 기사 생성 시 목록 캐시 무효화
+        invalidate_article_caches()
+
+        return success_response(
+            data=ArticleDetailSerializer(article, context={"request": request}).data,
+            message="기사가 생성되었습니다.",
+            status_code=status.HTTP_201_CREATED,
+            request=request,
+        )
+
+
+@extend_schema_view(
+    post=extend_schema(tags=["articles"], summary="좋아요"),
+    delete=extend_schema(tags=["articles"], summary="좋아요 취소"),
+    get=extend_schema(tags=["articles"], summary="좋아요 상태 조회"),
+)
+class ArticleLikeView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "article_like"
+
+    def post(self, request, article_id):
+        Article = _get_article_model()
+        Interaction = _get_interaction_model()
+        article = _get_active_article_or_raise(Article, article_id)
+
+        with transaction.atomic():
+            _, created = Interaction.objects.get_or_create(
+                user=request.user,
+                article=article,
+                interaction_type="like",
+            )
+            if created:
+                Article.objects.filter(id=article.id).update(like_count=models.F("like_count") + 1)
+                # 좋아요 변경 시 인기순 목록 캐시 무효화
+                invalidate_article_caches()
+        article.refresh_from_db()
+        return success_response(
+            data=ArticleLikeResponseSerializer(
+                {"article_id": article.id, "is_liked": True, "like_count": max(article.like_count, 0)}
+            ).data,
+            message="좋아요 처리 완료",
+            request=request,
+        )
+
+    def delete(self, request, article_id):
+        Article = _get_article_model()
+        Interaction = _get_interaction_model()
+        article = _get_active_article_or_raise(Article, article_id)
+
+        with transaction.atomic():
+            deleted, _ = Interaction.objects.filter(
+                user=request.user, article=article, interaction_type="like"
+            ).delete()
+            if deleted:
+                Article.objects.filter(id=article.id).update(
+                    like_count=models.Case(
+                        models.When(like_count__gt=0, then=models.F("like_count") - 1),
+                        default=0,
+                        output_field=models.IntegerField(),
+                    )
+                )
+                # 좋아요 변경 시 인기순 목록 캐시 무효화
+                invalidate_article_caches()
+        article.refresh_from_db()
+        return success_response(
+            data=ArticleLikeResponseSerializer(
+                {"article_id": article.id, "is_liked": False, "like_count": max(article.like_count, 0)}
+            ).data,
+            message="좋아요 취소 처리 완료",
+            request=request,
+        )
+
+    def get(self, request, article_id):
+        Article = _get_article_model()
+        Interaction = _get_interaction_model()
+        article = _get_active_article_or_raise(Article, article_id)
+        is_liked = Interaction.is_liked_by_user(request.user, article)
+        return success_response(
+            data=ArticleLikeResponseSerializer(
+                {"article_id": article.id, "is_liked": is_liked, "like_count": max(article.like_count, 0)}
+            ).data,
+            request=request,
+        )
+
+
+@extend_schema_view(get=extend_schema(tags=["articles"], summary="기사 관련 종목 조회"))
+class ArticleStockView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, article_id):
+        from django.apps import apps
+
+        Article = _get_article_model()
+        article = _get_active_article_or_raise(Article, article_id)
+        stocks = []
+        try:
+            ArticleStock = apps.get_model("market", "ArticleStock")
+            rows = ArticleStock.objects.filter(article=article).select_related("stock")
+            for row in rows:
+                stocks.append(
+                    {
+                        "id": row.stock.id,
+                        "symbol": row.stock.symbol,
+                        "name": row.stock.name,
+                        "market": getattr(row.stock, "market", ""),
+                        "relevance_score": float(getattr(row, "relevance_score", 0)),
+                        "sentiment": getattr(row, "sentiment", "neutral"),
+                        "sentiment_score": float(getattr(row, "sentiment_score", 0)),
+                    }
+                )
+        except Exception:
+            logger.warning("관련 종목 조회 실패", exc_info=True)
+        return success_response(data={"article_id": article.id, "stocks": stocks}, request=request)
+
+
+def _format_field_errors(errors):
+    rows = []
+    for field, messages in errors.items():
+        if isinstance(messages, list):
+            for msg in messages:
+                rows.append({"field": field, "code": "VALIDATION_ERROR", "message": str(msg)})
+        else:
+            rows.append({"field": field, "code": "VALIDATION_ERROR", "message": str(messages)})
+    return rows
+

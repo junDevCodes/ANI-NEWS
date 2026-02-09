@@ -1,0 +1,261 @@
+"""
+dashboard 앱 뷰 모듈
+
+사용자 대시보드 API를 정의합니다.
+카테고리 선호도, 키워드 선호도, 읽기 이력, 좋아요 기사 등을 제공합니다.
+"""
+
+import logging
+
+from drf_spectacular.utils import extend_schema, extend_schema_view
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+
+from common.response import success_response
+from dashboard.serializers import DashboardSerializer
+
+logger = logging.getLogger('django')
+
+
+# ============================================================
+# 모델 동적 임포트 헬퍼
+# ============================================================
+
+def _get_article_model():
+    """기사 모델을 동적으로 가져옵니다."""
+    from django.apps import apps
+    try:
+        return apps.get_model('articles', 'Article')
+    except LookupError:
+        return None
+
+
+def _get_session_model():
+    """채팅 세션 모델을 동적으로 가져옵니다."""
+    from django.apps import apps
+    try:
+        return apps.get_model('chat', 'ChatSession')
+    except LookupError:
+        return None
+
+
+def _get_message_model():
+    """채팅 메시지 모델을 동적으로 가져옵니다."""
+    from django.apps import apps
+    try:
+        return apps.get_model('chat', 'ChatMessage')
+    except LookupError:
+        return None
+
+
+# ============================================================
+# 대시보드 뷰
+# ============================================================
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=['dashboard'],
+        summary='대시보드 데이터 조회',
+        description='사용자 맞춤 대시보드 데이터를 조회합니다.',
+    )
+)
+class DashboardView(APIView):
+    """대시보드 API"""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """
+        대시보드 데이터 조회
+
+        사용자의 다음 데이터를 종합하여 반환합니다:
+        - 카테고리 선호도 (좋아요 기반)
+        - 키워드 선호도 (좋아요 기사 키워드 빈도)
+        - 읽기 이력 (최근 7일)
+        - 좋아요 기사 (최근 10개)
+        - 채팅 통계
+        """
+        user_id = request.user.id
+        Article = _get_article_model()
+
+        # 카테고리 선호도
+        category_preferences = {}
+        if Article and hasattr(Article, 'get_my_favorite_category'):
+            try:
+                category_preferences = Article.get_my_favorite_category(
+                    user_id
+                )
+            except Exception as e:
+                logger.warning(f"카테고리 선호도 조회 오류: {e}")
+
+        # 키워드 선호도
+        keyword_preferences = {}
+        if Article and hasattr(Article, 'get_my_favorite_key_word'):
+            try:
+                keyword_preferences = Article.get_my_favorite_key_word(
+                    user_id
+                )
+            except Exception as e:
+                logger.warning(f"키워드 선호도 조회 오류: {e}")
+
+        # 읽기 이력 (최근 7일)
+        reading_history = {}
+        if Article and hasattr(Article, 'get_number_of_written_articles'):
+            try:
+                reading_history = Article.get_number_of_written_articles(
+                    user_id
+                )
+            except Exception as e:
+                logger.warning(f"읽기 이력 조회 오류: {e}")
+
+        # 좋아요 기사 (최근 10개)
+        liked_articles = []
+        if Article and hasattr(Article, 'get_favorite_articles'):
+            try:
+                liked_articles = Article.get_favorite_articles(user_id)
+            except Exception as e:
+                logger.warning(f"좋아요 기사 조회 오류: {e}")
+
+        # 채팅 통계
+        chat_stats = self._get_chat_stats(user_id)
+
+        # 시리얼라이즈
+        dashboard_data = {
+            'category_preferences': category_preferences,
+            'keyword_preferences': keyword_preferences,
+            'reading_history': reading_history,
+            'liked_articles': liked_articles,
+            'chat_stats': chat_stats,
+        }
+
+        serializer = DashboardSerializer(dashboard_data)
+
+        return success_response(
+            data=serializer.data,
+            message="유저의 취향을 시각화한 대시보드입니다.",
+            request=request,
+        )
+
+    def _get_chat_stats(self, user_id: int) -> dict:
+        """
+        채팅 관련 통계를 조회합니다.
+
+        Args:
+            user_id: 사용자 ID
+
+        Returns:
+            dict: 채팅 통계 (total_sessions, total_messages)
+        """
+        ChatSession = _get_session_model()
+        ChatMessage = _get_message_model()
+
+        stats = {
+            'total_sessions': 0,
+            'total_messages': 0,
+        }
+
+        if ChatSession:
+            try:
+                sessions = ChatSession.objects.filter(user_id=user_id)
+                # soft delete 필터
+                if hasattr(ChatSession, 'deleted_at'):
+                    sessions = sessions.filter(deleted_at__isnull=True)
+                stats['total_sessions'] = sessions.count()
+
+                # 동일 쿼리셋 재사용하여 메시지 수 조회 (중복 쿼리 방지)
+                if ChatMessage:
+                    session_ids = sessions.values_list('id', flat=True)
+                    stats['total_messages'] = ChatMessage.objects.filter(
+                        session_id__in=session_ids
+                    ).count()
+            except Exception:
+                pass
+
+        return stats
+
+
+# ============================================================
+# 대시보드 통계 뷰
+# ============================================================
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=['dashboard'],
+        summary='대시보드 통계 조회',
+        description='사용자의 요약 통계 데이터를 조회합니다.',
+    )
+)
+class DashboardStatsView(APIView):
+    """대시보드 통계 API"""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """
+        대시보드 요약 통계 조회
+
+        전체 읽은 기사 수, 좋아요 수, 주요 관심 카테고리 등
+        간략한 통계 데이터를 반환합니다.
+        """
+        user_id = request.user.id
+        Article = _get_article_model()
+
+        stats = {
+            'total_read': 0,
+            'total_liked': 0,
+            'top_category': None,
+            'top_keyword': None,
+            'weekly_read_count': 0,
+        }
+
+        if not Article:
+            return success_response(data=stats, request=request)
+
+        # 전체 읽은 기사 수
+        try:
+            from django.apps import apps
+            UserArticleInteraction = apps.get_model(
+                'articles', 'UserArticleInteraction'
+            )
+            stats['total_read'] = UserArticleInteraction.objects.filter(
+                user_id=user_id,
+                interaction_type='read',
+            ).values('article_id').distinct().count()
+
+            stats['total_liked'] = UserArticleInteraction.objects.filter(
+                user_id=user_id,
+                interaction_type='like',
+            ).count()
+        except (LookupError, Exception) as e:
+            logger.warning(f"상호작용 통계 조회 오류: {e}")
+
+        # 주요 관심 카테고리
+        if hasattr(Article, 'get_my_favorite_category'):
+            try:
+                categories = Article.get_my_favorite_category(user_id)
+                if categories:
+                    stats['top_category'] = next(iter(categories))
+            except Exception:
+                pass
+
+        # 주요 관심 키워드
+        if hasattr(Article, 'get_my_favorite_key_word'):
+            try:
+                keywords = Article.get_my_favorite_key_word(user_id)
+                if keywords:
+                    stats['top_keyword'] = next(iter(keywords))
+            except Exception:
+                pass
+
+        # 주간 읽은 기사 수
+        if hasattr(Article, 'get_number_of_written_articles'):
+            try:
+                weekly = Article.get_number_of_written_articles(user_id)
+                stats['weekly_read_count'] = sum(weekly.values())
+            except Exception:
+                pass
+
+        return success_response(
+            data=stats,
+            request=request,
+        )

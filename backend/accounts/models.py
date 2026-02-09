@@ -1,0 +1,52 @@
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+
+class User(AbstractUser):
+    """커스텀 사용자 모델"""
+
+    # 이메일을 고유 식별자로 사용
+    email = models.EmailField('이메일', max_length=254, unique=True)
+    # 사용자 닉네임 (선택)
+    nickname = models.CharField('닉네임', max_length=20, blank=True, default='')
+    # 로그인 실패 횟수 (계정 잠금 판단용)
+    failed_login_count = models.IntegerField('로그인 실패 횟수', default=0)
+    # 계정 잠금 해제 시간 (null이면 잠금 아님)
+    locked_until = models.DateTimeField(
+        '계정 잠금 해제 시간', null=True, blank=True
+    )
+
+    # 이메일을 로그인 필드로 사용
+    USERNAME_FIELD = 'email'
+    REQUIRED_FIELDS = ['username']
+
+    class Meta:
+        db_table = 'auth_user'
+        verbose_name = '사용자'
+        verbose_name_plural = '사용자 목록'
+
+    def __str__(self):
+        return self.email
+
+
+class PasswordHistory(models.Model):
+    """비밀번호 이력 (재사용 방지)"""
+
+    # 비밀번호 이력을 남길 사용자
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='password_histories',
+    )
+    # 해싱된 비밀번호 값
+    password_hash = models.CharField('비밀번호 해시', max_length=128)
+    # 비밀번호 변경 일시
+    created_at = models.DateTimeField('생성일시', auto_now_add=True)
+
+    class Meta:
+        db_table = 'mynews_passwordhistory'
+        ordering = ['-created_at']
+        verbose_name = '비밀번호 이력'
+
+    def __str__(self):
+        return f"{self.user.email} - {self.created_at}"

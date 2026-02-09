@@ -1,0 +1,21 @@
+[
+  {"model": "articles.articlekeyword", "pk": 1, "fields": {"article": 1, "keyword": 1, "relevance_score": "0.9500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 2, "fields": {"article": 1, "keyword": 2, "relevance_score": "0.9200", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 3, "fields": {"article": 1, "keyword": 3, "relevance_score": "0.8800", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 4, "fields": {"article": 2, "keyword": 4, "relevance_score": "0.9000", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 5, "fields": {"article": 2, "keyword": 5, "relevance_score": "0.9500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 6, "fields": {"article": 2, "keyword": 12, "relevance_score": "0.8500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 7, "fields": {"article": 3, "keyword": 2, "relevance_score": "0.8500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 8, "fields": {"article": 3, "keyword": 6, "relevance_score": "0.9000", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 9, "fields": {"article": 4, "keyword": 14, "relevance_score": "0.9800", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 10, "fields": {"article": 6, "keyword": 8, "relevance_score": "0.9300", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 11, "fields": {"article": 6, "keyword": 6, "relevance_score": "0.8000", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 12, "fields": {"article": 11, "keyword": 1, "relevance_score": "0.9200", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 13, "fields": {"article": 11, "keyword": 9, "relevance_score": "0.9500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 14, "fields": {"article": 12, "keyword": 11, "relevance_score": "0.9000", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 15, "fields": {"article": 12, "keyword": 4, "relevance_score": "0.8500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 16, "fields": {"article": 14, "keyword": 13, "relevance_score": "0.9500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 17, "fields": {"article": 15, "keyword": 15, "relevance_score": "0.9800", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 18, "fields": {"article": 20, "keyword": 7, "relevance_score": "0.9500", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.articlekeyword", "pk": 19, "fields": {"article": 20, "keyword": 10, "relevance_score": "0.9000", "created_at": "2026-01-01T00:00:00+09:00"}}
+]
