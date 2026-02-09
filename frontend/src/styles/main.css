@@ -1,0 +1,117 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 배경 */
+@layer components {
+  .mesh-bg {
+    @apply bg-white;
+  }
+
+  .dark .mesh-bg {
+    @apply bg-slate-950;
+  }
+
+  /* 솔리드 패널 */
+  .glass-panel {
+    @apply bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+  }
+
+  /* 솔리드 입력창 */
+  .glass-input {
+    @apply bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700;
+    box-shadow: none;
+  }
+
+  /* 솔리드 필 버튼 */
+  .glass-pill {
+    @apply bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700;
+    @apply hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors duration-150;
+  }
+
+  /* 검색창 글로우 효과 (비활성화) */
+  .search-glow {
+    box-shadow: none;
+  }
+
+  /* 포커스 시 링 효과 */
+  .focus-ring {
+    @apply focus-within:ring-1 focus-within:ring-primary/30;
+  }
+
+  /* 솔리드 카드 (탐색 페이지용) */
+  .glass-card {
+    @apply bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-100/10 shadow-sm;
+  }
+
+  /* 미니 시장 차트 */
+  .market-chart {
+    height: 30px;
+    width: 100%;
+    stroke: #10b981;
+    stroke-width: 2;
+    fill: none;
+  }
+
+  .market-chart.down {
+    stroke: #ef4444;
+  }
+}
+
+/* 스크롤바 스타일링 */
+@layer base {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 dark:bg-slate-700 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400 dark:bg-slate-600;
+  }
+}
+
+/* 기본 포커스 스타일 */
+@layer base {
+  *:focus-visible {
+    @apply outline-none ring-2 ring-primary/50 ring-offset-2 ring-offset-white dark:ring-offset-slate-900;
+  }
+}
+
+/* 모바일 safe area 유틸리티 */
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* 채팅 마크다운 스타일 */
+@layer components {
+  .chat-markdown {
+    @apply leading-relaxed;
+  }
+
+  .chat-code-block {
+    @apply my-2 p-3 rounded-lg bg-slate-100 dark:bg-slate-800 text-sm font-mono overflow-x-auto;
+  }
+
+  .chat-code-block code {
+    @apply text-slate-800 dark:text-slate-200;
+  }
+
+  .chat-inline-code {
+    @apply px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-sm font-mono text-slate-800 dark:text-slate-200;
+  }
+
+  .chat-link {
+    @apply text-primary hover:underline;
+  }
+}
