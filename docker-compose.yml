@@ -137,6 +137,7 @@ services:
     container_name: ani-backend
     volumes:
       - ./backend:/app
+      - ./data-pipeline:/app/data-pipeline
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.development
       DB_HOST: postgres
