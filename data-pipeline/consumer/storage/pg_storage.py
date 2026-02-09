@@ -79,7 +79,7 @@ class PostgreSQLStorage:
                         created_at,
                         updated_at
                     )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
                 ON CONFLICT (url) DO NOTHING
                 RETURNING id;
                 """,
