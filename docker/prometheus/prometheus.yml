@@ -1,0 +1,36 @@
+# ANI News Intelligence — Prometheus 스크레이프 설정
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Django 백엔드 메트릭
+  - job_name: "django"
+    static_configs:
+      - targets: ["backend:8000"]
+    metrics_path: "/api/v1/health/metrics/"
+    scrape_interval: 30s
+
+  # Kafka 메트릭 (JMX Exporter)
+  - job_name: "kafka"
+    static_configs:
+      - targets: ["kafka:9404"]
+    scrape_interval: 30s
+
+  # Elasticsearch 메트릭
+  - job_name: "elasticsearch"
+    static_configs:
+      - targets: ["elasticsearch:9200"]
+    metrics_path: "/_prometheus/metrics"
+    scrape_interval: 30s
+
+  # 커스텀 파이프라인 메트릭
+  - job_name: "pipeline"
+    static_configs:
+      - targets: ["pipeline-metrics:8001"]
+    scrape_interval: 15s
+
+  # Prometheus 자체 메트릭
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

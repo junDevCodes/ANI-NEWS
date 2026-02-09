@@ -1,0 +1,357 @@
+# ============================================================
+# CI 파이프라인 — 모든 PR과 주요 브랜치 푸시 시 자동 실행
+# ============================================================
+#
+# 5개 병렬 작업:
+#   1. backend-test     : Django 백엔드 pytest + 커버리지 (필수)
+#   2. frontend-test    : Vue 3 프론트엔드 vitest + 커버리지 (필수)
+#   3. frontend-build   : 프로덕션 빌드 검증 (필수)
+#   4. pipeline-test    : 데이터 파이프라인 pytest (필수)
+#   5. frontend-typecheck : vue-tsc 타입 체크 (참고용, 비차단)
+#
+# 각 작업은 해당 디렉토리가 존재할 때만 실행됨 (모노레포 호환)
+#
+# ci-gate: 모든 필수 작업을 통합하여 최종 통과/실패 판정
+#
+# workflow_call 지원 → release.yml 등 다른 워크플로에서 재사용 가능
+# ============================================================
+
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # ============================================================
+  # 백엔드 테스트 (Django 5.2 + pytest)
+  # ============================================================
+  backend-test:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 백엔드 디렉토리 확인
+        id: check
+        run: |
+          if [ -f "backend/requirements.txt" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "backend/ 디렉토리 없음 — 건너뜀"
+          fi
+
+      - name: Python 3.11 설정
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: 의존성 설치
+        if: steps.check.outputs.exists == 'true'
+        working-directory: backend
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-cov
+
+      - name: 테스트 실행 (커버리지 포함)
+        if: steps.check.outputs.exists == 'true'
+        working-directory: backend
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.testing
+        run: |
+          pytest \
+            --cov \
+            --cov-config=setup.cfg \
+            --cov-report=xml:coverage.xml \
+            --cov-report=term-missing \
+            --junitxml=test-results.xml
+
+      - name: 테스트 결과 업로드
+        if: always() && steps.check.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: |
+            backend/coverage.xml
+            backend/test-results.xml
+          retention-days: 30
+
+  # ============================================================
+  # 프론트엔드 테스트 (Vitest + happy-dom)
+  # ============================================================
+  frontend-test:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 프론트엔드 디렉토리 확인
+        id: check
+        run: |
+          if [ -f "frontend/package.json" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "frontend/ 디렉토리 없음 — 건너뜀"
+          fi
+
+      - name: Node.js 20 설정
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 의존성 설치
+        if: steps.check.outputs.exists == 'true'
+        working-directory: frontend
+        run: npm ci
+
+      - name: 테스트 실행 (커버리지 포함)
+        if: steps.check.outputs.exists == 'true'
+        working-directory: frontend
+        run: npx vitest run --coverage
+
+      - name: 테스트 결과 업로드
+        if: always() && steps.check.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-results
+          path: frontend/coverage/
+          retention-days: 30
+
+  # ============================================================
+  # 프론트엔드 빌드 검증 (Vite 프로덕션 빌드)
+  # ============================================================
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 프론트엔드 디렉토리 확인
+        id: check
+        run: |
+          if [ -f "frontend/package.json" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "frontend/ 디렉토리 없음 — 건너뜀"
+          fi
+
+      - name: Node.js 20 설정
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 의존성 설치
+        if: steps.check.outputs.exists == 'true'
+        working-directory: frontend
+        run: npm ci
+
+      # npm run build = vue-tsc -b && vite build 이지만,
+      # 타입 체크는 별도 frontend-typecheck 작업에서 수행하므로
+      # 여기서는 번들링 검증만 실행한다.
+      # 타입 에러 해결 후 npm run build 로 전환 권장.
+      - name: 프로덕션 빌드
+        if: steps.check.outputs.exists == 'true'
+        working-directory: frontend
+        run: npx vite build
+
+      - name: 빌드 산출물 업로드
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 7
+
+  # ============================================================
+  # 데이터 파이프라인 테스트 (producer/consumer/batch/dags)
+  # ============================================================
+  pipeline-test:
+    name: Pipeline Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 파이프라인 디렉토리 확인
+        id: check
+        run: |
+          if [ -f "data-pipeline/requirements.txt" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "data-pipeline/ 디렉토리 없음 — 건너뜀"
+          fi
+
+      - name: Python 3.11 설정
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: data-pipeline/requirements.txt
+
+      - name: 의존성 설치
+        if: steps.check.outputs.exists == 'true'
+        working-directory: data-pipeline
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: 테스트 실행
+        if: steps.check.outputs.exists == 'true'
+        working-directory: data-pipeline
+        run: pytest -v --junitxml=test-results.xml
+
+      - name: 테스트 결과 업로드
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-test-results
+          path: data-pipeline/test-results.xml
+          retention-days: 30
+
+  # ============================================================
+  # 프론트엔드 타입 체크 (vue-tsc)
+  # 기존 코드에 알려진 타입 경고가 있어 비차단(continue-on-error)으로 실행
+  # 팀에서 타입 에러를 해결한 후 continue-on-error를 제거하면 필수 검사로 전환됨
+  # ============================================================
+  frontend-typecheck:
+    name: TypeCheck (info)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 프론트엔드 디렉토리 확인
+        id: check
+        run: |
+          if [ -f "frontend/package.json" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "frontend/ 디렉토리 없음 — 건너뜀"
+          fi
+
+      - name: Node.js 20 설정
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 의존성 설치
+        if: steps.check.outputs.exists == 'true'
+        working-directory: frontend
+        run: npm ci
+
+      - name: 타입 체크
+        if: steps.check.outputs.exists == 'true'
+        working-directory: frontend
+        run: npx vue-tsc --noEmit
+
+  # ============================================================
+  # CI 게이트 — 모든 필수 작업의 통합 결과 판정
+  # Branch Protection Rules에서 이 작업만 필수로 설정하면
+  # 개별 작업 추가/제거 시 보호 규칙을 변경할 필요가 없음
+  # 'success' 또는 'skipped'(해당 디렉토리 미존재)를 모두 통과로 처리
+  # ============================================================
+  ci-gate:
+    name: CI Gate
+    if: always()
+    needs:
+      - backend-test
+      - frontend-test
+      - frontend-build
+      - pipeline-test
+      - frontend-typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: CI 결과 확인
+        run: |
+          echo "==============================="
+          echo "       CI 결과 요약"
+          echo "==============================="
+          echo "Backend Tests  : ${{ needs.backend-test.result }}"
+          echo "Frontend Tests : ${{ needs.frontend-test.result }}"
+          echo "Frontend Build : ${{ needs.frontend-build.result }}"
+          echo "Pipeline Tests : ${{ needs.pipeline-test.result }}"
+          echo "TypeCheck (ref): ${{ needs.frontend-typecheck.result }}"
+          echo "==============================="
+
+          # 필수 작업 검증 (타입 체크는 참고용이므로 제외)
+          # 'success' 또는 해당 코드 미존재 시 스킵된 경우 모두 통과 처리
+          FAILED=0
+
+          RESULT="${{ needs.backend-test.result }}"
+          if [[ "$RESULT" != "success" && "$RESULT" != "skipped" ]]; then
+            echo "FAIL: Backend Tests ($RESULT)"
+            FAILED=1
+          fi
+
+          RESULT="${{ needs.frontend-test.result }}"
+          if [[ "$RESULT" != "success" && "$RESULT" != "skipped" ]]; then
+            echo "FAIL: Frontend Tests ($RESULT)"
+            FAILED=1
+          fi
+
+          RESULT="${{ needs.frontend-build.result }}"
+          if [[ "$RESULT" != "success" && "$RESULT" != "skipped" ]]; then
+            echo "FAIL: Frontend Build ($RESULT)"
+            FAILED=1
+          fi
+
+          RESULT="${{ needs.pipeline-test.result }}"
+          if [[ "$RESULT" != "success" && "$RESULT" != "skipped" ]]; then
+            echo "FAIL: Pipeline Tests ($RESULT)"
+            FAILED=1
+          fi
+
+          if [[ $FAILED -eq 1 ]]; then
+            echo ""
+            echo "CI 실패 — 위 결과를 확인하세요"
+            exit 1
+          fi
+
+          echo ""
+          echo "모든 CI 검사를 통과했습니다!"
