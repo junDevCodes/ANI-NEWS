@@ -84,7 +84,7 @@ class HDFSStorage:
             }
             json_data = json.dumps(data, ensure_ascii=False, indent=2)
 
-            with client.write(filepath, encoding="utf-8") as writer:
+            with client.write(filepath, encoding="utf-8", overwrite=True) as writer:
                 writer.write(json_data)
 
             logger.info("HDFS 저장 성공: %s", filepath)
