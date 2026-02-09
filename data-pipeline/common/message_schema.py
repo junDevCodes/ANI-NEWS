@@ -87,6 +87,16 @@ def _norm_text(value: Any, max_len: int) -> str:
     return text
 
 
+def _norm_date(value: Any) -> str:
+    """날짜 문자열을 ISO 8601 형식(YYYY-MM-DDTHH:MM:SS)으로 정규화한다."""
+    if not value:
+        return ""
+    text = str(value).strip()
+    # "YYYY-MM-DD HH:MM:SS" -> "YYYY-MM-DDTHH:MM:SS"
+    return text.replace(" ", "T")
+
+
+
 def _normalize_keywords(value: Any) -> List[str]:
     if value is None:
         return []
