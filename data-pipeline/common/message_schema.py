@@ -22,6 +22,7 @@ class NormalizedMessage:
     link: str
     summary: str
     content: str
+    image_url: str
     published: str
     author: str
     source_name: str
@@ -34,6 +35,7 @@ class NormalizedMessage:
             "link": self.link,
             "summary": self.summary,
             "content": self.content,
+            "image_url": self.image_url,
             "published": self.published,
             "author": self.author,
             "source_name": self.source_name,
@@ -58,13 +60,16 @@ def normalize_message(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     summary = _norm_text(payload.get("summary"), max_len=500)
     content = _norm_text(payload.get("content"), max_len=20000) or summary
+    image_url = _norm_text(payload.get("image_url"), max_len=500)
+
 
     normalized = NormalizedMessage(
         title=title,
         link=link,
         summary=summary,
         content=content,
-        published=_norm_text(payload.get("published"), max_len=100),
+        image_url=image_url,
+        published=_norm_date(payload.get("published")),
         author=_norm_text(payload.get("author"), max_len=255),
         source_name=_norm_text(payload.get("source_name"), max_len=255),
         category=_norm_text(payload.get("category"), max_len=50),
