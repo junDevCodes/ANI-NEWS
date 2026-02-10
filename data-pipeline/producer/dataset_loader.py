@@ -6,12 +6,13 @@ import pandas as pd
 from datetime import datetime
 
 # 프로젝트 루트 경로 설정 (모듈 import 위함)
+# dataset_loader.py 위치: data-pipeline/producer/
+# common 모듈 위치:       data-pipeline/common/
 current_dir = os.path.dirname(os.path.abspath(__file__))
-project_root = os.path.dirname(current_dir) # SSAFY_2nd_Semester_1_PJT
-data_pipeline_root = os.path.join(project_root, "data-pipeline")
+data_pipeline_root = os.path.dirname(current_dir)  # data-pipeline/
 
 if data_pipeline_root not in sys.path:
-    sys.path.append(data_pipeline_root)
+    sys.path.insert(0, data_pipeline_root)
 
 # Windows 콘솔 출력 인코딩 설정
 if sys.platform.startswith('win'):
