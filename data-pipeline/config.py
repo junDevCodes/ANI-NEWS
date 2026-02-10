@@ -55,14 +55,15 @@ HDFS_USER = os.getenv("HDFS_USER", "hdfs")
 # ============================================================
 
 RSS_FEEDS = {
-    "IT_science": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNR1ptZHpWbUVnSnJieWdBUAE?hl=ko&gl=KR&ceid=KR:ko",
-    "economy": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNRGx6TVdZU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "society": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNRFp0Y2pJU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "life_culture": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNR3B6Y1RnU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "world": "https://news.google.com/rss/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRGx1YlY4U0FtdHlHZ0pMVWlnQVAB?hl=ko&gl=KR&ceid=KR:ko",
-    "politics": "https://news.google.com/rss/topics/CAAqIQgKIhtDQkFTRGdvSUwyMHZNRFZ4ZERJU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "sports": "https://news.google.com/rss/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRFp1ZEdvU0FtdHlHZ0pMVWlnQVAB?hl=ko&gl=KR&ceid=KR:ko",
-    "entertainment": "https://news.google.com/rss/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNREpxYW5RU0FtdHlHZ0pMVWlnQVAB?hl=ko&gl=KR&ceid=KR:ko",
+    "top_stories": "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR%3Ako",
+    "IT_science": "https://news.google.com/rss/search?q=IT%20%EA%B3%BC%ED%95%99&hl=ko&gl=KR&ceid=KR%3Ako",
+    "economy": "https://news.google.com/rss/search?q=%EA%B2%BD%EC%A0%9C&hl=ko&gl=KR&ceid=KR%3Ako",
+    "society": "https://news.google.com/rss/search?q=%EC%82%AC%ED%9A%8C&hl=ko&gl=KR&ceid=KR%3Ako",
+    "life_culture": "https://news.google.com/rss/search?q=%EC%83%9D%ED%99%9C%20%EB%AC%B8%ED%99%94&hl=ko&gl=KR&ceid=KR%3Ako",
+    "world": "https://news.google.com/rss/search?q=%EC%84%B8%EA%B3%84&hl=ko&gl=KR&ceid=KR%3Ako",
+    "politics": "https://news.google.com/rss/search?q=%EC%A0%95%EC%B9%98&hl=ko&gl=KR&ceid=KR%3Ako",
+    "sports": "https://news.google.com/rss/search?q=%EC%8A%A4%ED%8F%AC%EC%B8%A0&hl=ko&gl=KR&ceid=KR%3Ako",
+    "entertainment": "https://news.google.com/rss/search?q=%EC%97%B0%EC%98%88&hl=ko&gl=KR&ceid=KR%3Ako",
 }
 
 # ============================================================
