@@ -16,3 +16,6 @@ great-expectations==1.3.0
 
 # 모니터링 메트릭
 prometheus-client==0.21.0
+
+# Google News URL Decoder
+googlenewsdecoder==0.1.7
