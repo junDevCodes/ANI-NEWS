@@ -208,3 +208,15 @@ __marimo__/
 
 
 nginx/ssl/*
+
+# Docker 볼륨/인증서
+certbot/
+
+# 프로덕션 환경변수 (시크릿 보호)
+.env.prod
+
+# Custom
+CLAUDE.md
+AGENTS.md
+plan.md
+TASKS.md
