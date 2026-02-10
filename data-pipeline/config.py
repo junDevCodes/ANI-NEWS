@@ -71,7 +71,7 @@ RSS_FEEDS = {
 # ============================================================
 
 # RSS 폴링 간격 (초)
-RSS_POLL_INTERVAL = int(os.getenv("RSS_POLL_INTERVAL", "300"))
+RSS_POLL_INTERVAL = int(os.getenv("RSS_POLL_INTERVAL", "3600"))
 
 # HTTP 요청 타임아웃 (초)
 HTTP_TIMEOUT = int(os.getenv("HTTP_TIMEOUT", "10"))
