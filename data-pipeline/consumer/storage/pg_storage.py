@@ -73,12 +73,13 @@ class PostgreSQLStorage:
                         write_date,
                         content,
                         url,
+                        image_url,
                         view_count,
                         like_count,
                         created_at,
                         updated_at
                     )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
                 ON CONFLICT (url) DO NOTHING
                 RETURNING id;
                 """,
@@ -91,6 +92,7 @@ class PostgreSQLStorage:
                     write_date,
                     content,
                     (message.get("link") or "")[:500],
+                    (message.get("image_url") or "")[:500],
                 ),
             )
             result = cursor.fetchone()
