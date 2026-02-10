@@ -1,36 +1,29 @@
-# ANI News Intelligence — Prometheus 스크레이프 설정
+# my global config
 global:
-  scrape_interval: 15s
-  evaluation_interval: 15s
+  scrape_interval: 15s # Set the scrape interval to every 15 seconds. Default is every 1 minute.
+  evaluation_interval: 15s # Evaluate rules every 15 seconds. The default is every 1 minute.
+  # scrape_timeout is set to the global default (10s).
 
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          # - alertmanager:9093
+
+# Load rules once and periodically evaluate them according to the global 'evaluation_interval'.
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+# A scrape configuration containing exactly one endpoint to scrape:
+# Here it's Prometheus itself.
 scrape_configs:
-  # Django 백엔드 메트릭
-  - job_name: "django"
-    static_configs:
-      - targets: ["backend:8000"]
-    metrics_path: "/api/v1/health/metrics/"
-    scrape_interval: 30s
-
-  # Kafka 메트릭 (JMX Exporter)
-  - job_name: "kafka"
-    static_configs:
-      - targets: ["kafka:9404"]
-    scrape_interval: 30s
-
-  # Elasticsearch 메트릭
-  - job_name: "elasticsearch"
-    static_configs:
-      - targets: ["elasticsearch:9200"]
-    metrics_path: "/_prometheus/metrics"
-    scrape_interval: 30s
-
-  # 커스텀 파이프라인 메트릭
-  - job_name: "pipeline"
-    static_configs:
-      - targets: ["pipeline-metrics:8001"]
-    scrape_interval: 15s
-
-  # Prometheus 자체 메트릭
+  # The job name is added as a label `job=<job_name>` to any timeseries scraped from this config.
   - job_name: "prometheus"
+
+    # metrics_path defaults to '/metrics'
+    # scheme defaults to 'http'.
+
     static_configs:
       - targets: ["localhost:9090"]
