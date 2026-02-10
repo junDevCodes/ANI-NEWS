@@ -1,5 +1,9 @@
+import secrets
+import string
+
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 
 
 class User(AbstractUser):
@@ -27,6 +31,42 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.email
+
+
+class PendingRegistration(models.Model):
+    """이메일 인증 대기 중인 회원가입 요청"""
+
+    # 인증 대기 이메일
+    email = models.EmailField('이메일', max_length=254, db_index=True)
+    # 해싱된 비밀번호 (User 생성 시 사용)
+    password_hash = models.CharField('비밀번호 해시', max_length=128)
+    # 닉네임
+    nickname = models.CharField('닉네임', max_length=20, blank=True, default='')
+    # 6자리 인증 코드
+    verification_code = models.CharField('인증 코드', max_length=6)
+    # 인증 코드 만료 시간
+    expires_at = models.DateTimeField('만료일시')
+    # 인증 완료 여부
+    is_verified = models.BooleanField('인증 완료', default=False)
+    created_at = models.DateTimeField('생성일시', auto_now_add=True)
+
+    class Meta:
+        db_table = 'mynews_pendingregistration'
+        ordering = ['-created_at']
+        verbose_name = '가입 대기'
+
+    def __str__(self):
+        return f"{self.email} ({self.verification_code})"
+
+    @staticmethod
+    def generate_code() -> str:
+        """6자리 숫자 인증 코드를 생성한다."""
+        return ''.join(secrets.choice(string.digits) for _ in range(6))
+
+    @property
+    def is_expired(self) -> bool:
+        """인증 코드가 만료되었는지 확인한다."""
+        return timezone.now() > self.expires_at
 
 
 class PasswordHistory(models.Model):

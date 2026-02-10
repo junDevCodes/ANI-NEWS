@@ -18,6 +18,8 @@ class ChatSession(models.Model):
     title = models.CharField('대화 제목', max_length=200, default='새 대화')
     # 세션 활성화 여부
     is_active = models.BooleanField('활성화 여부', default=True)
+    # 오토 컴팩트: 오래된 대화를 LLM으로 요약한 텍스트
+    context_summary = models.TextField('대화 요약', blank=True, default='')
     created_at = models.DateTimeField('생성일시', auto_now_add=True)
     updated_at = models.DateTimeField('수정일시', auto_now=True)
     # 소프트 삭제일시 (null이면 삭제되지 않음)

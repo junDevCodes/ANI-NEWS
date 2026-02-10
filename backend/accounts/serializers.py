@@ -193,6 +193,13 @@ class PasswordChangeSerializer(serializers.Serializer):
 # Google OAuth2 시리얼라이저
 # ============================================================
 
+class EmailVerifySerializer(serializers.Serializer):
+    """이메일 인증 코드 확인 시리얼라이저"""
+
+    email = serializers.EmailField()
+    code = serializers.CharField(min_length=6, max_length=6)
+
+
 class GoogleOAuthSerializer(serializers.Serializer):
     """Google OAuth2 인가 코드 요청 시리얼라이저"""
 

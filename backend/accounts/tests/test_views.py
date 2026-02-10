@@ -10,15 +10,16 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.factories import UserFactory
-from accounts.models import User
+from accounts.models import PendingRegistration, User
 
 
 class RegisterViewTest(TestCase):
-    """POST /api/v1/auth/register 테스트"""
+    """POST /api/v1/auth/register 테스트 (이메일 인증 2단계)"""
 
     def setUp(self):
         self.client = APIClient()
-        self.url = reverse("accounts:auth-register")
+        self.register_url = reverse("accounts:auth-register")
+        self.verify_url = reverse("accounts:auth-verify-email")
         self.valid_data = {
             "email": "new@test.com",
             "password": "Test1234!",
@@ -26,14 +27,60 @@ class RegisterViewTest(TestCase):
             "nickname": "신규유저",
         }
 
-    def test_회원가입_성공(self):
-        response = self.client.post(self.url, self.valid_data, format="json")
+    def test_1단계_인증코드_발송_성공(self):
+        """회원가입 1단계: PendingRegistration 생성 확인"""
+        response = self.client.post(self.register_url, self.valid_data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        # User는 아직 생성되지 않음
+        self.assertFalse(User.objects.filter(email="new@test.com").exists())
+        # PendingRegistration이 생성됨
+        self.assertTrue(PendingRegistration.objects.filter(email="new@test.com").exists())
+
+    def test_2단계_인증코드_확인_후_회원가입_완료(self):
+        """회원가입 2단계: 인증 코드 확인 → User 생성"""
+        # 1단계 실행
+        self.client.post(self.register_url, self.valid_data, format="json")
+        pending = PendingRegistration.objects.get(email="new@test.com")
+
+        # 2단계: 인증 코드 확인
+        response = self.client.post(
+            self.verify_url,
+            {"email": "new@test.com", "code": pending.verification_code},
+            format="json",
+        )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(User.objects.filter(email="new@test.com").exists())
+        # PendingRegistration 삭제 확인
+        self.assertFalse(PendingRegistration.objects.filter(email="new@test.com").exists())
+
+    def test_잘못된_인증코드_실패(self):
+        """잘못된 인증 코드로 2단계 실패"""
+        self.client.post(self.register_url, self.valid_data, format="json")
+        response = self.client.post(
+            self.verify_url,
+            {"email": "new@test.com", "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_만료된_인증코드_실패(self):
+        """만료된 인증 코드로 2단계 실패"""
+        self.client.post(self.register_url, self.valid_data, format="json")
+        pending = PendingRegistration.objects.get(email="new@test.com")
+        # 만료 시간을 과거로 설정
+        pending.expires_at = timezone.now() - timedelta(minutes=1)
+        pending.save(update_fields=["expires_at"])
+
+        response = self.client.post(
+            self.verify_url,
+            {"email": "new@test.com", "code": pending.verification_code},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_중복_이메일_회원가입_실패(self):
         UserFactory(email="new@test.com")
-        response = self.client.post(self.url, self.valid_data, format="json")
+        response = self.client.post(self.register_url, self.valid_data, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 

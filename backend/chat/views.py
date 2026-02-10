@@ -27,6 +27,14 @@ class IgnoreClientContentNegotiation(BaseContentNegotiation):
         return renderer, renderer.media_type
 
 
+def _safe_int(value, default: int) -> int:
+    """안전한 정수 변환"""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _get_session_model():
     from django.apps import apps
 
@@ -47,6 +55,101 @@ def _get_article_model():
 
 def _sse_event(event_type: str, data: dict) -> str:
     return f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _load_chat_history(session, exclude_system: bool = True) -> list:
+    """세션의 이전 대화 이력을 LLM messages 형태로 로드한다.
+
+    오토 컴팩트 전략:
+    - 메시지 수 <= COMPACT_THRESHOLD(20): 전체 이력 반환
+    - 메시지 수 > COMPACT_THRESHOLD: context_summary + 최근 RECENT_MESSAGES_KEEP(10)개 반환
+
+    Returns:
+        [{"role": "user"|"assistant"|"system", "content": "..."}, ...]
+    """
+    ChatMessage = _get_message_model()
+    qs = ChatMessage.objects.filter(session=session).order_by("created_at")
+    if exclude_system:
+        qs = qs.exclude(role="system")
+
+    total_count = qs.count()
+
+    # 임계값 이하면 전체 이력 반환
+    if total_count <= LLMService.COMPACT_THRESHOLD:
+        return [
+            {"role": msg.role, "content": msg.content}
+            for msg in qs
+        ]
+
+    # 임계값 초과: 요약 + 최근 메시지
+    recent_keep = LLMService.RECENT_MESSAGES_KEEP
+    all_messages = list(qs)
+    old_messages = all_messages[:-recent_keep] if len(all_messages) > recent_keep else []
+    recent_messages = all_messages[-recent_keep:]
+
+    # 오래된 메시지가 있으면 항상 요약 갱신
+    # (기존 요약이 있으면 _compact_session이 누적 요약으로 처리)
+    if old_messages:
+        _compact_session(session, old_messages)
+
+    history = []
+    # 요약을 시스템 메시지로 주입
+    if session.context_summary:
+        history.append({
+            "role": "system",
+            "content": f"[이전 대화 요약]\n{session.context_summary}",
+        })
+
+    # 최근 메시지 추가
+    history.extend(
+        {"role": msg.role, "content": msg.content}
+        for msg in recent_messages
+    )
+
+    return history
+
+
+def _save_partial_response(session, partial_content: str, refs: list):
+    """SSE 연결 끊김 시 부분 응답을 DB에 저장한다."""
+    try:
+        ChatMessage = _get_message_model()
+        ChatMessage.objects.create(
+            session=session,
+            role="assistant",
+            content=partial_content + "\n\n[미완성 — 연결 끊김]",
+            referenced_articles=[{"title": r.get("title", ""), "url": r.get("url", "")} for r in refs] if refs else [],
+            tokens_used=LLMService.count_tokens(partial_content),
+        )
+        logger.info("부분 응답 저장 완료 (세션=%d, %d자)", session.id, len(partial_content))
+    except Exception:
+        logger.warning("부분 응답 저장 실패", exc_info=True)
+
+
+def _compact_session(session, old_messages):
+    """오래된 메시지를 LLM으로 요약하여 session.context_summary에 저장한다."""
+    service = LLMService()
+    messages_for_summary = [
+        {"role": msg.role, "content": msg.content}
+        for msg in old_messages
+    ]
+
+    # 기존 요약이 있으면 포함하여 누적 요약
+    if session.context_summary:
+        messages_for_summary.insert(0, {
+            "role": "system",
+            "content": f"[기존 요약] {session.context_summary}",
+        })
+
+    summary = service.summarize_messages(messages_for_summary)
+    if summary:
+        session.context_summary = summary
+        session.save(update_fields=["context_summary"])
+
+        # 요약 완료된 메시지를 DB에서 삭제 (중복 요약 방지)
+        ChatMessage = _get_message_model()
+        ChatMessage.objects.filter(id__in=[m.id for m in old_messages]).delete()
+
+        logger.info("세션 %d: 대화 요약 갱신 및 %d개 메시지 삭제 완료", session.id, len(old_messages))
 
 
 @extend_schema_view(post=extend_schema(tags=["chat"], summary="글로벌 채팅"))
@@ -70,6 +173,12 @@ class ChatMessageView(APIView):
         user_context = serializer.validated_data.get("context", "")
 
         def event_stream():
+            # GeneratorExit 핸들링을 위해 상위 스코프에서 초기화
+            full = ""
+            session = None
+            refs = []
+            # 즉시 ack 이벤트 전송 — 프론트에서 "생성 중..." 애니메이션 즉시 표시
+            yield _sse_event("ack", {"status": "processing"})
             try:
                 ChatSession = _get_session_model()
                 ChatMessage = _get_message_model()
@@ -89,6 +198,9 @@ class ChatMessageView(APIView):
                     )
                     yield _sse_event("session_created", {"session_id": session.id, "title": session.title})
 
+                # 이전 대화 이력 로드 (현재 메시지 저장 전)
+                chat_history = _load_chat_history(session)
+
                 ChatMessage.objects.create(session=session, role="user", content=message)
                 service = LLMService()
                 refs = service.search_related_articles(message)
@@ -98,25 +210,37 @@ class ChatMessageView(APIView):
                         {"title": ref.get("title", ""), "url": ref.get("url", ""), "category": ref.get("category", "")},
                     )
                 pref = service.get_user_preferences(request.user.id)
-                full = ""
                 for token in service.generate_stream(
                     question=message,
                     context_type="global",
                     related_articles=refs,
                     user_preferences=pref,
                     user_context=user_context,
+                    chat_history=chat_history,
                 ):
                     full += token
                     yield _sse_event("token", {"token": token})
+                # 토큰 카운팅: 입력(메시지) + 출력(응답) 합산
+                tokens_used = LLMService.count_tokens(message) + LLMService.count_tokens(full)
                 ChatMessage.objects.create(
                     session=session,
                     role="assistant",
                     content=full,
                     referenced_articles=[{"title": row.get("title"), "url": row.get("url")} for row in refs],
+                    tokens_used=tokens_used,
                 )
-                yield _sse_event("done", {"session_id": session.id, "message_length": len(full)})
+                yield _sse_event("done", {"session_id": session.id, "message_length": len(full), "tokens_used": tokens_used})
+            except GeneratorExit:
+                # 클라이언트 연결 끊김 — 부분 응답 저장
+                if full and session:
+                    _save_partial_response(session, full, refs)
+                logger.info("글로벌 채팅 SSE 연결 끊김 (세션=%s, 부분응답=%d자)", getattr(session, 'id', '?'), len(full))
+                return
             except Exception:
                 logger.exception("global chat stream failed")
+                # 예외 발생 시에도 부분 응답 저장 시도
+                if full and session:
+                    _save_partial_response(session, full, refs)
                 yield _sse_event(
                     "error",
                     {"code": "CHAT_STREAM_ERROR", "message": "AI 응답 생성 중 오류가 발생했습니다."},
@@ -155,6 +279,11 @@ class ArticleChatView(APIView):
             raise ArticleNotFoundException(article_id=article_id) from exc
 
         def event_stream():
+            # GeneratorExit 핸들링을 위해 상위 스코프에서 초기화
+            full = ""
+            session = None
+            # 즉시 ack 이벤트 전송 — 프론트에서 "생성 중..." 애니메이션 즉시 표시
+            yield _sse_event("ack", {"status": "processing"})
             try:
                 ChatSession = _get_session_model()
                 ChatMessage = _get_message_model()
@@ -174,6 +303,9 @@ class ArticleChatView(APIView):
                     )
                     yield _sse_event("session_created", {"session_id": session.id, "title": session.title})
 
+                # 이전 대화 이력 로드 (현재 메시지 저장 전)
+                chat_history = _load_chat_history(session)
+
                 ChatMessage.objects.create(session=session, role="user", content=message)
                 yield _sse_event(
                     "reference",
@@ -185,21 +317,35 @@ class ArticleChatView(APIView):
                     "content": article.content,
                     "write_date": article.write_date.isoformat() if article.write_date else "",
                 }
-                full = ""
                 for token in service.generate_stream(
-                    question=message, context_type="article_specific", article_context=context
+                    question=message, context_type="article_specific", article_context=context,
+                    chat_history=chat_history,
                 ):
                     full += token
                     yield _sse_event("token", {"token": token})
+                # 토큰 카운팅: 입력(메시지) + 출력(응답) 합산
+                tokens_used = LLMService.count_tokens(message) + LLMService.count_tokens(full)
                 ChatMessage.objects.create(
                     session=session,
                     role="assistant",
                     content=full,
                     referenced_articles=[{"title": article.title, "url": getattr(article, "url", "")}],
+                    tokens_used=tokens_used,
                 )
-                yield _sse_event("done", {"session_id": session.id, "article_id": article.id, "message_length": len(full)})
+                yield _sse_event("done", {"session_id": session.id, "article_id": article.id, "message_length": len(full), "tokens_used": tokens_used})
+            except GeneratorExit:
+                # 클라이언트 연결 끊김 — 부분 응답 저장
+                if full and session:
+                    article_refs = [{"title": article.title, "url": getattr(article, "url", "")}]
+                    _save_partial_response(session, full, article_refs)
+                logger.info("기사 채팅 SSE 연결 끊김 (세션=%s, 부분응답=%d자)", getattr(session, 'id', '?'), len(full))
+                return
             except Exception:
                 logger.exception("article chat stream failed")
+                # 예외 발생 시에도 부분 응답 저장 시도
+                if full and session:
+                    article_refs = [{"title": article.title, "url": getattr(article, "url", "")}]
+                    _save_partial_response(session, full, article_refs)
                 yield _sse_event(
                     "error",
                     {"code": "CHAT_STREAM_ERROR", "message": "AI 응답 생성 중 오류가 발생했습니다."},
@@ -221,8 +367,33 @@ class ChatSessionListView(APIView):
         qs = ChatSession.objects.filter(user=request.user, is_active=True)
         if hasattr(ChatSession, "deleted_at"):
             qs = qs.filter(deleted_at__isnull=True)
-        data = ChatSessionListSerializer(qs.order_by("-updated_at"), many=True).data
-        return success_response(data=data, request=request)
+
+        # N+1 방지: message_count를 annotate로 주입
+        from django.db.models import Count
+        qs = qs.annotate(_message_count=Count("messages")).order_by("-updated_at")
+
+        # 페이지네이션
+        page = max(1, _safe_int(request.query_params.get("page"), 1))
+        page_size = max(1, min(_safe_int(request.query_params.get("page_size"), 20), 50))
+        total_count = qs.count()
+        total_pages = (total_count + page_size - 1) // page_size if total_count else 0
+        offset = (page - 1) * page_size
+        sessions = qs[offset:offset + page_size]
+
+        data = ChatSessionListSerializer(sessions, many=True).data
+        return success_response(
+            data=data,
+            request=request,
+            meta={
+                "pagination": {
+                    "type": "offset",
+                    "current_page": page,
+                    "per_page": page_size,
+                    "total_pages": total_pages,
+                    "total_count": total_count,
+                }
+            },
+        )
 
 
 @extend_schema_view(get=extend_schema(tags=["chat"], summary="채팅 세션 상세"))

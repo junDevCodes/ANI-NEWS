@@ -1,5 +1,6 @@
 import enum
 import logging
+import threading
 import time
 from typing import Generator, Optional
 
@@ -28,6 +29,7 @@ class LLMService:
     _last_failure_time = 0.0
     _failure_threshold = 5
     _recovery_timeout = 60
+    _lock = threading.Lock()  # 멀티스레드 환경에서 상태 변경 안전성 보장
 
     def __init__(self):
         self.provider = getattr(settings, "LLM_PROVIDER", "openai")
@@ -50,7 +52,19 @@ class LLMService:
         related_articles: Optional[list] = None,
         user_preferences: str = "",
         user_context: str = "",
+        chat_history: Optional[list] = None,
     ) -> Generator[str, None, None]:
+        """LLM 스트리밍 응답을 생성한다.
+
+        Args:
+            question: 사용자 질문
+            context_type: 컨텍스트 유형 ("global" 또는 "article_specific")
+            article_context: 기사 컨텍스트 (article_specific 시)
+            related_articles: 관련 기사 목록
+            user_preferences: 사용자 선호 정보
+            user_context: 사용자 컨텍스트
+            chat_history: 이전 대화 이력 [{"role": "user"|"assistant", "content": "..."}]
+        """
         if self._is_circuit_open() or not self.api_key:
             yield self.get_fallback_response()
             return
@@ -65,9 +79,9 @@ class LLMService:
         )
         try:
             if self.provider == "gemini":
-                yield from self._stream_gemini(system_prompt, question)
+                yield from self._stream_gemini(system_prompt, question, chat_history=chat_history)
             else:
-                yield from self._stream_openai(system_prompt, question)
+                yield from self._stream_openai(system_prompt, question, chat_history=chat_history)
             self._on_success()
         except Exception:
             self._on_failure()
@@ -78,17 +92,23 @@ class LLMService:
     # OpenAI 스트리밍
     # ============================================================
 
-    def _stream_openai(self, system_prompt: str, question: str) -> Generator[str, None, None]:
-        """OpenAI API 스트리밍 호출"""
+    def _stream_openai(
+        self, system_prompt: str, question: str, chat_history: Optional[list] = None
+    ) -> Generator[str, None, None]:
+        """OpenAI API 스트리밍 호출 (대화 이력 포함)"""
         from openai import OpenAI
 
         client = OpenAI(api_key=self.api_key, base_url=self.base_url, timeout=self.timeout)
+
+        # 메시지 배열 구성: [system, *이력, 현재 질문]
+        messages = [{"role": "system", "content": system_prompt}]
+        if chat_history:
+            messages.extend(chat_history)
+        messages.append({"role": "user", "content": question})
+
         stream = client.chat.completions.create(
             model=self.model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": question},
-            ],
+            messages=messages,
             stream=True,
         )
         for chunk in stream:
@@ -100,16 +120,38 @@ class LLMService:
     # Gemini 스트리밍
     # ============================================================
 
-    def _stream_gemini(self, system_prompt: str, question: str) -> Generator[str, None, None]:
-        """Google Gemini API 스트리밍 호출"""
+    def _stream_gemini(
+        self, system_prompt: str, question: str, chat_history: Optional[list] = None
+    ) -> Generator[str, None, None]:
+        """Google Gemini API 스트리밍 호출 (대화 이력 포함)"""
         import google.generativeai as genai
 
         genai.configure(api_key=self.api_key)
+
+        # 대화 이력에서 system 메시지는 system_instruction에 통합
+        gemini_history = []
+        effective_system_prompt = system_prompt
+        if chat_history:
+            for msg in chat_history:
+                if msg["role"] == "system":
+                    # system 메시지(요약 등)는 프롬프트에 통합
+                    effective_system_prompt += f"\n\n{msg['content']}"
+                else:
+                    role = "model" if msg["role"] == "assistant" else "user"
+                    gemini_history.append({"role": role, "parts": [msg["content"]]})
+
         model = genai.GenerativeModel(
             model_name=self.model,
-            system_instruction=system_prompt,
+            system_instruction=effective_system_prompt,
         )
-        response = model.generate_content(question, stream=True)
+
+        if gemini_history:
+            # Gemini multi-turn: 이력을 Content 형식으로 변환하여 start_chat 사용
+            chat = model.start_chat(history=gemini_history)
+            response = chat.send_message(question, stream=True)
+        else:
+            response = model.generate_content(question, stream=True)
+
         for chunk in response:
             # 안전 필터에 의해 차단된 청크는 text 속성이 없을 수 있음
             try:
@@ -121,11 +163,104 @@ class LLMService:
                 continue
 
     # ============================================================
+    # 오토 컴팩트: 대화 요약 생성
+    # ============================================================
+
+    # 컴팩트 임계값: 메시지가 이 수를 초과하면 오래된 메시지를 요약
+    COMPACT_THRESHOLD = 20
+    # 최근 유지할 메시지 수
+    RECENT_MESSAGES_KEEP = 10
+
+    def summarize_messages(self, messages: list) -> str:
+        """대화 메시지 리스트를 LLM으로 요약한다 (비스트리밍).
+
+        Args:
+            messages: [{"role": "user"|"assistant", "content": "..."}]
+
+        Returns:
+            요약 텍스트 (실패 시 빈 문자열)
+        """
+        if not messages or not self.api_key:
+            return ""
+
+        # 요약 대상 텍스트 구성
+        conversation_text = "\n".join(
+            f"{'사용자' if m['role'] == 'user' else 'AI'}: {m['content'][:500]}"
+            for m in messages
+        )
+
+        summary_prompt = (
+            "다음 대화를 3~5문장으로 핵심만 요약해라. "
+            "사용자의 관심사, 질문 패턴, 중요한 정보를 보존해라.\n\n"
+            f"{conversation_text}"
+        )
+
+        try:
+            if self.provider == "gemini":
+                return self._summarize_gemini(summary_prompt)
+            return self._summarize_openai(summary_prompt)
+        except Exception:
+            logger.warning("대화 요약 생성 실패", exc_info=True)
+            return ""
+
+    def _summarize_openai(self, prompt: str) -> str:
+        """OpenAI API로 요약 생성 (비스트리밍)"""
+        from openai import OpenAI
+
+        client = OpenAI(api_key=self.api_key, base_url=self.base_url, timeout=self.timeout)
+        response = client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": "대화 내용을 간결하게 요약하는 어시스턴트다."},
+                {"role": "user", "content": prompt},
+            ],
+            stream=False,
+            max_tokens=500,
+        )
+        return response.choices[0].message.content.strip() if response.choices else ""
+
+    def _summarize_gemini(self, prompt: str) -> str:
+        """Gemini API로 요약 생성 (비스트리밍)"""
+        import google.generativeai as genai
+
+        genai.configure(api_key=self.api_key)
+        model = genai.GenerativeModel(
+            model_name=self.model,
+            system_instruction="대화 내용을 간결하게 요약하는 어시스턴트다.",
+        )
+        response = model.generate_content(prompt)
+        try:
+            return response.text.strip() if response.text else ""
+        except ValueError:
+            return ""
+
+    # ============================================================
     # 공통 헬퍼 메서드
     # ============================================================
 
     def get_fallback_response(self) -> str:
         return FALLBACK_RESPONSE
+
+    @staticmethod
+    def count_tokens(text: str, model: str = "gpt-4o-mini") -> int:
+        """tiktoken으로 텍스트의 토큰 수를 계산한다.
+
+        tiktoken 미설치 또는 미지원 모델일 경우 0을 반환한다.
+        """
+        try:
+            import tiktoken
+            # cl100k_base: GPT-4o, GPT-4o-mini 등 대부분의 최신 모델 호환
+            try:
+                encoding = tiktoken.encoding_for_model(model)
+            except KeyError:
+                encoding = tiktoken.get_encoding("cl100k_base")
+            return len(encoding.encode(text))
+        except ImportError:
+            logger.debug("tiktoken 미설치 — 토큰 카운팅 건너뜀")
+            return 0
+        except Exception:
+            logger.debug("토큰 카운팅 실패", exc_info=True)
+            return 0
 
     def search_related_articles(self, question: str, limit: int = 3) -> list:
         from articles.services.search_service import SearchService
@@ -172,28 +307,31 @@ class LLMService:
 
     @classmethod
     def _is_circuit_open(cls):
-        if cls._state == CircuitState.CLOSED:
-            return False
-        if cls._state == CircuitState.OPEN:
-            if time.time() - cls._last_failure_time >= cls._recovery_timeout:
-                cls._state = CircuitState.HALF_OPEN
+        with cls._lock:
+            if cls._state == CircuitState.CLOSED:
                 return False
-            return True
-        return False
+            if cls._state == CircuitState.OPEN:
+                if time.time() - cls._last_failure_time >= cls._recovery_timeout:
+                    cls._state = CircuitState.HALF_OPEN
+                    return False
+                return True
+            return False
 
     @classmethod
     def _on_success(cls):
-        cls._state = CircuitState.CLOSED
-        cls._failure_count = 0
+        with cls._lock:
+            cls._state = CircuitState.CLOSED
+            cls._failure_count = 0
 
     @classmethod
     def _on_failure(cls):
-        cls._failure_count += 1
-        cls._last_failure_time = time.time()
-        if cls._failure_count >= cls._failure_threshold:
-            cls._state = CircuitState.OPEN
-        elif cls._state == CircuitState.HALF_OPEN:
-            cls._state = CircuitState.OPEN
+        with cls._lock:
+            cls._failure_count += 1
+            cls._last_failure_time = time.time()
+            if cls._failure_count >= cls._failure_threshold:
+                cls._state = CircuitState.OPEN
+            elif cls._state == CircuitState.HALF_OPEN:
+                cls._state = CircuitState.OPEN
 
 
 # 하위 호환성을 위한 별칭

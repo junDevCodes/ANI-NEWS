@@ -264,13 +264,20 @@ class PasswordSecurityTest(TestCase):
                           f"약한 비밀번호 '{pw}'가 허용됨")
 
     def test_비밀번호_평문_저장_불가(self):
-        """비밀번호가 평문으로 저장되지 않는다"""
-        from accounts.models import User
+        """비밀번호가 평문으로 저장되지 않는다 (2단계 인증 완료 후)"""
+        from accounts.models import PendingRegistration, User
+        # 1단계: 인증 코드 발송
         self.client.post("/api/v1/auth/register", {
             "email": "hash@test.com",
             "password": "StrongPass1!",
             "password_confirm": "StrongPass1!",
             "nickname": "해시테스트",
+        }, format="json")
+        pending = PendingRegistration.objects.get(email="hash@test.com")
+        # 2단계: 인증 코드 확인 → User 생성
+        self.client.post("/api/v1/auth/verify-email", {
+            "email": "hash@test.com",
+            "code": pending.verification_code,
         }, format="json")
 
         user = User.objects.get(email="hash@test.com")

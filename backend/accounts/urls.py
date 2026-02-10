@@ -7,6 +7,7 @@ accounts 앱 URL 설정
 from django.urls import path
 
 from accounts.views import (
+    EmailVerifyView,
     GoogleOAuthView,
     LoginView,
     LogoutView,
@@ -19,8 +20,10 @@ from accounts.views import (
 app_name = 'accounts'
 
 urlpatterns = [
-    # 회원가입
+    # 회원가입 (1단계: 인증 코드 발송)
     path('register', RegisterView.as_view(), name='auth-register'),
+    # 이메일 인증 확인 (2단계: 인증 코드 확인 → User 생성)
+    path('verify-email', EmailVerifyView.as_view(), name='auth-verify-email'),
     # 로그인
     path('login', LoginView.as_view(), name='auth-login'),
     # Google OAuth2 로그인
