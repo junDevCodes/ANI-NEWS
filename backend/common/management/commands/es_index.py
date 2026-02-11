@@ -59,7 +59,7 @@ INDEX_SETTINGS = {
             },
             "write_date": {
                 "type": "date",
-                "format": "strict_date_optional_time||epoch_millis",
+                "format": "strict_date_optional_time||yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis",
             },
             "category_id": {"type": "integer"},
             "category_name": {"type": "keyword"},
