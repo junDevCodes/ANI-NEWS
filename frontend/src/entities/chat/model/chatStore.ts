@@ -11,6 +11,8 @@ import type {
   ChatMessage,
   ChatReference,
   ChatSession,
+  PipelineStatus,
+  PipelineStep,
 } from "@/entities/chat/model/types";
 import { getApiErrorMessage } from "@/shared/api/client";
 import { useSSEStream } from "@/shared/lib/hooks/useSSEStream";
@@ -27,8 +29,17 @@ interface SSEEventData {
   title?: string;
   url?: string;
   category?: string;
+  source?: string;
+  rank?: number;
   error?: string;
   message?: string;
+  // status 이벤트 필드
+  step?: PipelineStep;
+  keywords?: string[];
+  count?: number;
+  // done 이벤트 필드
+  intent?: string;
+  articles_count?: number;
 }
 
 export const useChatStore = defineStore("chat", () => {
@@ -42,6 +53,8 @@ export const useChatStore = defineStore("chat", () => {
   const isStreaming = ref(false);
   const isSessionsLoading = ref(false);
   const error = ref<string | null>(null);
+  // RAG 파이프라인 상태 추적
+  const pipelineStatus = ref<PipelineStatus>({ step: 'idle' });
 
   let activeRequestId = 0;
   const finalizedRequestIds = new Set<number>();
@@ -110,6 +123,7 @@ export const useChatStore = defineStore("chat", () => {
     isStreaming.value = false;
     isSessionsLoading.value = false;
     inputMessage.value = "";
+    pipelineStatus.value = { step: 'idle' };
   }
 
   async function removeSession(sessionId: number): Promise<void> {
@@ -138,6 +152,7 @@ export const useChatStore = defineStore("chat", () => {
     error.value = null;
     streamingContent.value = "";
     streamingReferences.value = [];
+    pipelineStatus.value = { step: 'idle' };
     activeRequestId += 1;
     const requestId = activeRequestId;
 
@@ -222,11 +237,23 @@ export const useChatStore = defineStore("chat", () => {
       }
     }
 
+    // RAG 파이프라인 상태 이벤트 핸들링
+    if (eventName === "status" && data.step) {
+      pipelineStatus.value = {
+        step: data.step,
+        keywords: data.keywords,
+        category: data.category,
+        count: data.count,
+      };
+    }
+
     if (eventName === "reference" && data.title && data.url) {
       streamingReferences.value.push({
         title: data.title,
         url: data.url,
         category: data.category,
+        source: data.source,
+        rank: data.rank,
       });
     }
 
@@ -278,6 +305,7 @@ export const useChatStore = defineStore("chat", () => {
 
     streamingContent.value = "";
     streamingReferences.value = [];
+    pipelineStatus.value = { step: 'idle' };
     isStreaming.value = false;
     void loadSessions();
   }
@@ -297,6 +325,7 @@ export const useChatStore = defineStore("chat", () => {
     isStreaming,
     isSessionsLoading,
     error,
+    pipelineStatus,
     canSend,
     hasMessages,
     isBusy,

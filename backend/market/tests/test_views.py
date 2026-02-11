@@ -86,6 +86,14 @@ class TrendingStocksViewTest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertLessEqual(len(response.data["data"]), 2)
 
+    def test_limit_음수_입력_최소값_보정(self):
+        """limit가 음수면 최소 1로 보정되어야 한다"""
+        for i in range(5):
+            StockFactory(symbol=f"NEG_{i}")
+        response = self.client.get(self.url, {"limit": -5})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["data"]), 1)
+
     def test_빈_종목_목록(self):
         """종목 데이터가 없으면 빈 리스트를 반환한다"""
         response = self.client.get(self.url)

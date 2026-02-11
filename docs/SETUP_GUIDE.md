@@ -9,7 +9,7 @@
 - Docker Desktop 4.x+ (필수)
 - Git
 - (선택) Python 3.11+ — Docker 없이 백엔드 직접 실행 시
-- (선택) Node.js 20+ — Docker 없이 프론트엔드 직접 실행 시
+- (선택) Node.js 20+ + pnpm 10+ — Docker 없이 프론트엔드 직접 실행 시 (`corepack enable && corepack prepare pnpm@latest --activate`)
 
 ---
 
@@ -341,8 +341,8 @@ python manage.py runserver 8000
 
 ```bash
 cd frontend
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 ### 테스트
@@ -354,7 +354,7 @@ DJANGO_SETTINGS_MODULE=config.settings.testing python manage.py test -v 2
 
 # 프론트엔드 타입체크
 cd frontend
-npm run type-check
+pnpm type-check
 ```
 
 ---
