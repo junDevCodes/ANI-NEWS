@@ -33,7 +33,7 @@ class Command(BaseCommand):
             "--batch-size",
             type=int,
             default=50,
-            help="이번 실행에서 처리할 기사 수(기본: 50)",
+            help="한 라운드에서 처리할 기사 수 (기본: 50)",
         )
         parser.add_argument(
             "--since",
@@ -51,15 +51,32 @@ class Command(BaseCommand):
             action="store_true",
             help="이미 임베딩이 있는 기사도 재생성",
         )
+        parser.add_argument(
+            "--until-empty",
+            action="store_true",
+            help="미임베딩 기사가 0건이 될 때까지 라운드를 반복",
+        )
+        parser.add_argument(
+            "--max-rounds",
+            type=int,
+            default=0,
+            help="until-empty 모드 최대 라운드 수 (0이면 무제한)",
+        )
 
     def handle(self, *args, **options):
         batch_size = options["batch_size"]
         since = options["since"]
         dry_run = options["dry_run"]
         force = options["force"]
+        until_empty = options["until_empty"]
+        max_rounds = options["max_rounds"]
 
         if batch_size <= 0:
             raise CommandError("--batch-size는 1 이상이어야 합니다.")
+        if max_rounds < 0:
+            raise CommandError("--max-rounds는 0 이상이어야 합니다.")
+        if until_empty and force:
+            raise CommandError("--until-empty와 --force는 함께 사용할 수 없습니다.")
 
         if openai is None:
             raise CommandError("openai 패키지가 필요합니다. pip install openai")
@@ -84,52 +101,83 @@ class Command(BaseCommand):
 
         from articles.models import Article
 
-        queryset = Article.objects.filter(deleted_at__isnull=True)
-        if not force:
-            queryset = queryset.filter(embedding__isnull=True)
-        if since:
-            queryset = queryset.filter(write_date__gte=since)
-        queryset = queryset.order_by("-write_date")[:batch_size]
-
-        articles = list(queryset.values_list("id", "title", "content"))
-        total = len(articles)
-
-        self.stdout.write(f"임베딩 생성 대상: {total}건")
-
-        if total == 0:
-            self.stdout.write(self.style.SUCCESS("임베딩 생성 대상 기사가 없습니다"))
-            return
-
         if dry_run:
+            articles = self._fetch_articles(Article, batch_size, since, force)
+            total = len(articles)
+            self.stdout.write(f"임베딩 생성 대상: {total}건")
+            if total == 0:
+                self.stdout.write(self.style.SUCCESS("임베딩 생성 대상 기사가 없습니다"))
+                return
             for article_id, title, _ in articles:
                 self.stdout.write(f"  [DRY-RUN] id={article_id}: {title[:50]}")
+            if until_empty:
+                self.stdout.write(
+                    self.style.WARNING(
+                        "[DRY-RUN] until-empty 모드는 실제 저장 실행에서만 전체 소진됩니다."
+                    )
+                )
             self.stdout.write(self.style.SUCCESS(f"[DRY-RUN] 대상 {total}건 확인 완료"))
             return
 
         client = openai.OpenAI(api_key=gms_key, base_url=gms_base_url)
-        stats = {"generated": 0, "saved": 0, "failed": 0}
+        stats = {"total_target": 0, "generated": 0, "saved": 0, "failed": 0, "rounds": 0}
 
-        chunk_size = max(1, min(self.MAX_BATCH_INPUT, self.SAFE_API_BATCH_INPUT, batch_size))
-        for i in range(0, total, chunk_size):
-            chunk = articles[i : i + chunk_size]
-            texts = [self._prepare_text(title, content) for _, title, content in chunk]
-            self._process_chunk(
-                article_model=Article,
-                client=client,
-                chunk=chunk,
-                texts=texts,
-                model=model,
-                dimensions=dimensions,
-                stats=stats,
-                offset=i,
+        while True:
+            if max_rounds > 0 and stats["rounds"] >= max_rounds:
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"최대 라운드({max_rounds}) 도달로 실행을 종료합니다."
+                    )
+                )
+                break
+
+            articles = self._fetch_articles(Article, batch_size, since, force)
+            round_target = len(articles)
+
+            if round_target == 0:
+                if stats["rounds"] == 0:
+                    self.stdout.write("임베딩 생성 대상: 0건")
+                    self.stdout.write(self.style.SUCCESS("임베딩 생성 대상 기사가 없습니다"))
+                else:
+                    self.stdout.write(
+                        self.style.SUCCESS(
+                            f"미임베딩 기사 0건 확인, 라운드 {stats['rounds']}회 후 종료"
+                        )
+                    )
+                break
+
+            stats["rounds"] += 1
+            stats["total_target"] += round_target
+            self.stdout.write(
+                f"[ROUND {stats['rounds']}] 임베딩 생성 대상: {round_target}건 "
+                f"(누적 대상 {stats['total_target']}건)"
             )
-            if i + chunk_size < total:
-                time.sleep(self.RATE_LIMIT_DELAY)
+
+            chunk_size = max(1, min(self.MAX_BATCH_INPUT, self.SAFE_API_BATCH_INPUT, batch_size))
+            for i in range(0, round_target, chunk_size):
+                chunk = articles[i : i + chunk_size]
+                texts = [self._prepare_text(title, content) for _, title, content in chunk]
+                self._process_chunk(
+                    article_model=Article,
+                    client=client,
+                    chunk=chunk,
+                    texts=texts,
+                    model=model,
+                    dimensions=dimensions,
+                    stats=stats,
+                    offset=i,
+                )
+                if i + chunk_size < round_target:
+                    time.sleep(self.RATE_LIMIT_DELAY)
+
+            if not until_empty:
+                break
 
         self.stdout.write(f"\n{'=' * 50}")
         self.stdout.write("임베딩 생성 결과")
         self.stdout.write(f"{'=' * 50}")
-        self.stdout.write(f"  전체 대상:  {total}건")
+        self.stdout.write(f"  라운드 수:   {stats['rounds']}")
+        self.stdout.write(f"  누적 대상:   {stats['total_target']}건")
         self.stdout.write(f"  생성:       {stats['generated']}건")
         self.stdout.write(f"  저장:       {stats['saved']}건")
         self.stdout.write(f"  실패:       {stats['failed']}건")
@@ -139,6 +187,15 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("임베딩 생성 완료"))
         else:
             self.stdout.write(self.style.WARNING(f"임베딩 생성 완료 ({stats['failed']}건 실패)"))
+
+    def _fetch_articles(self, article_model, batch_size: int, since: str | None, force: bool):
+        queryset = article_model.objects.filter(deleted_at__isnull=True)
+        if not force:
+            queryset = queryset.filter(embedding__isnull=True)
+        if since:
+            queryset = queryset.filter(write_date__gte=since)
+        queryset = queryset.order_by("-write_date")[:batch_size]
+        return list(queryset.values_list("id", "title", "content"))
 
     def _prepare_text(self, title: str, content: str) -> str:
         text = f"{title}\n{title}\n\n{content}"

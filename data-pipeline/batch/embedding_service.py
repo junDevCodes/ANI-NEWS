@@ -57,16 +57,16 @@ class EmbeddingService:
     def _get_client(self):
         if self._client is None:
             if openai is None:
-                raise RuntimeError("openai 패키지가 필요합니다. pip install openai")
+                raise RuntimeError("openai package is required. Install with: pip install openai")
             if not self._api_key:
-                raise ValueError("GMS_KEY가 설정되지 않았습니다.")
+                raise ValueError("GMS_KEY is not configured.")
             self._client = openai.OpenAI(api_key=self._api_key, base_url=self._base_url)
         return self._client
 
     def _get_connection(self):
         if self._conn is None or self._conn.closed:
             if psycopg2 is None:
-                raise RuntimeError("psycopg2 패키지가 필요합니다. pip install psycopg2-binary")
+                raise RuntimeError("psycopg2 package is required. Install with: pip install psycopg2-binary")
             self._conn = psycopg2.connect(
                 host=self._db_config.get("host", "localhost"),
                 port=self._db_config.get("port", "5432"),
@@ -98,7 +98,7 @@ class EmbeddingService:
                 if attempt < self.MAX_RETRIES - 1:
                     wait_time = self.RETRY_DELAY * (2**attempt)
                     logger.warning(
-                        "임베딩 생성 재시도 (%d/%d), %.1f초 대기: %s",
+                        "Embedding retry (%d/%d), waiting %.1fs: %s",
                         attempt + 1,
                         self.MAX_RETRIES,
                         wait_time,
@@ -106,7 +106,7 @@ class EmbeddingService:
                     )
                     time.sleep(wait_time)
                 else:
-                    raise RuntimeError(f"임베딩 생성 실패 ({self.MAX_RETRIES}회 시도): {exc}")
+                    raise RuntimeError(f"Embedding failed after {self.MAX_RETRIES} attempts: {exc}")
 
     def batch_generate(self, texts: List[str]) -> List[List[float]]:
         if not texts:
@@ -128,7 +128,7 @@ class EmbeddingService:
                 if attempt < self.MAX_RETRIES - 1:
                     wait_time = self.RETRY_DELAY * (2**attempt)
                     logger.warning(
-                        "배치 임베딩 재시도 (%d/%d), %.1f초 대기: %s",
+                        "Batch embedding retry (%d/%d), waiting %.1fs: %s",
                         attempt + 1,
                         self.MAX_RETRIES,
                         wait_time,
@@ -136,7 +136,7 @@ class EmbeddingService:
                     )
                     time.sleep(wait_time)
                 else:
-                    raise RuntimeError(f"배치 임베딩 실패 ({self.MAX_RETRIES}회 시도): {exc}")
+                    raise RuntimeError(f"Batch embedding failed after {self.MAX_RETRIES} attempts: {exc}")
 
     def fetch_articles_without_embedding(
         self,
@@ -152,7 +152,7 @@ class EmbeddingService:
             WHERE embedding IS NULL
               AND deleted_at IS NULL
         """
-        params = []
+        params: List[object] = []
 
         if since:
             query += " AND write_date >= %s"
@@ -182,7 +182,7 @@ class EmbeddingService:
             cursor.close()
             return True
         except Exception as exc:
-            logger.error("임베딩 저장 실패 (article_id=%d): %s", article_id, exc)
+            logger.error("Failed to save embedding (article_id=%d): %s", article_id, exc)
             return False
 
     def _save_chunk_result(
@@ -195,7 +195,7 @@ class EmbeddingService:
             if self.save_embedding(article_id, embedding):
                 stats["saved"] += 1
                 stats["generated"] += 1
-                logger.info("  임베딩 저장 id=%d, %s", article_id, title[:40])
+                logger.info("  Saved embedding id=%d, %s", article_id, title[:40])
             else:
                 stats["failed"] += 1
 
@@ -212,18 +212,18 @@ class EmbeddingService:
                 if self.save_embedding(article_id, embedding):
                     stats["saved"] += 1
                     stats["generated"] += 1
-                    logger.info("  임베딩 저장 id=%d, %s", article_id, title[:40])
+                    logger.info("  Saved embedding id=%d, %s", article_id, title[:40])
                 else:
                     stats["failed"] += 1
             except Exception as exc:
                 stats["failed"] += 1
-                logger.error("  단건 임베딩 실패 (article_id=%d): %s", article_id, exc)
+                logger.error("  Single fallback failed (article_id=%d): %s", article_id, exc)
 
     def _process_chunk(self, chunk: Sequence[Tuple[int, str, str]], texts: Sequence[str], stats: Dict, offset: int):
         try:
             embeddings = self.batch_generate(list(texts))
         except Exception as exc:
-            logger.error("배치 임베딩 생성 실패 (offset=%d): %s -> 단건 폴백", offset, exc)
+            logger.error("Batch embedding failed (offset=%d): %s -> single fallback", offset, exc)
             embeddings = []
 
         if len(embeddings) == len(chunk):
@@ -233,7 +233,7 @@ class EmbeddingService:
         if embeddings:
             self._save_chunk_result(chunk, embeddings, stats)
             logger.warning(
-                "배치 응답 누락 감지 (offset=%d): %d건 단건 폴백",
+                "Batch response missing rows (offset=%d): %d -> single fallback",
                 offset,
                 len(chunk) - len(embeddings),
             )
@@ -245,6 +245,8 @@ class EmbeddingService:
         batch_size: int = 50,
         since: Optional[str] = None,
         dry_run: bool = False,
+        until_empty: bool = False,
+        max_rounds: int = 0,
     ) -> Dict:
         stats = {
             "total_target": 0,
@@ -252,45 +254,77 @@ class EmbeddingService:
             "saved": 0,
             "failed": 0,
             "skipped": 0,
+            "rounds": 0,
         }
 
         logger.info(
-            "임베딩 생성 배치 시작 (batch_size=%d, since=%s, dry_run=%s)",
+            "Embedding batch start (batch_size=%d, since=%s, dry_run=%s, until_empty=%s, max_rounds=%d)",
             batch_size,
-            since or "전체",
+            since or "all",
             dry_run,
+            until_empty,
+            max_rounds,
         )
 
         if batch_size <= 0:
-            logger.error("batch_size는 1 이상이어야 합니다: %s", batch_size)
+            logger.error("batch_size must be >= 1: %s", batch_size)
             return stats
-
-        articles = self.fetch_articles_without_embedding(batch_size, since)
-        stats["total_target"] = len(articles)
-
-        if not articles:
-            logger.info("임베딩 생성 대상 기사가 없습니다")
+        if max_rounds < 0:
+            logger.error("max_rounds must be >= 0: %s", max_rounds)
             return stats
-
-        logger.info("임베딩 생성 대상: %d건", len(articles))
 
         if dry_run:
+            articles = self.fetch_articles_without_embedding(batch_size, since)
+            stats["total_target"] = len(articles)
+            if not articles:
+                logger.info("No articles to embed")
+                return stats
             for article_id, title, _ in articles:
                 logger.info("  [DRY-RUN] id=%d: %s", article_id, title[:50])
                 stats["skipped"] += 1
+            if until_empty:
+                logger.warning("dry-run only checks one round; until-empty applies in real run")
             return stats
 
-        chunk_size = max(1, min(self.MAX_BATCH_INPUT, self.SAFE_API_BATCH_INPUT, batch_size))
-        for i in range(0, len(articles), chunk_size):
-            chunk = articles[i : i + chunk_size]
-            texts = [self._prepare_text(title, content) for _, title, content in chunk]
-            self._process_chunk(chunk, texts, stats, i)
+        while True:
+            if max_rounds > 0 and stats["rounds"] >= max_rounds:
+                logger.warning("Reached max_rounds=%d, stopping early", max_rounds)
+                break
 
-            if i + chunk_size < len(articles):
-                time.sleep(self.RATE_LIMIT_DELAY)
+            articles = self.fetch_articles_without_embedding(batch_size, since)
+            round_target = len(articles)
+
+            if round_target == 0:
+                if stats["rounds"] == 0:
+                    logger.info("No articles to embed")
+                else:
+                    logger.info("No unembedded article left after %d rounds", stats["rounds"])
+                break
+
+            stats["rounds"] += 1
+            stats["total_target"] += round_target
+            logger.info(
+                "[ROUND %d] targets=%d (total_targets=%d)",
+                stats["rounds"],
+                round_target,
+                stats["total_target"],
+            )
+
+            chunk_size = max(1, min(self.MAX_BATCH_INPUT, self.SAFE_API_BATCH_INPUT, batch_size))
+            for i in range(0, round_target, chunk_size):
+                chunk = articles[i : i + chunk_size]
+                texts = [self._prepare_text(title, content) for _, title, content in chunk]
+                self._process_chunk(chunk, texts, stats, i)
+
+                if i + chunk_size < round_target:
+                    time.sleep(self.RATE_LIMIT_DELAY)
+
+            if not until_empty:
+                break
 
         logger.info(
-            "임베딩 생성 완료: 대상=%d, 생성=%d, 저장=%d, 실패=%d",
+            "Embedding finished: rounds=%d targets=%d generated=%d saved=%d failed=%d",
+            stats["rounds"],
             stats["total_target"],
             stats["generated"],
             stats["saved"],
@@ -308,10 +342,21 @@ class EmbeddingService:
 def main():
     import config
 
-    parser = argparse.ArgumentParser(description="GMS 임베딩 생성 배치")
-    parser.add_argument("--batch-size", type=int, default=50, help="처리 대상 기사 수 (기본: 50)")
-    parser.add_argument("--since", type=str, default=None, help="기사 시작 날짜 (YYYY-MM-DD)")
-    parser.add_argument("--dry-run", action="store_true", help="저장 없이 대상만 출력")
+    parser = argparse.ArgumentParser(description="GMS embedding batch")
+    parser.add_argument("--batch-size", type=int, default=50, help="Targets per round (default: 50)")
+    parser.add_argument("--since", type=str, default=None, help="Filter by write_date >= YYYY-MM-DD")
+    parser.add_argument("--dry-run", action="store_true", help="Print targets without saving")
+    parser.add_argument(
+        "--until-empty",
+        action="store_true",
+        help="Keep running rounds until no unembedded article remains",
+    )
+    parser.add_argument(
+        "--max-rounds",
+        type=int,
+        default=0,
+        help="Maximum rounds when until-empty is enabled (0 = unlimited)",
+    )
     args = parser.parse_args()
 
     db_config = {
@@ -335,6 +380,8 @@ def main():
             batch_size=args.batch_size,
             since=args.since,
             dry_run=args.dry_run,
+            until_empty=args.until_empty,
+            max_rounds=args.max_rounds,
         )
     finally:
         service.close()

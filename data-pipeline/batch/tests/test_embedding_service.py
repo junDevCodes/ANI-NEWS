@@ -218,6 +218,31 @@ class RunTest(unittest.TestCase):
         for call in calls:
             self.assertLessEqual(len(call.kwargs["input"]), 5)
 
+    @patch("batch.embedding_service.openai")
+    def test_run_until_empty_repeats_rounds(self, mock_openai):
+        self.service.fetch_articles_without_embedding = MagicMock(
+            side_effect=[
+                [(1, "기사1", "본문1"), (2, "기사2", "본문2")],
+                [(3, "기사3", "본문3")],
+                [],
+            ]
+        )
+        self.service.save_embedding = MagicMock(return_value=True)
+
+        def side_effect(*, model, input, dimensions):
+            texts = input if isinstance(input, list) else [input]
+            return _mock_embedding_response(len(texts), value=0.5)
+
+        mock_client = MagicMock()
+        mock_client.embeddings.create.side_effect = side_effect
+        mock_openai.OpenAI.return_value = mock_client
+
+        stats = self.service.run(batch_size=2, until_empty=True)
+        self.assertEqual(stats["rounds"], 2)
+        self.assertEqual(stats["total_target"], 3)
+        self.assertEqual(stats["generated"], 3)
+        self.assertEqual(self.service.fetch_articles_without_embedding.call_count, 3)
+
 
 class SaveEmbeddingTest(unittest.TestCase):
     @patch("batch.embedding_service.psycopg2")

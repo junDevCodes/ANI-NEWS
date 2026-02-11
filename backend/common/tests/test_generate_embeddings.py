@@ -44,6 +44,13 @@ class GenerateEmbeddingsCommandTest(TestCase):
         self.assertIn("GMS_KEY", str(ctx.exception))
 
     @patch("common.management.commands.generate_embeddings.openai", MagicMock())
+    def test_until_empty_and_force_is_invalid(self):
+        with self.settings(GMS_KEY="test-key"):
+            with self.assertRaises(CommandError) as ctx:
+                self._call("--until-empty", "--force")
+        self.assertIn("함께 사용할 수 없습니다", str(ctx.exception))
+
+    @patch("common.management.commands.generate_embeddings.openai", MagicMock())
     def test_invalid_since_format_raises_error(self):
         with self.settings(GMS_KEY="test-key"):
             with self.assertRaises(CommandError) as ctx:
@@ -144,3 +151,22 @@ class GenerateEmbeddingsCommandTest(TestCase):
 
         self.assertIn("실패", out)
         self.assertEqual(Article.objects.filter(embedding__isnull=False).count(), 0)
+
+    @patch("common.management.commands.generate_embeddings.openai")
+    def test_until_empty_stops_when_no_targets_left(self, mock_openai):
+        for idx in range(3):
+            ArticleFactory(title=f"기사{idx}", embedding=None)
+
+        def side_effect(*, model, input, dimensions):
+            texts = input if isinstance(input, list) else [input]
+            return _mock_embedding_response(len(texts), value=0.6)
+
+        mock_client = MagicMock()
+        mock_client.embeddings.create.side_effect = side_effect
+        mock_openai.OpenAI.return_value = mock_client
+
+        with self.settings(GMS_KEY="test-key"):
+            out, _ = self._call("--batch-size", "2", "--until-empty")
+
+        self.assertIn("라운드", out)
+        self.assertEqual(Article.objects.filter(embedding__isnull=False).count(), 3)
