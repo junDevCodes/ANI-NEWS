@@ -65,6 +65,8 @@ services:
 
   redis:
     restart: unless-stopped
+    ports:
+      - "6379:6379"
 
   backend:
     build:
@@ -91,6 +93,9 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+
+    ports:
+      - "8000:8000"
 
   frontend:
     build:
@@ -119,6 +124,8 @@ services:
       - /sys:/host/sys:ro
       - /:/rootfs:ro
     restart: unless-stopped
+    ports:
+      - "9100:9100"
 
   # === Search (프로덕션) ===
   elasticsearch:
@@ -128,6 +135,9 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+    ports:
+      - "9200:9200"
+      - "9300:9300"
 
   kibana:
     restart: unless-stopped
@@ -145,16 +155,26 @@ services:
 
   schema-registry:
     restart: unless-stopped
+    ports:
+      - "8081:8081"
 
   # === Batch (프로덕션) ===
   hdfs-namenode:
     restart: unless-stopped
+    ports:
+      - "9870:9870"
+      - "8020:8020"
 
   hdfs-datanode:
     restart: unless-stopped
+    ports:
+      - "9864:9864"
+      - "9866:9866"
 
   airflow-webserver:
     restart: unless-stopped
+    ports:
+      - "8181:8080"
 
   airflow-scheduler:
     restart: unless-stopped
