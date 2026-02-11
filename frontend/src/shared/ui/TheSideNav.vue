@@ -9,6 +9,7 @@ import { useAuthStore } from "@/entities/auth/model/store";
 import type { NavItem } from "@/shared/model";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
+import Icon from "./Icon.vue";
 
 // ============================================
 // Props 정의
@@ -19,9 +20,7 @@ interface Props {
   activeId?: string;
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  activeId: "home",
-});
+const props = defineProps<Props>();
 
 const authStore = useAuthStore();
 
@@ -101,7 +100,7 @@ function handleNavClick(item: NavItem): void {
           ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
           : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white',
       ]" :aria-label="item.label" :aria-current="isActive(item.id) ? 'page' : undefined" @click="handleNavClick(item)">
-        <span class="material-symbols-outlined">{{ item.icon }}</span>
+        <Icon :name="item.icon" />
       </button>
     </div>
   </nav>
@@ -117,7 +116,7 @@ function handleNavClick(item: NavItem): void {
           : 'text-slate-400 dark:text-slate-500',
         authStore.isAuthenticated || !item.isAuth ? '' : 'hidden',
       ]" @click="handleNavClick(item)">
-        <span class="material-symbols-outlined text-xl">{{ item.icon }}</span>
+        <Icon :name="item.icon" />
         <span class="text-[10px] mt-0.5">{{ item.label }}</span>
       </button>
     </div>

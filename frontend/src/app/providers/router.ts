@@ -28,15 +28,11 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: "/history",
-    name: "History",
-    component: () => import("@/pages/history"),
-    props: {
-      title: "히스토리",
-      description: "대화 이력을 확인하는 화면입니다.",
-    },
+    path: "/news/:id",
+    name: "News",
+    component: () => import("@/pages/news-detail"),
     meta: {
-      title: "히스토리 - ANI",
+      title: "뉴스 - ANI",
     },
   },
   {
