@@ -47,7 +47,7 @@ pipeline {
         DEPLOY_PROFILES = '--profile core --profile pipeline --profile monitoring'
 
         // Health Check
-        HEALTH_URL = 'http://localhost/api/v1/health/ready/'
+        HEALTH_URL = 'http://backend:8000/api/v1/health/ready/'
     }
 
     options {
@@ -605,8 +605,8 @@ pipeline {
                 script {
                     echo '=== .env 변경 → 전체 서비스 재시작 ==='
                     sh """
-                        # 기존 컨테이너 강제 제거 (다른 compose 프로젝트에서 생성된 컨테이너 포함)
-                        docker ps -a --filter 'name=^ani-' --format '{{.Names}}' | xargs -r docker rm -f || true
+                        # 기존 컨테이너 강제 제거 (ani-jenkins 제외 - Jenkins가 자기 자신을 죽이면 안 됨)
+                        docker ps -a --filter 'name=^ani-' --format '{{.Names}}' | grep -v ani-jenkins | xargs -r docker rm -f || true
                         ${COMPOSE_CMD} ${DEPLOY_PROFILES} down --remove-orphans || true
                         ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d --force-recreate
                     """
@@ -689,7 +689,7 @@ pipeline {
                         echo '=== Frontend 헬스체크 ==='
                         retry(5) {
                             sleep(time: 3, unit: 'SECONDS')
-                            sh 'curl -sf http://localhost/ || exit 1'
+                            sh 'curl -sf http://frontend:80/ || exit 1'
                         }
                         echo '✅ Frontend 정상'
                     }
@@ -698,7 +698,7 @@ pipeline {
                         echo '=== Airflow 헬스체크 ==='
                         retry(10) {
                             sleep(time: 5, unit: 'SECONDS')
-                            sh 'curl -sf http://localhost/airflow/health || exit 1'
+                            sh 'curl -sf http://airflow-webserver:8080/airflow/health || exit 1'
                         }
                         echo '✅ Airflow 정상'
                     }
@@ -707,7 +707,7 @@ pipeline {
                         echo '=== Elasticsearch 헬스체크 ==='
                         retry(10) {
                             sleep(time: 5, unit: 'SECONDS')
-                            sh 'curl -sf http://localhost:9200/_cluster/health || exit 1'
+                            sh 'curl -sf http://elasticsearch:9200/_cluster/health || exit 1'
                         }
                         echo '✅ Elasticsearch 정상'
                     }
@@ -758,9 +758,9 @@ pipeline {
         failure {
             echo '❌ 배포 실패 - 롤백 시도'
             script {
-                // 이전 상태로 복원 시도 (기존 컨테이너 강제 제거 후 재시작)
+                // 이전 상태로 복원 시도 (ani-jenkins 제외 - Jenkins가 자기 자신을 죽이면 안 됨)
                 sh """
-                    docker ps -a --filter 'name=^ani-' --format '{{.Names}}' | xargs -r docker rm -f || true
+                    docker ps -a --filter 'name=^ani-' --format '{{.Names}}' | grep -v ani-jenkins | xargs -r docker rm -f || true
                     ${COMPOSE_CMD} ${DEPLOY_PROFILES} down --remove-orphans || true
                     ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d || true
                 """
