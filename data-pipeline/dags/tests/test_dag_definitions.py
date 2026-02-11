@@ -239,6 +239,7 @@ class DagSourceCodeTest(unittest.TestCase):
     def test_embedding_generate_커맨드(self):
         """generate_embeddings 커맨드를 호출한다"""
         self.assertIn("generate_embeddings", self.embedding_src)
+        self.assertIn("--until-empty", self.embedding_src)
 
     def test_embedding_실행_제한시간(self):
         """임베딩 생성에 실행 제한시간이 설정되어 있다"""

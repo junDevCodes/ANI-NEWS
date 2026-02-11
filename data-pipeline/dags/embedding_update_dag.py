@@ -31,6 +31,7 @@ DEFAULT_ARGS = {
 }
 
 EMBEDDING_BATCH_SIZE = int(os.getenv("EMBEDDING_BATCH_SIZE", "50"))
+EMBEDDING_MAX_ROUNDS = int(os.getenv("EMBEDDING_MAX_ROUNDS", "0"))
 
 
 if HAS_AIRFLOW:
@@ -73,12 +74,14 @@ if HAS_AIRFLOW:
                 f"cd {BACKEND_DIR} && "
                 'echo "임베딩 생성 시작" && '
                 "python manage.py generate_embeddings "
-                f"--batch-size {EMBEDDING_BATCH_SIZE} && "
+                f"--batch-size {EMBEDDING_BATCH_SIZE} "
+                "--until-empty "
+                f"--max-rounds {EMBEDDING_MAX_ROUNDS} && "
                 'echo "임베딩 생성 완료"'
             ),
             retries=2,
             retry_delay=timedelta(minutes=5),
-            execution_timeout=timedelta(hours=2),
+            execution_timeout=timedelta(hours=24),
         )
 
         notify = BashOperator(
@@ -86,9 +89,10 @@ if HAS_AIRFLOW:
             bash_command=(
                 'echo "=== 임베딩 배치 처리 완료 ===" && '
                 'echo "배치 크기: {{ params.batch_size }}" && '
+                'echo "최대 라운드: {{ params.max_rounds }}" && '
                 'echo "실행 시각: $(date +%%Y-%%m-%%d\\ %%H:%%M:%%S)"'
             ),
-            params={"batch_size": EMBEDDING_BATCH_SIZE},
+            params={"batch_size": EMBEDDING_BATCH_SIZE, "max_rounds": EMBEDDING_MAX_ROUNDS},
         )
 
         check_env >> check_pending >> generate_embeddings >> notify
