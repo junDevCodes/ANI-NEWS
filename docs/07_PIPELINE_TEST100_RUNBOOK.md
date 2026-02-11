@@ -1,27 +1,28 @@
-# 07. Pipeline `test_100.csv` 실행 Runbook (Local Docker)
+# 07. Pipeline `test_100.csv` Runbook (Local Docker)
 
-## 0) 목적
-- 이 문서는 **로컬 Docker 환경 전용** 실행 절차다.
-- `dataset/test_100.csv` 기준으로 `Kafka -> Consumer(PG/ES/HDFS) -> Spark Report -> pgvector`까지 E2E 검증한다.
-- 런칭 전에는 같은 문서에서 전체 임베딩 백필(`--until-empty`)까지 수행한다.
+## 0. 목적
+- 이 문서는 로컬 Docker 환경에서 `test_100.csv`로 파이프라인 통합 검증을 수행하는 절차다.
+- 검증 범위:
+  - `Kafka -> Consumer(PG/ES/HDFS) -> Spark Daily Report -> pgvector Embedding`
+- 이번 핫픽스 반영 사항:
+  - 카테고리 마스터 자동 보장(`articles.0005_ensure_default_categories`)
+  - 카테고리 누락 기사(`category_id IS NULL`) 재수집 백필 지원
+  - ES `category_name` 코드 필터(`economy` 등) 검증
 
-서버(배포) 환경 점검/검증 명령어는 아래 문서 사용:
-- `docs/09_PIPELINE_SERVER_RUNBOOK.md`
-
-## 1) 사전 준비
-- 환경: Windows + Git Bash
+## 1. 사전 조건
+- OS/셸: Windows + Git Bash
 - 프로젝트 루트: `~/Desktop/S14P11M104`
-- 테스트 날짜: `2025-10-10`
+- 테스트 데이터: `dataset/test_100.csv`
+- 테스트 일자: `2025-10-10`
 
 ```bash
 cd ~/Desktop/S14P11M104
 COMPOSE="docker compose --profile core --profile pipeline"
-ES_INDEX="news"
 TOPIC="news_test100_$(date +%Y%m%d%H%M%S)"
 GROUP_ID="test100-full-$(date +%Y%m%d%H%M%S)"
 ```
 
-## 2) `.env` 필수값 확인
+## 2. `.env` 필수값
 ```env
 # Chatbot (Gemini only)
 GEMINI_API_KEY=
@@ -35,13 +36,13 @@ GMS_EMBEDDING_MODEL=text-embedding-3-small
 GMS_EMBEDDING_DIMENSIONS=1536
 ```
 
-삭제/미사용:
+아래 값은 사용하지 않는다.
 - `LLM_PROVIDER`
 - `OPENAI_API_KEY`
 - `OPENAI_MODEL`
 - `OPENAI_BASE_URL`
 
-## 3) 전체 초기화/기동
+## 3. 전체 초기화/기동
 ```bash
 $COMPOSE down -v --remove-orphans
 
@@ -55,14 +56,21 @@ $COMPOSE run --rm es-init
 
 $COMPOSE up -d airflow-webserver airflow-scheduler airflow-worker
 $COMPOSE ps
-$COMPOSE ps -a
+```
+
+## 4. DB 마이그레이션 + 카테고리 마스터 확인 (핫픽스 필수)
+```bash
+$COMPOSE exec -T backend bash -lc "cd /app && python manage.py migrate"
+
+$COMPOSE exec -T postgres psql -U ssafy -d custom_news -c \
+  "SELECT COUNT(*) AS categories, COUNT(DISTINCT code) AS distinct_code FROM mynews_category;"
 ```
 
 성공 기준:
-- `postgres`, `elasticsearch`, `kafka`, `hdfs-namenode`가 `Up`
-- `airflow-init`가 `Exited (0)`
+- `categories >= 18`
+- `distinct_code >= 18`
 
-## 4) Airflow 계정 생성/접속
+## 5. Airflow 계정 생성/접속
 ```bash
 $COMPOSE exec airflow-scheduler airflow users list
 
@@ -76,16 +84,16 @@ $COMPOSE exec airflow-scheduler airflow users create \
 ```
 
 접속:
-- Airflow: `http://localhost:8181`
+- `http://localhost:8181`
 
-## 5) 데이터셋 준비
+## 6. 데이터셋 준비
 ```bash
 mkdir -p data-pipeline/datasets
 cp dataset/test_100.csv data-pipeline/datasets/test_100.csv
 ls -l data-pipeline/datasets/test_100.csv
 ```
 
-## 6) Kafka + Producer + Consumer 실행
+## 7. Kafka + Producer + Consumer 실행
 ```bash
 $COMPOSE exec kafka kafka-topics \
   --bootstrap-server kafka:29092 \
@@ -99,47 +107,38 @@ $COMPOSE exec airflow-webserver bash -lc \
    KAFKA_TOPIC_NEWS=$TOPIC python producer/dataset_loader.py datasets/test_100.csv"
 
 $COMPOSE exec airflow-webserver bash -lc \
-  "echo DB_HOST=$DB_HOST DB_PORT=$DB_PORT DB_NAME=$DB_NAME DB_USERNAME=$DB_USERNAME"
-
-$COMPOSE exec airflow-webserver bash -lc \
   "cd /opt/airflow/data-pipeline && \
    KAFKA_TOPIC_NEWS=$TOPIC python consumer/news_consumer.py --max-messages 100 --group-id $GROUP_ID"
 ```
 
-성공 기준:
-- Producer: `처리 수 100 / 성공 100`
-- Consumer: `PG 성공 > 0`, `ES 성공 > 0`, `HDFS 성공 = 100`
+## 8. 저장 결과 확인 (PG / ES / HDFS)
 
-## 7) 저장 확인 (HDFS / PG / ES)
+### 8-1. PostgreSQL
+```bash
+$COMPOSE exec -T postgres psql -U ssafy -d custom_news -c \
+  "SELECT COUNT(*) total, COUNT(DISTINCT url) uniq_url FROM mynews_article WHERE write_date::date = '2025-10-10';"
 
-### 7-1) HDFS
+$COMPOSE exec -T postgres psql -U ssafy -d custom_news -c \
+  "SELECT COUNT(*) AS null_category FROM mynews_article WHERE write_date::date = '2025-10-10' AND category_id IS NULL;"
+```
+
+### 8-2. Elasticsearch
+```bash
+curl -s "http://localhost:9200/news/_count?pretty"
+curl -s "http://localhost:9200/news/_search?size=5&sort=write_date:desc&pretty"
+curl -s "http://localhost:9200/news/_search?q=category_name:economy&size=3&pretty"
+```
+
+### 8-3. HDFS
 ```bash
 MSYS_NO_PATHCONV=1 $COMPOSE exec -T hdfs-namenode hdfs dfs -count /user/news/realtime
 MSYS_NO_PATHCONV=1 $COMPOSE exec -T hdfs-namenode hdfs dfs -ls /user/news/realtime | grep 20251010_ | wc -l
-MSYS_NO_PATHCONV=1 $COMPOSE exec -T hdfs-namenode hdfs dfs -ls /user/news/realtime | grep 20251010_ | head -n 20
 ```
 
 웹 확인:
-- `http://localhost:9870/explorer.html#/user/news/realtime`
+- HDFS Explorer: `http://localhost:9870/explorer.html#/user/news/realtime`
 
-### 7-2) PostgreSQL
-```bash
-$COMPOSE exec -T postgres bash -lc \
-  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT COUNT(*) total, COUNT(DISTINCT url) uniq_url FROM mynews_article WHERE write_date::date = '\''2025-10-10'\'';"'
-```
-
-### 7-3) Elasticsearch
-```bash
-curl -s "http://localhost:9200/${ES_INDEX}/_count?pretty"
-curl -s "http://localhost:9200/${ES_INDEX}/_search?size=5&sort=write_date:desc&pretty"
-curl -s "http://localhost:9200/${ES_INDEX}/_mapping?pretty" | grep -n "strict_date_optional_time"
-```
-
-웹 확인:
-- ES API: `http://localhost:9200`
-- Kibana: `http://localhost:5601/kibana` (안 되면 `http://localhost:5601`)
-
-## 8) Spark 일일 리포트 실행
+## 9. Spark 일일 리포트
 ```bash
 $COMPOSE exec airflow-webserver bash -lc \
   "cd /opt/airflow/data-pipeline && \
@@ -153,110 +152,107 @@ $COMPOSE exec airflow-webserver bash -lc \
 결과 파일:
 - `data-pipeline/batch/daily_reports/report_2025-10-10.json`
 
-## 9) 임베딩 실행 (GMS)
+## 10. 임베딩(GMS) 검증
 
-### 9-1) 런타임 / GMS 스모크 테스트
+### 10-1. GMS smoke test
 ```bash
-$COMPOSE exec backend bash -lc \
-  "python -c 'import openai, httpx; print(\"openai\", openai.__version__); print(\"httpx\", httpx.__version__)'"
-
-$COMPOSE exec backend bash -lc \
-  "echo GMS_OPENAI_BASE_URL=$GMS_OPENAI_BASE_URL && \
-   [ -n \"$GMS_KEY\" ] && echo GMS_KEY_SET=true || echo GMS_KEY_SET=false"
-
 $COMPOSE exec backend bash -lc \
   'python -c "import os,openai; c=openai.OpenAI(api_key=os.getenv(\"GMS_KEY\"), base_url=os.getenv(\"GMS_OPENAI_BASE_URL\")); r=c.embeddings.create(model=os.getenv(\"GMS_EMBEDDING_MODEL\"), input=\"smoke test\", dimensions=int(os.getenv(\"GMS_EMBEDDING_DIMENSIONS\",\"1536\"))); print(len(r.data[0].embedding))"'
 ```
 
 성공 기준:
-- `GMS_KEY_SET=true`
-- 마지막 출력 `1536`
+- 출력값 `1536`
 
-### 9-2) 테스트 실행(샘플)
-```bash
-$COMPOSE exec backend bash -lc \
-  "cd /app && python manage.py generate_embeddings --dry-run --batch-size 50"
-
-$COMPOSE exec backend bash -lc \
-  "cd /app && python manage.py generate_embeddings --batch-size 50"
-```
-
-### 9-3) 런칭용 전체 실행(미임베딩 0건까지)
-```bash
-$COMPOSE exec backend bash -lc \
-  "cd /app && python manage.py generate_embeddings --batch-size 200 --until-empty"
-```
-
-옵션(안전 제한):
+### 10-2. 임베딩 백필
 ```bash
 $COMPOSE exec backend bash -lc \
   "cd /app && python manage.py generate_embeddings --batch-size 200 --until-empty --max-rounds 500"
+
+$COMPOSE exec -T postgres psql -U ssafy -d custom_news -c \
+  "SELECT COUNT(*) total, COUNT(embedding) embedded FROM mynews_article;"
 ```
 
-### 9-4) pgvector 결과 확인
+## 11. ES 재동기화 (embedding/category 반영)
 ```bash
-$COMPOSE exec -T postgres bash -lc \
-  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT extname FROM pg_extension WHERE extname = '\''vector'\'';"'
+$COMPOSE exec -T backend bash -lc \
+  "cd /app && python manage.py es_index recreate"
 
-$COMPOSE exec -T postgres bash -lc \
-  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT COUNT(*) total, COUNT(embedding) embedded FROM mynews_article;"'
+$COMPOSE exec -T backend bash -lc \
+  "cd /app && python manage.py sync_elasticsearch --full --batch-size 200"
 
-$COMPOSE exec -T postgres bash -lc \
-  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, vector_dims(embedding) AS dims FROM mynews_article WHERE embedding IS NOT NULL LIMIT 5;"'
+curl -s "http://localhost:9200/news/_search?q=category_name:economy&size=3&pretty"
 ```
 
-성공 기준:
-- `vector` extension 존재
-- `embedded > 0`
-- `dims = 1536`
-
-## 10) 코드 테스트 명령 (변경분 검증)
+## 12. 핵심 테스트 명령 (코드 변경분)
 ```bash
 python -m py_compile \
-  backend/common/management/commands/generate_embeddings.py \
-  data-pipeline/batch/embedding_service.py \
-  data-pipeline/dags/embedding_update_dag.py
+  data-pipeline/common/category_mapping.py \
+  data-pipeline/common/message_schema.py \
+  data-pipeline/consumer/storage/pg_storage.py \
+  data-pipeline/consumer/storage/es_storage.py \
+  backend/chat/services/hybrid_search.py \
+  backend/common/management/commands/sync_elasticsearch.py \
+  backend/common/management/commands/es_index.py \
+  backend/articles/migrations/0004_normalize_category_and_source_codes.py \
+  backend/articles/migrations/0005_ensure_default_categories.py
 
 cd data-pipeline
-python -m unittest batch.tests.test_embedding_service dags.tests.test_dag_definitions
+python -m unittest \
+  common.tests.test_category_mapping \
+  common.tests.test_message_schema \
+  consumer.tests.test_pg_storage \
+  consumer.tests.test_es_storage \
+  consumer.tests.test_news_consumer
 cd ..
+
+$COMPOSE exec backend bash -lc \
+  "cd /app && python manage.py test \
+   chat.tests.test_hybrid_search \
+   common.tests.test_sync_elasticsearch \
+   common.tests.test_es_mapping_contract"
 ```
 
-## 11) 자주 나는 오류
+## 13. 트러블슈팅
 
-### `Apache Airflow is not at this location`
+### 13-1. `null_category`가 계속 크게 나오는 경우
+원인:
+- 과거 적재 시점에 카테고리 마스터가 비어 있었던 데이터
+
+조치:
+```bash
+$COMPOSE exec -T backend bash -lc "cd /app && python manage.py migrate articles"
+
+# 동일 데이터 재수집(중복 URL이어도 category/source 백필)
+TOPIC="news_test100_refill_$(date +%Y%m%d%H%M%S)"
+GROUP_ID="test100-refill-$(date +%Y%m%d%H%M%S)"
+
+$COMPOSE exec kafka kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic "$TOPIC" --partitions 1 --replication-factor 1
+$COMPOSE exec airflow-webserver bash -lc "cd /opt/airflow/data-pipeline && KAFKA_TOPIC_NEWS=$TOPIC python producer/dataset_loader.py datasets/test_100.csv"
+$COMPOSE exec airflow-webserver bash -lc "cd /opt/airflow/data-pipeline && KAFKA_TOPIC_NEWS=$TOPIC python consumer/news_consumer.py --max-messages 100 --group-id $GROUP_ID"
+```
+
+### 13-2. `No FileSystem for scheme "C"`
+```bash
+MSYS_NO_PATHCONV=1 $COMPOSE exec -T hdfs-namenode hdfs dfs -ls /user/news/realtime
+```
+
+### 13-3. Airflow 접속 오류 (`Apache Airflow is not at this location`)
 ```bash
 $COMPOSE run --rm airflow-init
 $COMPOSE up -d airflow-webserver airflow-scheduler airflow-worker
 $COMPOSE logs --tail=120 airflow-webserver
 ```
 
-### `No FileSystem for scheme "C"`
-```bash
-MSYS_NO_PATHCONV=1 $COMPOSE exec -T hdfs-namenode hdfs dfs -ls /user/news/realtime
-```
-
-### `docker cp` 경로 실패
-```bash
-docker cp ./dataset/test_100.csv ani-airflow-webserver:/opt/airflow/data-pipeline/datasets/test_100.csv
-```
-
-### PG가 `localhost:5432`로 붙음
-```bash
-$COMPOSE up -d --force-recreate airflow-webserver airflow-scheduler airflow-worker
-$COMPOSE exec airflow-webserver bash -lc "echo DB_HOST=$DB_HOST DB_PORT=$DB_PORT DB_NAME=$DB_NAME DB_USERNAME=$DB_USERNAME"
-```
-
-### ES `failed to parse field [write_date]`
+### 13-4. ES 날짜 파싱 오류
 ```bash
 curl -s -X DELETE "http://localhost:9200/news"
 $COMPOSE run --rm es-init
-curl -s "http://localhost:9200/news/_mapping?pretty" | grep -n "strict_date_optional_time"
+$COMPOSE exec -T backend bash -lc "cd /app && python manage.py sync_elasticsearch --full --batch-size 200"
 ```
 
-### GMS `Model not found in request for domain api.openai.com`
-```bash
-$COMPOSE up -d --force-recreate backend airflow-webserver airflow-scheduler airflow-worker
-$COMPOSE exec backend bash -lc \
-  'python -c "import os; print(os.getenv(\"GMS_OPENAI_BASE_URL\")); print(os.getenv(\"GMS_EMBEDDING_MODEL\")); print(bool(os.getenv(\"GMS_KEY\")))"'
-```
+## 14. 최종 체크리스트
+- Consumer 통계에서 `PG/ES/HDFS` 모두 성공
+- PG `null_category = 0` (또는 재수집 후 0에 수렴)
+- ES `category_name:economy` 검색 결과가 0이 아님
+- Spark 리포트 생성됨 (`analysis_engine` 확인)
+- `COUNT(embedding)` 증가, `vector_dims(embedding)=1536`
