@@ -5,10 +5,12 @@ Redis/LocMem 캐시를 통한 응답 캐싱, 캐시 무효화,
 Redis 미사용 시 graceful fallback을 검증합니다.
 """
 
+import warnings
 from unittest.mock import patch
 
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.core.cache.backends.base import CacheKeyWarning
+from django.test import TestCase
 from rest_framework.test import APIClient
 
 from articles.factories import ArticleFactory, CategoryFactory
@@ -53,6 +55,29 @@ class CacheHelperTest(TestCase):
         key = trending_stocks_key(10)
         self.assertIn("trending", key)
         self.assertIn("10", key)
+
+    def test_캐시_키_특수문자_입력_안전화(self):
+        """사용자 입력값이 들어와도 캐시 키가 안전하고 CacheKeyWarning이 없어야 한다"""
+        payload = "'; DELETE FROM mynews_article; --"
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always")
+            key = article_list_key(payload, "latest", 1, 10)
+            cache_set(key, {"ok": True}, 60)
+
+        self.assertNotIn(payload, key)
+        self.assertTrue(key.startswith("ani:"))
+        self.assertLessEqual(len(key), 180)
+        cache_key_warnings = [
+            warning for warning in captured
+            if issubclass(warning.category, CacheKeyWarning)
+        ]
+        self.assertEqual(cache_key_warnings, [])
+
+    def test_캐시_키_초장문_입력_안전화(self):
+        """초장문 입력으로도 캐시 키 길이가 제한되어야 한다"""
+        long_category = "A" * 1000
+        key = article_list_key(long_category, "latest", 1, 10)
+        self.assertLessEqual(len(key), 180)
 
     def test_캐시_저장_및_조회(self):
         """cache_set 후 cache_get으로 데이터를 조회할 수 있어야 한다"""

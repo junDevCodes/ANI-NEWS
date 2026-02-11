@@ -3,7 +3,9 @@ import logging
 from django.db import models, transaction
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
-from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
+
+from common.permissions import IsAdminRole
 from rest_framework.views import APIView
 
 from articles.serializers import (
@@ -233,7 +235,7 @@ class ArticleCuratedView(APIView):
 
 @extend_schema_view(post=extend_schema(tags=["articles"], summary="기사 생성"))
 class ArticleCreateView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdminRole]
     throttle_scope = "article_write"
 
     def post(self, request):

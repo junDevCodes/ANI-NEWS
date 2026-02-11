@@ -6,22 +6,24 @@
 # === 의존성 설치 (공통) ===
 FROM node:20-alpine AS deps
 
+RUN corepack enable && corepack prepare pnpm@10.29.2 --activate
+
 WORKDIR /app
 
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 
 # === 개발 타겟 (Vite dev server + HMR) ===
 FROM deps AS dev
 
 EXPOSE 5173
-CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+CMD ["sh", "-c", "pnpm dev --host 0.0.0.0"]
 
 # === 빌드 스테이지 ===
 FROM deps AS build
 
 COPY frontend/ /app/
-RUN npm run build
+RUN pnpm run build
 
 # === 프로덕션 타겟 (nginx로 정적 파일 서빙) ===
 FROM nginx:1.27-alpine AS prod

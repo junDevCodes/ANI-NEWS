@@ -12,6 +12,7 @@ Redis 미사용 환경에서도 graceful fallback으로 정상 동작합니다.
 
 import hashlib
 import logging
+import re
 
 from django.core.cache import cache
 
@@ -32,6 +33,10 @@ TTL_RECOMMENDATION = 60 * 30    # 추천: 30분
 
 # 버전 키 TTL (24시간) — 모든 데이터 TTL보다 충분히 길어야 함
 _VERSION_TTL = 60 * 60 * 24
+
+_SAFE_KEY_PART_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
+_MAX_KEY_PART_LEN = 48
+_MAX_CACHE_KEY_LEN = 180
 
 
 # ============================================================
@@ -76,9 +81,28 @@ def _bump_version(domain: str) -> int:
 # 캐시 키 생성 함수
 # ============================================================
 
+def _hash_key_part(value) -> str:
+    text = str(value)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
+
+
+def _normalize_key_part(value) -> str:
+    text = str(value)
+    if not text:
+        return "empty"
+    if len(text) <= _MAX_KEY_PART_LEN and _SAFE_KEY_PART_PATTERN.fullmatch(text):
+        return text
+    return f"h{_hash_key_part(text)}"
+
+
 def _make_key(*parts):
     """캐시 키를 생성합니다."""
-    return ":".join([CACHE_KEY_PREFIX] + [str(p) for p in parts])
+    normalized_parts = [_normalize_key_part(part) for part in parts]
+    key = ":".join([CACHE_KEY_PREFIX] + normalized_parts)
+    if len(key) <= _MAX_CACHE_KEY_LEN:
+        return key
+    digest = _hash_key_part(key)
+    return f"{CACHE_KEY_PREFIX}:hashed:{digest}"
 
 
 def article_list_key(category: str, sort_by: str, page: int, page_size: int) -> str:
