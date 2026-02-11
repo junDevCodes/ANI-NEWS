@@ -828,6 +828,38 @@ class RSSNewsProducer:
                 cat_stats["skipped"] += 1
                 continue
 
+            # 날짜 필터링 (너무 오래된 기사 스킵)
+            published_str = item.get("published")
+            if not published_str:
+                # 날짜 없으면 스킵 (최신순 보장 위해)
+                cat_stats["skipped"] += 1
+                continue
+
+            try:
+                pub_date = datetime.fromisoformat(published_str)
+                # 타임존 정보가 있으면 제거 (naive comparison)
+                if pub_date.tzinfo:
+                    pub_date = pub_date.replace(tzinfo=None)
+                
+                # 현재 시간과의 차이 계산 (UTC 기준)
+                now_utc = datetime.utcnow()
+                age = now_utc - pub_date
+                max_age = getattr(config, "RSS_MAX_AGE_HOURS", 24)
+                
+                if age.total_seconds() > max_age * 3600:
+                    if cat_stats["skipped_old"] < 3: # 디버깅용 로그 (처음 3개만)
+                        logger.info("오래된 기사 스킵(DEBUG): %s | Pub: %s | Now: %s | Age: %.1fh | Max: %dh", 
+                                     item.get("title", "")[:15], pub_date, now_utc, age.total_seconds() / 3600, max_age)
+                    cat_stats["skipped"] += 1
+                    cat_stats["skipped_old"] += 1
+                    continue
+            except Exception as e:
+                # 날짜 파싱 실패 시 안전하게 스킵
+                logger.debug("날짜 파싱 실패(스킵): %s - %s", published_str, e)
+                cat_stats["skipped"] += 1
+                cat_stats["skipped_old"] += 1
+                continue
+
             if self.deduplicator.is_duplicate(item["link"]):
                 cat_stats["skipped"] += 1
                 continue
@@ -860,6 +892,8 @@ class RSSNewsProducer:
             cat_stats["new"],
             cat_stats["sent"],
             cat_stats["skipped"],
+            cat_stats.get("skipped_old", 0),
+            cat_stats.get("skipped_dup", 0),
             cat_stats["failed"],
         )
         return cat_stats
