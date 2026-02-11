@@ -96,11 +96,23 @@ export const useSearchStore = defineStore("search", () => {
       throw new Error("로그인이 필요합니다.");
     }
 
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const resetTimeout = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        streamController?.abort();
+        // We throw a specific timeout error which will be caught in the catch block
+        // However, aborting the controller will cause an AbortError in the fetch/read
+        // We need to differentiate between user abort and timeout abort if possible,
+        // or just handle the abort error and check a flag.
+        // The original code had `timeoutTriggered` flag.
+        timeoutTriggered = true;
+      }, STREAM_REQUEST_TIMEOUT_MS);
+    };
+
     let timeoutTriggered = false;
-    const timeoutId = setTimeout(() => {
-      timeoutTriggered = true;
-      streamController?.abort();
-    }, STREAM_REQUEST_TIMEOUT_MS);
+    resetTimeout();
 
     try {
       const baseURL =
@@ -139,6 +151,10 @@ export const useSearchStore = defineStore("search", () => {
 
       while (true) {
         const { done, value } = await reader.read();
+        
+        // Reset timeout on data reception
+        resetTimeout();
+
         if (done) {
           break;
         }
@@ -177,6 +193,28 @@ export const useSearchStore = defineStore("search", () => {
           await reader.cancel();
           break;
         }
+      }
+
+      // Flush remaining buffer
+      buffer += decoder.decode();
+      if (buffer.trim() && !isCompleted) {
+          const lines = buffer.split("\n");
+          for (const rawLine of lines) {
+             const line = rawLine.trim();
+             if (!line) continue;
+             if (line.startsWith("event:")) {
+                 eventName = line.slice(6).trim();
+                 continue;
+             }
+             if (line.startsWith("data:")) {
+                 const payload = line.slice(5).trim();
+                 const doneEvent = handleStreamEvent(eventName, payload, requestId);
+                 if (doneEvent) {
+                     isCompleted = true;
+                     break;
+                 }
+             }
+          }
       }
 
       if (!isCompleted) {

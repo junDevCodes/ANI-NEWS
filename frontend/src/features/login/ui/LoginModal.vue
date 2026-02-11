@@ -106,6 +106,10 @@ function initGoogleCodeClient() {
     });
     isGoogleReady.value = true;
   };
+  script.onerror = () => {
+    authStore.error = "Google 로그인 서비스를 불러올 수 없습니다.";
+    isGoogleReady.value = false;
+  };
   document.head.appendChild(script);
 }
 

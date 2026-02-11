@@ -2,7 +2,6 @@
  * SSE 스트리밍 Composable
  * fetch + ReadableStream 기반 범용 SSE 파서
  */
-import apiClient from "@/shared/api/client";
 import { logError, logWarn } from "@/shared/lib/logger";
 import { ref } from "vue";
 
@@ -74,7 +73,13 @@ export function useSSEStream() {
     }, timeoutMs);
 
     try {
-      const response = await apiClient.post(`${url}`, {
+      const baseURL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+      const fullUrl = url.startsWith("http")
+        ? url
+        : `${baseURL.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
+
+      const response = await fetch(fullUrl, {
+        method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json, text/event-stream, */*",
@@ -84,10 +89,15 @@ export function useSSEStream() {
         signal: controller.signal,
       });
 
-      const reader = response.data.getReader();
-      if (!reader) {
-        throw new Error("스트림 응답을 읽을 수 없습니다.");
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
+      
+      if (!response.body) {
+         throw new Error("스트림 응답을 읽을 수 없습니다.");
+      }
+
+      const reader = response.body.getReader();
 
       callbacks.onStreamStart?.();
 

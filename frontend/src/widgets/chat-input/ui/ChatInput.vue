@@ -55,6 +55,7 @@ function handleInput(event: Event): void {
 
 /** 엔터키 처리 (Shift+Enter는 줄바꿈) */
 function handleKeyDown(event: KeyboardEvent): void {
+  if (event.isComposing) return;
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
     if (!props.disabled && props.modelValue.trim()) {

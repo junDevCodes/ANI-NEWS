@@ -108,7 +108,7 @@ async function handleLogout() {
 
         <!-- 로그인 상태: 프로필 + 로그아웃 -->
         <template v-if="isAuthenticated">
-          <!-- TODO: router.push 함수 to 파라미터 값 수정하기 -->
+
           <button
             type="button"
             class="flex items-center gap-2 pl-1 group"

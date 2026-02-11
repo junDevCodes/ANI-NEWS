@@ -127,7 +127,8 @@ async function requestTokenRefresh(): Promise<string | null> {
   }
 
   try {
-    const response = await axios.post(`${BASE_URL}${TOKEN_REFRESH_URL}`, {
+    const cleanBaseUrl = BASE_URL.replace(/\/+$/, "");
+    const response = await axios.post(`${cleanBaseUrl}${TOKEN_REFRESH_URL}`, {
       refresh_token: refreshToken,
     });
 
