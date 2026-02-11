@@ -17,6 +17,7 @@ class UserFactory(factory.django.DjangoModelFactory):
     nickname = factory.Faker("user_name")
     password = factory.PostGenerationMethodCall("set_password", "Test1234!")
     is_active = True
+    role = "user"
 
 
 class AdminUserFactory(UserFactory):
@@ -24,6 +25,7 @@ class AdminUserFactory(UserFactory):
 
     is_staff = True
     is_superuser = True
+    role = "admin"
     email = factory.Sequence(lambda n: f"admin{n}@test.com")
     username = factory.Sequence(lambda n: f"admin{n}")
 
