@@ -1,9 +1,10 @@
-"""Elasticsearch 인덱싱 백엔드
+"""Elasticsearch storage backend for normalized news messages."""
 
-Kafka에서 소비한 뉴스 메시지를 Elasticsearch의 news 인덱스에 저장한다.
-"""
+from __future__ import annotations
 
+import re
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -17,7 +18,9 @@ logger = get_logger("es_storage")
 
 
 class ElasticsearchStorage:
-    """Elasticsearch 인덱싱 백엔드."""
+    """Index news messages into Elasticsearch."""
+
+    _TZ_SUFFIX_RE = re.compile(r"(Z|[+-]\d{2}:\d{2})$")
 
     def __init__(self, es_url: str = "http://localhost:9200", index_name: str = "news"):
         self._es_url = es_url
@@ -25,35 +28,60 @@ class ElasticsearchStorage:
         self._client = None
 
     def _get_client(self):
-        """ES 클라이언트를 지연 초기화한다."""
+        """Lazily initialize ES client."""
         if self._client is None:
             try:
                 from elasticsearch import Elasticsearch
-            except ImportError:
-                raise RuntimeError("elasticsearch 패키지가 필요합니다: pip install elasticsearch")
+            except ImportError as exc:
+                raise RuntimeError(
+                    "elasticsearch package is required. Install with: pip install elasticsearch"
+                ) from exc
 
             self._client = Elasticsearch(self._es_url, request_timeout=10)
             if not self._client.ping():
                 self._client = None
-                raise RuntimeError(f"Elasticsearch 연결 실패: {self._es_url}")
+                raise RuntimeError(f"Elasticsearch connection failed: {self._es_url}")
 
         return self._client
 
+    def _normalize_write_date(self, value: str) -> str:
+        """Normalize input datetime text into an ES-safe format."""
+        text = str(value or "").strip()
+        if not text:
+            return ""
+
+        candidate = text
+        if candidate.endswith("Z"):
+            candidate = candidate[:-1] + "+00:00"
+
+        try:
+            parsed = datetime.fromisoformat(candidate)
+            return parsed.strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            pass
+
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+            try:
+                parsed = datetime.strptime(text, fmt)
+                if fmt == "%Y-%m-%d":
+                    return parsed.strftime("%Y-%m-%d 00:00:00")
+                return parsed.strftime("%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                continue
+
+        # Last resort: normalize token shape so mapping parser has a chance.
+        fallback = text.replace("T", " ")
+        fallback = self._TZ_SUFFIX_RE.sub("", fallback).strip()
+        if len(fallback) >= 19:
+            return fallback[:19]
+        return fallback
+
     def save(self, message: Dict, db_id: Optional[int] = None) -> bool:
-        """뉴스 메시지를 Elasticsearch에 인덱싱한다.
-
-        Args:
-            message: Kafka 메시지 딕셔너리
-            db_id: PostgreSQL에 저장된 기사 ID (있으면 _id로 사용)
-
-        Returns:
-            인덱싱 성공 여부
-        """
+        """Index a normalized message to Elasticsearch."""
         try:
             es = self._get_client()
 
-            # ES 문서 구성
-            raw_date = message.get("published", "")
+            normalized_date = self._normalize_write_date(message.get("published", ""))
 
             doc = {
                 "id": db_id,
@@ -61,7 +89,6 @@ class ElasticsearchStorage:
                 "summary": message.get("summary", ""),
                 "content": message.get("content", "") or message.get("summary", ""),
                 "writer": message.get("author", ""),
-                "write_date": raw_date,
                 "category_name": message.get("category", ""),
                 "source_name": message.get("source_name", ""),
                 "keywords": message.get("keywords", []),
@@ -69,20 +96,22 @@ class ElasticsearchStorage:
                 "view_count": 0,
                 "like_count": 0,
             }
+            if normalized_date:
+                doc["write_date"] = normalized_date
 
-            # db_id가 있으면 ES 문서 ID로 사용
             kwargs = {"index": self._index_name, "document": doc}
             if db_id:
                 kwargs["id"] = str(db_id)
 
             es.index(**kwargs)
-            logger.info("ES 인덱싱 성공: %s", message.get("title", "")[:40])
+            logger.info("ES index success: %s", message.get("title", "")[:40])
             return True
 
-        except Exception as e:
-            logger.error("ES 인덱싱 실패: %s — %s", message.get("title", "")[:30], e)
+        except Exception as exc:
+            logger.error("ES index failed: %s — %s", message.get("title", "")[:30], exc)
             return False
 
     def close(self):
-        """클라이언트를 정리한다."""
+        """Release client reference."""
         self._client = None
+
