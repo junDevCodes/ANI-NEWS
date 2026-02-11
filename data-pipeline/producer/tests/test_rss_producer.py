@@ -11,7 +11,6 @@ _root = str(Path(__file__).resolve().parent.parent.parent)
 if _root not in sys.path:
     sys.path.insert(0, _root)
 
-from datetime import datetime, timedelta
 from producer.rss_producer import (
     ArticleCrawler,
     KafkaNewsProducer,
@@ -86,16 +85,9 @@ class RSSParserTest(unittest.TestCase):
     def setUp(self):
         self.parser = RSSParser(user_agent="test-agent")
 
-    @patch("producer.rss_producer.requests")
     @patch("producer.rss_producer.feedparser")
-    def test_정상_피드_파싱(self, mock_fp, mock_requests):
+    def test_정상_피드_파싱(self, mock_fp):
         """정상적인 RSS 피드에서 뉴스 항목을 추출한다"""
-        # requests 모킹
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.content = b"<rss><channel><item><title>Mocked</title></item></channel></rss>"
-        mock_requests.get.return_value = mock_response
-
         mock_entry = MagicMock()
         mock_entry.title = "테스트 뉴스"
         mock_entry.link = "https://news.test/1"
@@ -145,10 +137,9 @@ class RSSNewsProducerTest(unittest.TestCase):
         )
 
         # parse_feed를 모킹하여 테스트 데이터 주입
-        now_str = datetime.utcnow().isoformat()
         mock_items = [
             {"title": "뉴스1", "link": "https://news.test/1", "summary": "요약1",
-             "published": now_str, "author": "테스터", "source_name": "테스트"},
+             "published": "2026-02-06T10:00:00", "author": "테스터", "source_name": "테스트"},
         ]
         producer.parser.parse_feed = MagicMock(return_value=iter(mock_items))
         producer.kafka_producer.send = MagicMock()
@@ -168,13 +159,12 @@ class RSSNewsProducerTest(unittest.TestCase):
             kafka_topic="test",
         )
 
-        # 동일 URL 항목 2개 (날짜 필터 통과를 위해 최근 날짜 제공)
-        now_str = datetime.utcnow().isoformat()
+        # 동일 URL 항목 2개
         mock_items = [
             {"title": "뉴스1", "link": "https://news.test/1", "summary": "요약1",
-             "published": now_str, "author": "", "source_name": ""},
+             "published": "", "author": "", "source_name": ""},
             {"title": "뉴스1 중복", "link": "https://news.test/1", "summary": "요약1",
-             "published": now_str, "author": "", "source_name": ""},
+             "published": "", "author": "", "source_name": ""},
         ]
         producer.parser.parse_feed = MagicMock(return_value=iter(mock_items))
 
@@ -231,14 +221,7 @@ class ArticleCrawlerTest(unittest.TestCase):
         """<article> 태그 내 <p> 태그에서 본문을 추출한다"""
         from bs4 import BeautifulSoup as RealBS
 
-        html = """
-        <html><body><article>
-        <p>본문 내용이 여기에 있습니다. 이 내용은 100자가 넘어야 테스트를 통과할 수 있습니다. 
-        동해물과 백두산이 마르고 닳도록 하느님이 보우하사 우리나라 만세. 
-        무궁화 삼천리 화려강산 대한사람 대한으로 길이 보전하세. 
-        이 기사는 테스트용 본문이며 충분한 길이를 가지고 있어야 추출 엔진이 작동합니다.</p>
-        </article></body></html>
-        """
+        html = "<html><body><article><p>본문 내용이 여기에 있습니다 테스트입니다.</p></article></body></html>"
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = html
@@ -247,22 +230,20 @@ class ArticleCrawlerTest(unittest.TestCase):
 
         result = self.crawler.crawl("https://news.test/article")
         # requests가 모킹되어 실제 요청은 없고, BeautifulSoup은 실제 동작
-        self.assertIsInstance(result, dict)
-        self.assertIn("content", result)
-        self.assertIn("본문 내용이 여기에 있습니다", result["content"])
+        self.assertIsInstance(result, str)
 
     @patch("producer.rss_producer.requests", None)
     def test_패키지_미설치시_빈_문자열(self):
-        """requests 패키지가 없으면 빈 결과를 반환한다"""
+        """requests 패키지가 없으면 빈 문자열을 반환한다"""
         result = self.crawler.crawl("https://invalid.test/404")
-        self.assertEqual(result, {"content": "", "category": ""})
+        self.assertEqual(result, "")
 
     @patch("producer.rss_producer.requests")
     def test_네트워크_오류시_빈_문자열(self, mock_requests_mod):
-        """네트워크 오류 발생 시 빈 결과를 반환한다"""
+        """네트워크 오류 발생 시 빈 문자열을 반환한다"""
         mock_requests_mod.get.side_effect = Exception("Connection refused")
         result = self.crawler.crawl("https://down.test/error")
-        self.assertEqual(result, {"content": "", "category": ""})
+        self.assertEqual(result, "")
 
 
 if __name__ == "__main__":

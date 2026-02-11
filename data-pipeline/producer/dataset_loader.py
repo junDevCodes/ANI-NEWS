@@ -2,9 +2,8 @@ import os
 import sys
 import json
 import time
-import argparse
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 
 # 프로젝트 루트 경로 설정 (모듈 import 위함)
 # dataset_loader.py 위치: data-pipeline/producer/
@@ -79,13 +78,11 @@ class KafkaLoader:
             logger.warning("로컬 버퍼 가득 참, 대기 중...")
             self.producer.flush()
             self.send(data)
-        except Exception as e:
-            logger.error(f"메시지 전송 예외 발생: {e}")
 
     def flush(self):
         self.producer.flush()
 
-def load_dataset(file_path, max_age_days=None):
+def load_dataset(file_path):
     # 파일 확인
     if not os.path.exists(file_path):
         logger.error(f"파일을 찾을 수 없습니다: {file_path}")
@@ -93,18 +90,10 @@ def load_dataset(file_path, max_age_days=None):
 
     loader = KafkaLoader(KAFKA_BOOTSTRAP_SERVERS, KAFKA_TOPIC_NEWS)
     logger.info(f"데이터셋 로딩 시작: {file_path}")
-    
-    cutoff_date = None
-    if max_age_days:
-        cutoff_date = datetime.now() - timedelta(days=max_age_days)
-        logger.info(f"📅 날짜 필터링 활성: 최근 {max_age_days}일 이내 데이터만 전송 (기준일: {cutoff_date.strftime('%Y-%m-%d')})")
-    
     logger.info(f"타겟 Kafka: {KAFKA_BOOTSTRAP_SERVERS}, 토픽: {KAFKA_TOPIC_NEWS}")
     
     chunk_size = 5000
-    total_rows = 0
-    total_sent = 0
-    total_skipped = 0
+    total_processed = 0
     
     try:
         reader = pd.read_csv(
@@ -117,30 +106,17 @@ def load_dataset(file_path, max_age_days=None):
         )
         
         for chunk in reader:
-            total_rows += len(chunk)
-            
-            # 1. 날짜 필터링 (Pandas 고속 연산)
-            if cutoff_date:
-                # published 컬럼을 datetime으로 변환 (오류는 NaT 처리)
-                chunk['published_dt'] = pd.to_datetime(chunk['published'], errors='coerce')
-                
-                # 기준일 이후 데이터만 남김
-                original_len = len(chunk)
-                chunk = chunk[chunk['published_dt'] >= cutoff_date]
-                skipped = original_len - len(chunk)
-                total_skipped += skipped
-                
-                if chunk.empty:
-                    continue
-
-            # 2. 데이터 정제 및 전송
             chunk['reporter'] = chunk['reporter'].fillna("")
             
             for _, row in chunk.iterrows():
                 try:
+                    # 매핑 로직
                     raw_title = str(row['title']).strip()
                     if not raw_title:
                         continue
+
+                    # 날짜 형식 변환 시도 (필요한 경우)
+                    # 데이터셋 샘플: 2025-10-10 23:56:56 (표준 포맷과 호환됨)
                     
                     raw_msg = {
                         "title": raw_title,
@@ -151,38 +127,36 @@ def load_dataset(file_path, max_age_days=None):
                         "author": str(row['reporter']),
                         "source_name": str(row['company']),
                         "category": str(row['category']),
-                        "image_url": "",
+                        "image_url": "", # DB Not Null 제약조건 대응
                         "keywords": str(row['category_str']).split(">") if pd.notna(row['category_str']) else []
                     }
                     
-                    # 스키마 정규화 (필수 필드 체크 등)
+                    # 스키마 정규화
                     normalized = normalize_message(raw_msg)
                     
                     # 전송
                     loader.send(normalized)
-                    total_sent += 1
+                    total_processed += 1
                     
                 except Exception as e:
+                    # logger.debug(f"데이터 변환 실패: {e}")
                     pass
             
-            logger.info(f"진행 상황: 읽기 {total_rows}건 | 전송 {total_sent}건 | 필터 제외 {total_skipped}건")
+            logger.info(f"현재까지 {total_processed}건 처리 완료...")
 
     except Exception as e:
         logger.error(f"파일 읽기 중 오류: {e}")
     finally:
         logger.info("모든 데이터 전송 요청 완료. Flush 대기 중...")
         loader.flush()
-        logger.info(f"작업 종료. 최종 전송: {total_sent}, 필터링 제외: {total_skipped}, 성공(ACK): {loader.success_count}, 실패: {loader.fail_count}")
+        logger.info(f"작업 종료. 처리 수: {total_processed}, 성공(콜백): {loader.success_count}, 실패: {loader.fail_count}")
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Dataset CSV를 Kafka로 로드합니다.")
-    parser.add_argument("files", nargs="*", help="로드할 CSV 파일 경로들 (지정하지 않으면 datasets 폴더 자동 탐색)")
-    parser.add_argument("--max-age-days", type=int, help="최근 N일 이내의 기사만 전송 (예: 90)")
-    
-    args = parser.parse_args()
-
-    files_to_load = args.files
-    if not files_to_load:
+    if len(sys.argv) > 1:
+        # CLI에서 직접 파일 경로 지정
+        for f in sys.argv[1:]:
+            load_dataset(f)
+    else:
         # data-pipeline/datasets/ 폴더에서 자동으로 데이터셋 탐색
         script_dir = os.path.dirname(os.path.abspath(__file__))
         datasets_dir = os.path.join(script_dir, "..", "datasets")
@@ -194,17 +168,13 @@ if __name__ == "__main__":
         
         if not candidates:
             print(f"데이터셋을 찾을 수 없습니다. {datasets_dir} 폴더에 파일을 넣거나 경로를 인자로 전달하세요.")
-            print(f"사용법: python producer/dataset_loader.py <파일경로1> ... [--max-age-days 90]")
+            print(f"사용법: py producer/dataset_loader.py <파일경로1> <파일경로2> ...")
             sys.exit(1)
         
         print(f"총 {len(candidates)}개 데이터셋 발견: {candidates}")
-        files_to_load = [os.path.join(datasets_dir, f) for f in candidates]
+        for i, fname in enumerate(candidates, 1):
+            print(f"\n{'='*50}")
+            print(f"[{i}/{len(candidates)}] {fname} 처리 시작")
+            print(f"{'='*50}")
+            load_dataset(os.path.join(datasets_dir, fname))
 
-    for i, fpath in enumerate(files_to_load, 1):
-        fname = os.path.basename(fpath)
-        print(f"\n{'='*50}")
-        print(f"[{i}/{len(files_to_load)}] {fname} 처리 시작")
-        if args.max_age_days:
-            print(f"옵션: 최근 {args.max_age_days}일 데이터만 필터링")
-        print(f"{'='*50}")
-        load_dataset(fpath, max_age_days=args.max_age_days)
