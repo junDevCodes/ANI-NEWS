@@ -1,8 +1,8 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
- * TheHeader 而댄룷?뚰듃
- * 怨좎젙 ?곷떒 ?ㅻ뜑 (濡쒓퀬, ?뚮┝, ?ㅼ젙, ?꾨줈??濡쒓렇??
- * 鍮꾨줈洹몄씤 ??濡쒓렇??紐⑤떖???닿퀬, 濡쒓렇?????꾨줈??濡쒓렇?꾩썐 ?쒖떆
+ * TheHeader 컴포넌트
+ * 고정 상단 헤더 (로고, 알림, 설정, 프로필/로그인)
+ * 비로그인 시 로그인 모달을 열고, 로그인 시 프로필+로그아웃 표시
  */
 import { useAuthStore } from "@/entities/auth/model/store";
 import { computed } from "vue";
@@ -11,7 +11,7 @@ import { IconButton } from ".";
 import Avatar from "./Avatar.vue";
 
 // ============================================
-// Router / Store ?곌껐
+// Router / Store 연결
 // ============================================
 
 const router = useRouter();
@@ -21,17 +21,17 @@ const authStore = useAuthStore();
 // Computed
 // ============================================
 
-/** ?ъ슜???꾨줈???대?吏 */
+/** 사용자 프로필 이미지 */
 const profileImageUrl = computed(() => authStore.profileImageUrl);
 
-/** ?ъ슜???대쫫 */
+/** 사용자 이름 */
 const displayName = computed(() => authStore.displayName);
 
-/** ?몄쬆 ?щ? */
+/** 인증 여부 */
 const isAuthenticated = computed(() => authStore.isAuthenticated);
 
 // ============================================
-// Emits ?뺤쓽
+// Emits 정의
 // ============================================
 
 defineEmits<{
@@ -39,15 +39,15 @@ defineEmits<{
 }>();
 
 // ============================================
-// 硫붿꽌??
+// 메서드
 // ============================================
 
-/** 濡쒓렇??紐⑤떖 ?닿린 */
+/** 로그인 모달 열기 */
 function openLogin() {
   authStore.openLoginModal();
 }
 
-/** 濡쒓렇?꾩썐 */
+/** 로그아웃 */
 async function handleLogout() {
   await authStore.logout();
   router.push("/");
@@ -59,13 +59,13 @@ async function handleLogout() {
     class="w-full px-4 sm:px-6 lg:px-8 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md"
   >
     <div class="flex items-center justify-between h-14">
-      <!-- 濡쒓퀬 ?곸뿭 -->
+      <!-- 로고 영역 -->
       <button
         type="button"
         class="flex items-center gap-2.5 group cursor-pointer"
         @click="router.push('/')"
       >
-        <!-- 濡쒓퀬 ?꾩씠肄?-->
+        <!-- 로고 아이콘 -->
         <div
           class="w-8 h-8 bg-slate-900 dark:bg-white rounded-lg flex items-center justify-center text-white dark:text-slate-900"
         >
@@ -73,7 +73,7 @@ async function handleLogout() {
             query_stats
           </span>
         </div>
-        <!-- 釉뚮옖?쒕챸 -->
+        <!-- 브랜드명 -->
         <h1
           class="text-xl font-black tracking-tighter text-slate-900 dark:text-white"
         >
@@ -81,39 +81,39 @@ async function handleLogout() {
         </h1>
       </button>
 
-      <!-- ?곗륫 ?≪뀡 洹몃９ -->
+      <!-- 우측 액션 그룹 -->
       <div class="flex items-center gap-1">
-        <!-- ?뚮┝ 踰꾪듉 (濡쒓렇???쒕쭔) -->
-        <!-- TODO: ?뚮┝????븷 ?뚯븘?닿린, ?섏씠吏 蹂꾨줈 ?숈옉???ㅻⅨ吏 ?뚯븘?닿린 -->
+        <!-- 알림 버튼 (로그인 시만) -->
+        <!-- TODO: 알림의 역할 알아내기, 페이지 별로 동작이 다른지 알아내기 -->
         <IconButton
           v-if="isAuthenticated"
           icon="notifications"
           size="md"
           variant="ghost"
-          aria-label="?뚮┝"
+          aria-label="알림"
           @click="$emit('notificationClick')"
         />
 
-        <!-- ?ㅼ젙 踰꾪듉 -->
+        <!-- 설정 버튼 -->
         <IconButton
           icon="settings"
           size="md"
           variant="ghost"
-          aria-label="?ㅼ젙"
+          aria-label="설정"
           @click="router.push('/settings')"
         />
 
-        <!-- 援щ텇??-->
+        <!-- 구분선 -->
         <div class="h-4 w-[1px] bg-slate-300 dark:bg-slate-700 mx-1" />
 
-        <!-- 濡쒓렇???곹깭: ?꾨줈??+ 濡쒓렇?꾩썐 -->
+        <!-- 로그인 상태: 프로필 + 로그아웃 -->
         <template v-if="isAuthenticated">
 
           <button
             type="button"
             class="flex items-center gap-2 pl-1 group"
-            aria-label="?꾨줈??硫붾돱"
-            @click="router.push('/analytics')"
+            aria-label="프로필 메뉴"
+            @click="router.push('/history')"
           >
             <Avatar
               :src="profileImageUrl ?? undefined"
@@ -123,19 +123,19 @@ async function handleLogout() {
           </button>
           <IconButton
             icon="logout"
-            aria-label="濡쒓렇?꾩썐"
+            aria-label="로그아웃"
             @click="handleLogout"
           />
         </template>
 
-        <!-- 鍮꾨줈洹몄씤 ?곹깭: 濡쒓렇??踰꾪듉 (紐⑤떖 ?닿린) -->
+        <!-- 비로그인 상태: 로그인 버튼 (모달 열기) -->
         <button
           v-else
           type="button"
           class="px-4 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors"
           @click="openLogin"
         >
-          濡쒓렇??
+          로그인
         </button>
       </div>
     </div>
