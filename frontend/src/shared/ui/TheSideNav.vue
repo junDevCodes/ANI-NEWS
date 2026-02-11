@@ -1,4 +1,4 @@
-<script setup lang="ts">
+ï»¿<script setup lang="ts">
 import { useAuthStore } from "@/entities/auth/model/store";
 import type { NavItem } from "@/shared/model";
 import { computed } from "vue";
@@ -14,50 +14,6 @@ const props = withDefaults(defineProps<Props>(), {
 
 const authStore = useAuthStore();
 const router = useRouter();
-
-/** ³×ºñ°ÔÀÌ¼Ç ¾ÆÀÌÅÛ (admin ¸Ş´º´Â °ü¸®ÀÚ¿¡°Ô¸¸ Ç¥½Ã) */
-const navItems = computed<NavItem[]>(() => {
-  const items: NavItem[] = [
-    {
-      id: "home",
-      icon: "home",
-      label: "È¨",
-      to: "/",
-      isAuth: false,
-    },
-    {
-      id: "explore",
-      icon: "explore",
-      label: "Å½»ö",
-      to: "/explore",
-      isAuth: false,
-    },
-    {
-      id: "chat",
-      icon: "chat",
-      label: "Ã¤ÆÃ",
-      to: "/chat",
-      isAuth: true,
-    },
-    {
-      id: "analytics",
-      icon: "query_stats",
-      label: "Åë°è",
-      to: "/analytics",
-      isAuth: true,
-    },
-  ];
-
-  // °ü¸®ÀÚ ¸Ş´º (admin ¿ªÇÒÀÏ °æ¿ì¿¡¸¸ Ç¥½Ã)
-  if (authStore.isAdmin) {
-    items.push({
-      id: "admin",
-      icon: "admin_panel_settings",
-      label: "°ü¸®ÀÚ",
-      to: "/admin",
-      isAuth: true,
-    });
-  }
 
 /** ë„¤ë¹„ê²Œì´ì…˜ ì•„ì´í…œ (admin ë©”ë‰´ëŠ” ê´€ë¦¬ìì—ê²Œë§Œ í‘œì‹œ) */
 const navItems = computed<NavItem[]>(() => {
@@ -79,13 +35,20 @@ const navItems = computed<NavItem[]>(() => {
     {
       id: "chat",
       icon: "chat",
-      label: "ì±„íŒ… ê¸°ë¡",
+      label: "ì±„íŒ…",
       to: "/chat",
+      isAuth: true,
+    },
+    {
+      id: "analytics",
+      icon: "query_stats",
+      label: "í†µê³„",
+      to: "/analytics",
       isAuth: true,
     },
   ];
 
-  // ê´€ë¦¬ì ë©”ë‰´ (admin ì—­í• ì¸ ê²½ìš°ì—ë§Œ í‘œì‹œ)
+  // ê´€ë¦¬ì ë©”ë‰´ (admin ì—­í• ì¼ ê²½ìš°ì—ë§Œ í‘œì‹œ)
   if (authStore.isAdmin) {
     items.push({
       id: "admin",
@@ -117,7 +80,7 @@ function handleNavClick(item: NavItem): void {
 <template>
   <nav
     class="fixed left-0 top-1/2 -translate-y-1/2 z-10 hidden lg:flex flex-col gap-6 pl-3 pr-1"
-    aria-label="¸ŞÀÎ ³×ºñ°ÔÀÌ¼Ç"
+    aria-label="ë©”ì¸ ë„¤ë¹„ê²Œì´ì…˜"
   >
     <div class="flex flex-col gap-2 p-1.5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm">
       <button
@@ -142,7 +105,7 @@ function handleNavClick(item: NavItem): void {
 
   <nav
     class="z-10 lg:hidden bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 px-2 pb-safe"
-    aria-label="¸ğ¹ÙÀÏ ³×ºñ°ÔÀÌ¼Ç"
+    aria-label="ëª¨ë°”ì¼ ë„¤ë¹„ê²Œì´ì…˜"
   >
     <div class="flex items-center justify-around h-14">
       <button
