@@ -605,6 +605,8 @@ pipeline {
                 script {
                     echo '=== .env 변경 → 전체 서비스 재시작 ==='
                     sh """
+                        # 기존 컨테이너 강제 제거 (다른 compose 프로젝트에서 생성된 컨테이너 포함)
+                        docker ps -a --filter 'name=^ani-' --format '{{.Names}}' | xargs -r docker rm -f || true
                         ${COMPOSE_CMD} ${DEPLOY_PROFILES} down --remove-orphans || true
                         ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d --force-recreate
                     """
@@ -650,9 +652,13 @@ pipeline {
                         def services = deployServices.join(' ')
                         echo "배포 대상 서비스: ${services}"
 
+                        // container_name은 ani-{service} 패턴 (docker-compose.harbor.yml 참조)
+                        def containerNames = deployServices.collect { "ani-${it}" }.join(' ')
+                        echo "제거 대상 컨테이너: ${containerNames}"
+
                         sh """
-                            ${COMPOSE_CMD} ${DEPLOY_PROFILES} stop ${services} || true
-                            ${COMPOSE_CMD} ${DEPLOY_PROFILES} rm -f ${services} || true
+                            # 기존 컨테이너 강제 제거 (다른 compose 프로젝트에서 생성된 컨테이너 포함)
+                            docker rm -f ${containerNames} || true
                             ${COMPOSE_CMD} ${DEPLOY_PROFILES} pull ${services}
                             ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d --no-deps --force-recreate ${services}
                         """
@@ -752,8 +758,9 @@ pipeline {
         failure {
             echo '❌ 배포 실패 - 롤백 시도'
             script {
-                // 이전 상태로 복원 시도 (stale 컨테이너 제거 후 재시작)
+                // 이전 상태로 복원 시도 (기존 컨테이너 강제 제거 후 재시작)
                 sh """
+                    docker ps -a --filter 'name=^ani-' --format '{{.Names}}' | xargs -r docker rm -f || true
                     ${COMPOSE_CMD} ${DEPLOY_PROFILES} down --remove-orphans || true
                     ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d || true
                 """
