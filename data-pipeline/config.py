@@ -73,6 +73,9 @@ RSS_FEEDS = {
 # RSS 폴링 간격 (초)
 RSS_POLL_INTERVAL = int(os.getenv("RSS_POLL_INTERVAL", "3600"))
 
+# 수집 기사 최대 날짜 제한 (시간 단위, 기본 24시간)
+RSS_MAX_AGE_HOURS = int(os.getenv("RSS_MAX_AGE_HOURS", "24"))
+
 # HTTP 요청 타임아웃 (초)
 HTTP_TIMEOUT = int(os.getenv("HTTP_TIMEOUT", "10"))
 
