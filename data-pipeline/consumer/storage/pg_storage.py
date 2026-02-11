@@ -97,7 +97,17 @@ class PostgreSQLStorage:
             )
             result = cursor.fetchone()
             if not result:
-                logger.debug("중복 URL(스킵): %s", (message.get("link") or "")[:60])
+                # 중복 URL → 기존 article ID 조회 (ES/HDFS upsert용)
+                url = (message.get("link") or "")[:500]
+                cursor.execute(
+                    "SELECT id FROM mynews_article WHERE url = %s",
+                    (url,),
+                )
+                existing = cursor.fetchone()
+                if existing:
+                    db_id = int(existing[0])
+                    logger.debug("중복 URL, 기존 ID 반환(id=%d): %s", db_id, url[:60])
+                    return db_id
                 return None
 
             db_id = int(result[0])
