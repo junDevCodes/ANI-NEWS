@@ -38,6 +38,7 @@ const {
   streamingReferences,
   isLoading,
   isStreaming,
+  pipelineStatus,
   error,
   hasMessages,
   isBusy,
@@ -152,6 +153,8 @@ function handleNotificationClick(): void {
           :streaming-content="streamingContent"
           :streaming-references="streamingReferences"
           :is-streaming="isStreaming"
+          :is-loading="isLoading"
+          :pipeline-status="pipelineStatus"
         />
 
         <!-- 입력창 (하단 고정) -->
