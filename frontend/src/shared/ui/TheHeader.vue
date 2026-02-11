@@ -88,7 +88,8 @@ async function handleLogout() {
         <!-- 로그인 상태: 프로필 + 로그아웃 -->
         <template v-if="isAuthenticated">
 
-          <button type="button" class="flex items-center gap-2 pl-1 group" aria-label="프로필 메뉴">
+          <button type="button" class="flex items-center gap-2 pl-1 group" aria-label="프로필 메뉴"
+            @click="router.push('/profile')">
             <Avatar :src="profileImageUrl ?? undefined" :alt="displayName" size="md" />
           </button>
           <IconButton icon="logout" aria-label="로그아웃" @click="handleLogout" />
