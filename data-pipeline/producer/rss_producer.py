@@ -26,6 +26,7 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 from common.logger import get_logger
+import config
 
 logger = get_logger("rss_producer")
 
