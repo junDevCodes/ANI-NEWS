@@ -206,6 +206,10 @@ class DagSourceCodeTest(unittest.TestCase):
         """spark_daily_report.py 스크립트를 참조한다"""
         self.assertIn("spark_daily_report.py", self.daily_src)
 
+    def test_daily_report_use_spark_옵션(self):
+        """daily_report는 --use-spark 옵션을 전달한다"""
+        self.assertIn("--use-spark", self.daily_src)
+
     def test_daily_report_ES_동기화_태스크(self):
         """sync_elasticsearch 태스크가 정의되어 있다"""
         self.assertIn('task_id="sync_elasticsearch"', self.daily_src)
@@ -229,12 +233,13 @@ class DagSourceCodeTest(unittest.TestCase):
         self.assertIn('schedule="0 3 * * *"', self.embedding_src)
 
     def test_embedding_API_키_검증(self):
-        """OPENAI_API_KEY 검증 로직이 있다"""
-        self.assertIn("OPENAI_API_KEY", self.embedding_src)
+        """GMS_KEY 검증 로직이 있다"""
+        self.assertIn("GMS_KEY", self.embedding_src)
 
     def test_embedding_generate_커맨드(self):
         """generate_embeddings 커맨드를 호출한다"""
         self.assertIn("generate_embeddings", self.embedding_src)
+        self.assertIn("--until-empty", self.embedding_src)
 
     def test_embedding_실행_제한시간(self):
         """임베딩 생성에 실행 제한시간이 설정되어 있다"""

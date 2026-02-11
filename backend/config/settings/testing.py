@@ -32,8 +32,8 @@ ELASTICSEARCH_URL = None
 ES_URL = None
 REDIS_URL = None
 KAFKA_BOOTSTRAP_SERVERS = None
-OPENAI_API_KEY = ""
 GEMINI_API_KEY = ""
+GMS_KEY = ""
 
 # ============================================================
 # Throttling 비활성화 (API 테스트 원활히 수행)

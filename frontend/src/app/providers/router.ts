@@ -8,7 +8,7 @@ const routes: RouteRecordRaw[] = [
     name: "Home",
     component: () => import("@/pages/main"),
     meta: {
-      title: "ANI - AI 뉴스 인텔리전스",
+      title: "ANI - AI 뉴스 큐레이션",
     },
   },
   {
@@ -28,16 +28,20 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: "/history",
-    name: "History",
-    component: () => import("@/pages/history"),
+    path: "/analytics",
+    name: "Analytics",
+    component: () => import("@/pages/analytics"),
     props: {
-      title: "히스토리",
-      description: "대화 이력을 확인하는 화면입니다.",
+      title: "통계",
+      description: "사용자 통계를 확인하는 화면입니다.",
     },
     meta: {
-      title: "히스토리 - ANI",
+      title: "통계 - ANI",
     },
+  },
+  {
+    path: "/history",
+    redirect: "/analytics",
   },
   {
     path: "/settings",
@@ -45,7 +49,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import("@/pages/settings"),
     props: {
       title: "설정",
-      description: "개인화 설정을 관리하는 화면입니다.",
+      description: "개인 설정을 관리하는 화면입니다.",
     },
     meta: {
       title: "설정 - ANI",
