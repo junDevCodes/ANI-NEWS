@@ -1,8 +1,12 @@
-# 07. Pipeline `test_100.csv` 실행 Runbook
+# 07. Pipeline `test_100.csv` 실행 Runbook (Local Docker)
 
 ## 0) 목적
+- 이 문서는 **로컬 Docker 환경 전용** 실행 절차다.
 - `dataset/test_100.csv` 기준으로 `Kafka -> Consumer(PG/ES/HDFS) -> Spark Report -> pgvector`까지 E2E 검증한다.
 - 런칭 전에는 같은 문서에서 전체 임베딩 백필(`--until-empty`)까지 수행한다.
+
+서버(배포) 환경 점검/검증 명령어는 아래 문서 사용:
+- `docs/09_PIPELINE_SERVER_RUNBOOK.md`
 
 ## 1) 사전 준비
 - 환경: Windows + Git Bash
