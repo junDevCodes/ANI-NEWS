@@ -42,21 +42,15 @@ function handleTagClick(tag: SuggestionTag): void {
 
 <template>
   <div class="mt-10 flex flex-wrap justify-center gap-3 max-w-2xl">
-    <button
-      v-for="tag in tags"
-      :key="tag.id"
-      type="button"
-      :disabled="disabled"
+    <button v-for="tag in tags" :key="tag.id" type="button" :disabled="disabled"
       class="glass-pill px-5 py-2 rounded-full text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      @click="handleTagClick(tag)"
-    >
-      <span
-        class="material-symbols-outlined text-[18px]"
-        :class="tag.iconColor"
-      >
+      @click="handleTagClick(tag)">
+      <span class="material-symbols-outlined text-[18px]" :class="tag.iconColor">
         {{ tag.icon }}
       </span>
       {{ tag.label }}
     </button>
+
+    <slot name="custom-tag"></slot>
   </div>
 </template>

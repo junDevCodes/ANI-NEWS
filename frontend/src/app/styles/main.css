@@ -30,6 +30,12 @@
     @apply hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors duration-150;
   }
 
+  /* 솔리드 필 버튼 반전 */
+  .glass-pill-reverse {
+    @apply bg-slate-700 dark:bg-slate-300 border border-slate-700 dark:border-slate-200;
+    @apply hover:bg-slate-800 dark:hover:bg-slate-200 transition-colors duration-150;
+  }
+
   /* 검색창 글로우 효과 (비활성화) */
   .search-glow {
     box-shadow: none;
@@ -81,8 +87,8 @@
 
 /* 기본 포커스 스타일 */
 @layer base {
-  *:focus-visible {
-    @apply outline-none ring-2 ring-primary/50 ring-offset-2 ring-offset-white dark:ring-offset-slate-900;
+  input:focus {
+    @apply ring-0;
   }
 }
 
