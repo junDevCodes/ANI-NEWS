@@ -3,6 +3,11 @@
 
 Django cache framework를 활용한 캐싱 헬퍼 함수를 제공합니다.
 Redis 미사용 환경에서도 graceful fallback으로 정상 동작합니다.
+
+무효화 전략: 버전 키(version key) 방식
+- 각 도메인(articles, market)마다 버전 카운터를 관리
+- 캐시 키에 버전을 포함하여 생성
+- 무효화 시 버전만 증가 → 이전 키는 자연 만료 (O(1) 무효화)
 """
 
 import hashlib
@@ -25,6 +30,47 @@ TTL_TRENDING_STOCKS = 60 * 10   # 트렌딩 종목: 10분
 TTL_CATEGORIES = 60 * 60        # 카테고리: 1시간
 TTL_RECOMMENDATION = 60 * 30    # 추천: 30분
 
+# 버전 키 TTL (24시간) — 모든 데이터 TTL보다 충분히 길어야 함
+_VERSION_TTL = 60 * 60 * 24
+
+
+# ============================================================
+# 버전 키 관리 (무효화 전략 핵심)
+# ============================================================
+
+def _version_key(domain: str) -> str:
+    """버전 카운터의 캐시 키를 반환한다."""
+    return f"{CACHE_KEY_PREFIX}:v:{domain}"
+
+
+def _get_version(domain: str) -> int:
+    """캐시 도메인의 현재 버전을 조회한다."""
+    try:
+        version = cache.get(_version_key(domain))
+        return int(version) if version is not None else 0
+    except Exception:
+        return 0
+
+
+def _bump_version(domain: str) -> int:
+    """캐시 도메인의 버전을 증가시킨다. (무효화)
+
+    기존 캐시 키들은 이전 버전이 포함되어 있어
+    새 버전 키로 조회 시 자연스럽게 cache miss가 발생한다.
+    """
+    key = _version_key(domain)
+    try:
+        try:
+            new_version = cache.incr(key)
+        except ValueError:
+            # 키가 존재하지 않으면 1로 초기화
+            cache.set(key, 1, _VERSION_TTL)
+            new_version = 1
+        return new_version
+    except Exception:
+        logger.debug("캐시 버전 증가 실패 (domain=%s)", domain)
+        return 0
+
 
 # ============================================================
 # 캐시 키 생성 함수
@@ -36,18 +82,21 @@ def _make_key(*parts):
 
 
 def article_list_key(category: str, sort_by: str, page: int, page_size: int) -> str:
-    """기사 목록 캐시 키"""
-    return _make_key("articles", category, sort_by, page, page_size)
+    """기사 목록 캐시 키 (버전 포함)"""
+    v = _get_version("articles")
+    return _make_key("articles", f"v{v}", category, sort_by, page, page_size)
 
 
 def market_indices_key() -> str:
-    """시장 지수 캐시 키"""
-    return _make_key("market", "indices")
+    """시장 지수 캐시 키 (버전 포함)"""
+    v = _get_version("market")
+    return _make_key("market", f"v{v}", "indices")
 
 
 def trending_stocks_key(limit: int) -> str:
-    """트렌딩 종목 캐시 키"""
-    return _make_key("market", "trending", limit)
+    """트렌딩 종목 캐시 키 (버전 포함)"""
+    v = _get_version("market")
+    return _make_key("market", f"v{v}", "trending", limit)
 
 
 def categories_key() -> str:
@@ -121,28 +170,21 @@ def cache_delete_pattern(pattern: str):
 
 def invalidate_article_caches():
     """
-    기사 관련 캐시를 모두 무효화합니다.
-    기사 생성/수정/좋아요 시 호출합니다.
+    기사 관련 캐시를 버전 증가로 무효화합니다.
+
+    버전 키 전략: 도메인 버전을 증가시켜 이전 버전의 캐시 키가
+    자연 만료되도록 합니다. O(1) 연산으로 모든 기사 캐시를 무효화합니다.
     """
-    # 자주 사용되는 기사 목록 캐시를 삭제
-    common_sorts = ["latest", "popular"]
-    common_categories = ["전체", "economy", "IT_science", "politics", "society"]
-    common_pages = [1, 2, 3]
-    common_sizes = [10, 20]
-
-    for cat in common_categories:
-        for sort_by in common_sorts:
-            for page in common_pages:
-                for size in common_sizes:
-                    key = article_list_key(cat, sort_by, page, size)
-                    cache_delete(key)
-
-    logger.debug("기사 캐시 무효화 완료")
+    new_version = _bump_version("articles")
+    logger.debug("기사 캐시 무효화 완료 (version=%d)", new_version)
 
 
 def invalidate_market_caches():
-    """시장 관련 캐시를 무효화합니다."""
-    cache_delete(market_indices_key())
-    for limit in [5, 10, 20, 50]:
-        cache_delete(trending_stocks_key(limit))
-    logger.debug("시장 캐시 무효화 완료")
+    """
+    시장 관련 캐시를 버전 증가로 무효화합니다.
+
+    버전 키 전략: 도메인 버전을 증가시켜 이전 버전의 캐시 키가
+    자연 만료되도록 합니다.
+    """
+    new_version = _bump_version("market")
+    logger.debug("시장 캐시 무효화 완료 (version=%d)", new_version)

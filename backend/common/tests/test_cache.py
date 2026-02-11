@@ -97,26 +97,34 @@ class CacheInvalidationTest(TestCase):
         cache.clear()
 
     def test_기사_캐시_무효화(self):
-        """invalidate_article_caches가 기사 목록 캐시를 삭제해야 한다"""
+        """invalidate_article_caches 후 동일 파라미터의 캐시 키가 달라져야 한다 (버전 키 전략)"""
         # 캐시 설정
-        key = article_list_key("전체", "latest", 1, 10)
-        cache_set(key, {"cached": True}, 300)
-        self.assertIsNotNone(cache_get(key))
+        key_before = article_list_key("전체", "latest", 1, 10)
+        cache_set(key_before, {"cached": True}, 300)
+        self.assertIsNotNone(cache_get(key_before))
 
-        # 무효화
+        # 무효화 → 버전 증가
         invalidate_article_caches()
-        self.assertIsNone(cache_get(key))
+
+        # 같은 파라미터로 키를 재생성하면 버전이 달라 다른 키가 됨
+        key_after = article_list_key("전체", "latest", 1, 10)
+        self.assertNotEqual(key_before, key_after)
+        self.assertIsNone(cache_get(key_after))
 
     def test_시장_캐시_무효화(self):
-        """invalidate_market_caches가 시장 관련 캐시를 삭제해야 한다"""
-        idx_key = market_indices_key()
-        trend_key = trending_stocks_key(10)
-        cache_set(idx_key, {"indices": []}, 600)
-        cache_set(trend_key, {"stocks": []}, 600)
+        """invalidate_market_caches 후 동일 파라미터의 캐시 키가 달라져야 한다"""
+        idx_key_before = market_indices_key()
+        trend_key_before = trending_stocks_key(10)
+        cache_set(idx_key_before, {"indices": []}, 600)
+        cache_set(trend_key_before, {"stocks": []}, 600)
 
         invalidate_market_caches()
-        self.assertIsNone(cache_get(idx_key))
-        self.assertIsNone(cache_get(trend_key))
+
+        # 버전 증가로 새 키는 이전과 다름
+        idx_key_after = market_indices_key()
+        trend_key_after = trending_stocks_key(10)
+        self.assertIsNone(cache_get(idx_key_after))
+        self.assertIsNone(cache_get(trend_key_after))
 
 
 class ArticleListCacheViewTest(TestCase):
@@ -147,14 +155,17 @@ class ArticleListCacheViewTest(TestCase):
         self.assertEqual(res1.data["data"], res2.data["data"])
 
     def test_기사_생성_후_캐시_무효화(self):
-        """기사 생성 후 목록 캐시가 무효화되어야 한다"""
-        key = article_list_key("전체", "latest", 1, 10)
-        cache_set(key, {"old_data": True}, 300)
-        self.assertIsNotNone(cache_get(key))
+        """기사 생성 후 목록 캐시가 무효화되어야 한다 (버전 키 전략)"""
+        key_before = article_list_key("전체", "latest", 1, 10)
+        cache_set(key_before, {"old_data": True}, 300)
+        self.assertIsNotNone(cache_get(key_before))
 
-        # 기사 생성 시 캐시 무효화 호출
+        # 기사 생성 시 캐시 무효화 호출 → 버전 증가
         invalidate_article_caches()
-        self.assertIsNone(cache_get(key))
+
+        # 같은 파라미터로 키를 재생성하면 새 버전의 키 → cache miss
+        key_after = article_list_key("전체", "latest", 1, 10)
+        self.assertIsNone(cache_get(key_after))
 
 
 class MarketCacheViewTest(TestCase):

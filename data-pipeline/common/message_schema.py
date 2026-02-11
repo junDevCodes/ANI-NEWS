@@ -22,6 +22,7 @@ class NormalizedMessage:
     link: str
     summary: str
     content: str
+    image_url: str
     published: str
     author: str
     source_name: str
@@ -34,6 +35,7 @@ class NormalizedMessage:
             "link": self.link,
             "summary": self.summary,
             "content": self.content,
+            "image_url": self.image_url,
             "published": self.published,
             "author": self.author,
             "source_name": self.source_name,
@@ -58,13 +60,16 @@ def normalize_message(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     summary = _norm_text(payload.get("summary"), max_len=500)
     content = _norm_text(payload.get("content"), max_len=20000) or summary
+    image_url = _norm_text(payload.get("image_url"), max_len=500)
+
 
     normalized = NormalizedMessage(
         title=title,
         link=link,
         summary=summary,
         content=content,
-        published=_norm_text(payload.get("published"), max_len=100),
+        image_url=image_url,
+        published=_norm_date(payload.get("published")),
         author=_norm_text(payload.get("author"), max_len=255),
         source_name=_norm_text(payload.get("source_name"), max_len=255),
         category=_norm_text(payload.get("category"), max_len=50),
@@ -80,6 +85,16 @@ def _norm_text(value: Any, max_len: int) -> str:
     if len(text) > max_len:
         return text[:max_len]
     return text
+
+
+def _norm_date(value: Any) -> str:
+    """날짜 문자열을 ISO 8601 형식(YYYY-MM-DDTHH:MM:SS)으로 정규화한다."""
+    if not value:
+        return ""
+    text = str(value).strip()
+    # "YYYY-MM-DD HH:MM:SS" -> "YYYY-MM-DDTHH:MM:SS"
+    return text.replace(" ", "T")
+
 
 
 def _normalize_keywords(value: Any) -> List[str]:

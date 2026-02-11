@@ -300,15 +300,19 @@ class RecommendationService:
         가중 복합 추천
 
         코사인 유사도 (70%)와 키워드 매칭 (30%)을 결합합니다.
+        요청된 페이지를 정확히 커버하기 위해 충분한 범위의 후보를 가져옵니다.
         """
+        # 요청된 페이지까지 커버할 수 있는 후보 수 (page * limit의 3배)
+        fetch_size = max(page * limit * 3, limit * 3)
+
         # 코사인 추천 결과 (더 넓은 범위로 가져옴)
         cosine_articles, total_count = self._recommend_cosine(
-            user_id, category, 1, limit * 3
+            user_id, category, 1, fetch_size
         )
 
         # 키워드 추천 결과
         keyword_articles, _ = self._recommend_keyword(
-            user_id, category, 1, limit * 3
+            user_id, category, 1, fetch_size
         )
 
         # 가중 스코어 계산

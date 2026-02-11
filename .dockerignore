@@ -1,0 +1,55 @@
+# === Git ===
+.git
+.github
+
+# === Python ===
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+venv/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# === Node ===
+node_modules
+frontend/node_modules
+coverage/
+
+# === 환경변수 (시크릿 보호) ===
+.env
+.env.*
+!.env.example
+!.env.prod.example
+
+# === 문서/비필수 파일 ===
+*.md
+docs/
+data/
+*.log
+
+# === IDE ===
+.vscode/
+.idea/
+.cursor*
+
+# === Docker 자체 ===
+docker-compose*.yml
+Dockerfile
+
+# === OS ===
+.DS_Store
+Thumbs.db
+
+# === SSL 인증서 ===
+nginx/ssl/
+
+# === 테스트/개발 도구 ===
+scripts/
+tests/
+*.spec
+locustfile.py

@@ -257,14 +257,35 @@ class AuthContractTest(TestCase):
         self.assertEqual(res.status_code, 201)
         assert_success_envelope(self, res.json())
 
-    def test_회원가입_응답에_사용자_정보_포함(self):
-        """회원가입 응답 data에 사용자 정보가 포함된다"""
+    def test_회원가입_1단계_응답에_이메일_포함(self):
+        """회원가입 1단계 응답 data에 이메일이 포함된다"""
         res = self.client.post("/api/v1/auth/register", {
             "email": "contract2@test.com",
             "password": "StrongPass1!",
             "password_confirm": "StrongPass1!",
             "nickname": "계약테스트2",
         }, format="json")
+        user_data = res.json()["data"]
+        self.assertIn("email", user_data)
+        self.assertEqual(user_data["email"], "contract2@test.com")
+
+    def test_회원가입_2단계_응답에_사용자_정보_포함(self):
+        """이메일 인증 완료 후 응답 data에 사용자 정보가 포함된다"""
+        from accounts.models import PendingRegistration
+        # 1단계
+        self.client.post("/api/v1/auth/register", {
+            "email": "contract3@test.com",
+            "password": "StrongPass1!",
+            "password_confirm": "StrongPass1!",
+            "nickname": "계약테스트3",
+        }, format="json")
+        pending = PendingRegistration.objects.get(email="contract3@test.com")
+        # 2단계
+        res = self.client.post("/api/v1/auth/verify-email", {
+            "email": "contract3@test.com",
+            "code": pending.verification_code,
+        }, format="json")
+        self.assertEqual(res.status_code, 201)
         user_data = res.json()["data"]
         self.assertIn("id", user_data)
         self.assertIn("email", user_data)

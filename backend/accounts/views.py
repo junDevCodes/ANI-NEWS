@@ -20,6 +20,7 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.serializers import (
+    EmailVerifySerializer,
     GoogleOAuthSerializer,
     LoginSerializer,
     PasswordChangeSerializer,
@@ -28,7 +29,7 @@ from accounts.serializers import (
     UserResponseSerializer,
     UserUpdateSerializer,
 )
-from accounts.models import PasswordHistory
+from accounts.models import PasswordHistory, PendingRegistration
 from common.exceptions import (
     AccountLockedException,
     AuthenticationException,
@@ -60,37 +61,158 @@ LOCK_DURATION_MINUTES = 5
     )
 )
 class RegisterView(APIView):
-    """회원가입 API"""
+    """회원가입 API (이메일 인증 2단계)
+
+    Step 1: POST /register → PendingRegistration 생성 + 인증 코드 이메일 발송
+    Step 2: POST /verify-email → 인증 코드 확인 → 실제 User 생성
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = 'auth_register'
+
+    # 인증 코드 유효 시간 (분)
+    VERIFICATION_EXPIRY_MINUTES = 5
+
+    def post(self, request):
+        """
+        회원가입 1단계: 인증 코드 발송
+
+        1. 요청 데이터 유효성 검증
+        2. PendingRegistration 생성 (기존 대기 건 삭제)
+        3. 이메일로 인증 코드 발송
+        """
+        serializer = RegisterSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            raise ValidationException(
+                errors=_format_serializer_errors(serializer.errors)
+            )
+
+        email = serializer.validated_data['email']
+        password = serializer.validated_data['password']
+        nickname = serializer.validated_data.get('nickname', '').strip()
+        if not nickname:
+            nickname = email.split('@')[0]
+
+        # 기존 대기 건 삭제 (같은 이메일)
+        PendingRegistration.objects.filter(email=email).delete()
+
+        # 인증 코드 생성
+        code = PendingRegistration.generate_code()
+        from django.contrib.auth.hashers import make_password
+        password_hash = make_password(password)
+
+        pending = PendingRegistration.objects.create(
+            email=email,
+            password_hash=password_hash,
+            nickname=nickname,
+            verification_code=code,
+            expires_at=timezone.now() + timedelta(
+                minutes=self.VERIFICATION_EXPIRY_MINUTES
+            ),
+        )
+
+        # 이메일 발송 (실패 시 PendingRegistration 롤백)
+        try:
+            _send_verification_email(email, code)
+        except Exception:
+            pending.delete()
+            logger.error(f"이메일 발송 실패로 가입 대기 롤백: {email}", exc_info=True)
+            raise ValidationException(
+                errors=[{
+                    'field': 'email',
+                    'code': 'EMAIL_SEND_FAILED',
+                    'message': '인증 코드 이메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.',
+                }]
+            )
+        logger.info(f"인증 코드 발송 완료: {email}")
+
+        return success_response(
+            data={"email": email},
+            message="인증 코드가 이메일로 발송되었습니다. 5분 내에 인증을 완료해주세요.",
+            status_code=status.HTTP_201_CREATED,
+            request=request,
+        )
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=['auth'],
+        summary='이메일 인증 확인',
+        description='인증 코드를 확인하여 회원가입을 완료합니다.',
+        request=EmailVerifySerializer,
+        responses={201: UserResponseSerializer},
+    )
+)
+class EmailVerifyView(APIView):
+    """이메일 인증 확인 API (회원가입 2단계)"""
 
     permission_classes = [AllowAny]
     throttle_scope = 'auth_register'
 
     def post(self, request):
         """
-        회원가입 처리
+        회원가입 2단계: 인증 코드 확인 → User 생성
 
-        1. 요청 데이터 유효성 검증
-        2. 사용자 생성
-        3. 사용자 정보 반환
+        1. 이메일 + 인증 코드 검증
+        2. 만료 여부 확인
+        3. 실제 User 생성
+        4. PendingRegistration 삭제
         """
-        serializer = RegisterSerializer(data=request.data)
-
+        serializer = EmailVerifySerializer(data=request.data)
         if not serializer.is_valid():
-            # 유효성 검증 실패 시 상세 에러 반환
             raise ValidationException(
                 errors=_format_serializer_errors(serializer.errors)
             )
 
-        # 사용자 생성
-        user = serializer.save()
-        logger.info(f"새 사용자 등록 완료: {user.email}")
+        email = serializer.validated_data['email'].lower()
+        code = serializer.validated_data['code']
 
-        # 응답 데이터 구성
+        # 대기 건 조회
+        try:
+            pending = PendingRegistration.objects.get(
+                email=email, verification_code=code, is_verified=False
+            )
+        except PendingRegistration.DoesNotExist:
+            raise ValidationException(
+                errors=[{
+                    'field': 'code',
+                    'code': 'INVALID_CODE',
+                    'message': '인증 코드가 올바르지 않습니다.',
+                }]
+            )
+
+        # 만료 확인
+        if pending.is_expired:
+            pending.delete()
+            raise ValidationException(
+                errors=[{
+                    'field': 'code',
+                    'code': 'EXPIRED_CODE',
+                    'message': '인증 코드가 만료되었습니다. 다시 회원가입을 진행해주세요.',
+                }]
+            )
+
+        # User 생성
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            password=None,  # set_password 대신 password_hash 직접 사용
+            nickname=pending.nickname,
+        )
+        # 해싱된 비밀번호 직접 설정
+        user.password = pending.password_hash
+        user.save(update_fields=['password'])
+
+        # PendingRegistration 정리
+        pending.delete()
+
+        logger.info(f"이메일 인증 완료 → 사용자 생성: {email}")
+
         user_data = UserResponseSerializer(user).data
-
         return success_response(
             data=user_data,
-            message="회원가입이 완료되었습니다.",
+            message="이메일 인증이 완료되었습니다. 로그인해주세요.",
             status_code=status.HTTP_201_CREATED,
             request=request,
         )
@@ -410,15 +532,42 @@ class PasswordChangeView(APIView):
                 detail='현재 비밀번호가 올바르지 않습니다.'
             )
 
-        # 비밀번호 변경
-        user.set_password(new_password)
-        user.save(update_fields=['password'])
+        # 비밀번호 이력 검증 (최근 N개 재사용 방지)
+        from django.contrib.auth.hashers import check_password as hashers_check
+        history_count = getattr(settings, 'PASSWORD_HISTORY_COUNT', 5)
+        recent_histories = PasswordHistory.objects.filter(
+            user=user
+        ).order_by('-created_at')[:history_count]
 
-        # 비밀번호 이력 기록
+        for history in recent_histories:
+            if hashers_check(new_password, history.password_hash):
+                raise ValidationException(
+                    errors=[{
+                        'field': 'new_password',
+                        'code': 'PASSWORD_REUSED',
+                        'message': f'최근 {history_count}회 이내에 사용한 비밀번호는 재사용할 수 없습니다.',
+                    }]
+                )
+
+        # 현재 비밀번호와 동일한지 확인
+        if user.check_password(new_password):
+            raise ValidationException(
+                errors=[{
+                    'field': 'new_password',
+                    'code': 'PASSWORD_SAME',
+                    'message': '현재 비밀번호와 동일한 비밀번호로 변경할 수 없습니다.',
+                }]
+            )
+
+        # 현재(OLD) 비밀번호를 이력에 먼저 기록 (재사용 방지)
         PasswordHistory.objects.create(
             user=user,
             password_hash=user.password,
         )
+
+        # 비밀번호 변경
+        user.set_password(new_password)
+        user.save(update_fields=['password'])
 
         logger.info(f"비밀번호 변경 완료: {user.email}")
 
@@ -599,6 +748,36 @@ def _exchange_google_code(code):
     except (json.JSONDecodeError, KeyError, ValueError) as e:
         logger.warning(f"Google ID Token 파싱 실패: {e}")
         return None
+
+
+# ============================================================
+# 이메일 발송 유틸리티
+# ============================================================
+
+def _send_verification_email(email: str, code: str):
+    """인증 코드 이메일을 발송한다.
+
+    발송 실패 시 예외가 호출자에게 전파된다.
+    호출자에서 적절한 에러 응답 및 롤백 처리를 해야 한다.
+    """
+    from django.core.mail import send_mail
+
+    subject = '[ANI News] 이메일 인증 코드'
+    body = (
+        f"안녕하세요!\n\n"
+        f"ANI News Intelligence 회원가입 인증 코드입니다.\n\n"
+        f"인증 코드: {code}\n\n"
+        f"이 코드는 5분간 유효합니다.\n"
+        f"본인이 요청하지 않았다면 이 이메일을 무시해주세요."
+    )
+
+    send_mail(
+        subject=subject,
+        message=body,
+        from_email=None,  # settings.DEFAULT_FROM_EMAIL 사용
+        recipient_list=[email],
+        fail_silently=False,
+    )
 
 
 # ============================================================

@@ -61,7 +61,11 @@ class ChatMessageSerializer(serializers.Serializer):
 # ============================================================
 
 class ChatSessionListSerializer(serializers.Serializer):
-    """채팅 세션 목록 시리얼라이저"""
+    """채팅 세션 목록 시리얼라이저
+
+    주의: message_count는 뷰에서 annotate()로 주입된 값을 사용한다.
+    직접 .count()를 호출하면 N+1 쿼리가 발생하므로 annotated 필드를 우선 사용.
+    """
 
     id = serializers.IntegerField(read_only=True)
     title = serializers.CharField(read_only=True)
@@ -71,7 +75,12 @@ class ChatSessionListSerializer(serializers.Serializer):
     updated_at = serializers.DateTimeField(read_only=True)
 
     def get_message_count(self, obj):
-        """세션의 메시지 수를 반환"""
+        """세션의 메시지 수를 반환 (annotated 필드 우선 사용)"""
+        # annotate(message_count=Count(...))로 주입된 경우
+        annotated = getattr(obj, '_message_count', None)
+        if annotated is not None:
+            return annotated
+        # fallback: 직접 카운트 (annotate 미사용 시)
         if hasattr(obj, 'messages'):
             return obj.messages.count()
         if hasattr(obj, 'chatmessage_set'):

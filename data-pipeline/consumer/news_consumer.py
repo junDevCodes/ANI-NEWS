@@ -137,7 +137,7 @@ class NewsConsumer:
                 'session.timeout.ms': 45000,
                 'heartbeat.interval.ms': 15000,
                 'fetch.min.bytes': 1024,
-                'fetch.max.wait.ms': 500,
+                'fetch.wait.max.ms': 500,
             })
             self._consumer.subscribe([self._topic])
         return self._consumer

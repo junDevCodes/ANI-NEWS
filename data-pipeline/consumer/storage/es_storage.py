@@ -53,13 +53,15 @@ class ElasticsearchStorage:
             es = self._get_client()
 
             # ES 문서 구성
+            raw_date = message.get("published", "")
+
             doc = {
                 "id": db_id,
                 "title": message.get("title", ""),
                 "summary": message.get("summary", ""),
                 "content": message.get("content", "") or message.get("summary", ""),
                 "writer": message.get("author", ""),
-                "write_date": message.get("published"),
+                "write_date": raw_date,
                 "category_name": message.get("category", ""),
                 "source_name": message.get("source_name", ""),
                 "keywords": message.get("keywords", []),

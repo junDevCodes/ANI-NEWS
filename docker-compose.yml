@@ -1,3 +1,13 @@
+# ============================================================
+# ANI News Intelligence - Docker Compose 기본 서비스 정의
+# 이미지, 네트워크, 볼륨, 헬스체크만 정의
+# 실행 커맨드/포트는 override(개발) 또는 prod(프로덕션)에서 결정
+# ============================================================
+# 사용법:
+#   개발: docker compose --profile core up --build
+#   프로덕션: docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile core up -d
+# ============================================================
+
 # === Airflow 공통 환경변수 (YAML anchor) ===
 x-airflow-common: &airflow-common
   build:
@@ -12,7 +22,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
     AIRFLOW__CORE__LOAD_EXAMPLES: "False"
     AIRFLOW__CORE__TEST_CONNECTION: "Enabled"
-    # Tuning
+    # 튜닝
     AIRFLOW__CORE__PARALLELISM: 16
     AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 8
     AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: 2
@@ -20,10 +30,10 @@ x-airflow-common: &airflow-common
     AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: 60
     AIRFLOW__SCHEDULER__SCHEDULER_HEARTBEAT_SEC: 5
     AIRFLOW__SCHEDULER__PARSING_PROCESSES: 2
-    # Logging
+    # 로깅
     AIRFLOW__LOGGING__BASE_LOG_FOLDER: "/opt/airflow/logs"
     AIRFLOW__LOGGING__LOG_LEVEL: "INFO"
-    # Webserver
+    # 웹서버
     AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "non-sensitive-only"
     AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: "Asia/Seoul"
     AIRFLOW__WEBSERVER__BASE_URL: "http://bestai.kro.kr/airflow"
@@ -56,17 +66,10 @@ services:
   nginx:
     image: nginx:alpine
     container_name: ani-nginx
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/ssl:/etc/nginx/ssl:ro
+    profiles: ["core"]
     depends_on:
       - frontend
       - backend
-      - airflow-webserver
-      - kibana
     networks:
       - ani-network
 
@@ -76,12 +79,11 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     container_name: ani-postgres
+    profiles: ["core"]
     environment:
       POSTGRES_DB: "${POSTGRES_DB}"
       POSTGRES_USER: "${POSTGRES_USER}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-    ports:
-      - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -90,22 +92,13 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    deploy:
-      resources:
-        limits:
-          cpus: "2.0"
-          memory: 2048M
-        # reservations:
-        #   cpus: "0.5"
-        #   memory: 512M
     networks:
       - ani-network
 
   redis:
     image: redis:7.2-alpine
     container_name: ani-redis
-    ports:
-      - "6379:6379"
+    profiles: ["core"]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -121,10 +114,8 @@ services:
       context: .
       dockerfile: docker/backend/Dockerfile
     container_name: ani-backend
-    volumes:
-      - ./backend:/app
+    profiles: ["core"]
     environment:
-      DJANGO_SETTINGS_MODULE: config.settings.development
       DB_HOST: postgres
       DB_NAME: "${POSTGRES_DB:-custom_news}"
       DB_USER: "${POSTGRES_USER:-ssafy}"
@@ -138,18 +129,11 @@ services:
       OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.0-flash}"
-    ports:
-      - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      elasticsearch:
-        condition: service_healthy
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/ready/"]
       interval: 15s
@@ -164,29 +148,22 @@ services:
       context: .
       dockerfile: docker/frontend/Dockerfile
     container_name: ani-frontend
-    volumes:
-      - ./frontend:/app
-      - frontend_node_modules:/app/node_modules
-    environment:
-      VITE_API_BASE_URL: "http://api.bestai.kro.kr"
-    ports:
-      - "5173:5173"
+    profiles: ["core"]
     depends_on:
       - backend
-    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
     networks:
       - ani-network
 
+  # ============================================================
+  # CI/CD
+  # ============================================================
   jenkins:
     image: jenkins/jenkins:lts
     container_name: ani-jenkins
-    user: root 
+    profiles: ["cicd"]
+    user: root
     environment:
-      - JENKINS_OPTS="--prefix=/jenkins"
-      - JENKINS_ARGS="--prefix=/jenkins"
-    ports:
-      - "8080:8080"
-      - "50000:50000"
+      JENKINS_OPTS: "--prefix=/jenkins"
     volumes:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
@@ -194,18 +171,16 @@ services:
     networks:
       - ani-network
 
-
   # ============================================================
   # Monitoring
   # ============================================================
   prometheus:
     image: prom/prometheus:v2.51.0
     container_name: ani-prometheus
+    profiles: ["monitoring"]
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
-    ports:
-      - "9090:9090"
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.retention.time=30d'
@@ -221,6 +196,7 @@ services:
   grafana:
     image: grafana/grafana:11.3.0
     container_name: ani-grafana
+    profiles: ["monitoring"]
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:-admin}"
@@ -231,8 +207,6 @@ services:
       - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana_data:/var/lib/grafana
-    ports:
-      - "3000:3000"
     depends_on:
       - prometheus
     healthcheck:
@@ -246,12 +220,7 @@ services:
   node_exporter:
     image: prom/node-exporter:latest
     container_name: ani-node-exporter
-    ports:
-      - "9100:9100"
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
+    profiles: ["monitoring"]
     command:
       - '--path.procfs=/host/proc'
       - '--path.sysfs=/host/sys'
@@ -262,15 +231,15 @@ services:
   # Search (Elasticsearch + Kibana)
   # ============================================================
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    build:
+      context: .
+      dockerfile: docker/elasticsearch/Dockerfile
     container_name: ani-elasticsearch
+    profiles: ["core"]
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
-      - "ES_JAVA_OPTS=${ES_JAVA_OPTS}"
-    ports:
-      - "9200:9200"
-      - "9300:9300"
+      - "ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms512m -Xmx512m}"
     volumes:
       - esdata:/usr/share/elasticsearch/data
     healthcheck:
@@ -283,23 +252,19 @@ services:
         limits:
           cpus: "2.0"
           memory: 2048M
-        # reservations:
-        #   cpus: "0.5"
-        #   memory: 1024M
     networks:
       - ani-network
 
   kibana:
     image: docker.elastic.co/kibana/kibana:8.17.0
     container_name: ani-kibana
+    profiles: ["pipeline"]
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
       - SERVER_HOST=0.0.0.0
       - SERVER_NAME=kibana.bestai.kro.kr
       - SERVER_BASEPATH=/kibana
       - SERVER_PUBLICBASEURL=http://bestai.kro.kr/kibana
-    ports:
-      - "5601:5601"
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -309,6 +274,7 @@ services:
   es-init:
     image: curlimages/curl:latest
     container_name: ani-es-init
+    profiles: ["core"]
     restart: "no"
     volumes:
       - ./docker/elasticsearch/init-index.sh:/init.sh:ro
@@ -327,6 +293,7 @@ services:
   kafka:
     image: confluentinc/cp-kafka:7.7.1
     container_name: ani-kafka
+    profiles: ["pipeline"]
     environment:
       # KRaft 설정
       KAFKA_NODE_ID: 1
@@ -343,6 +310,10 @@ services:
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_DEFAULT_REPLICATION_FACTOR: 1
       KAFKA_MIN_INSYNC_REPLICAS: 1
+      # 단일 노드 설정
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       # 성능 튜닝
       KAFKA_LOG_RETENTION_HOURS: 168
       KAFKA_LOG_SEGMENT_BYTES: 1073741824
@@ -353,8 +324,6 @@ services:
       KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
       # 클러스터 ID (KRaft 필수)
       CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
-    ports:
-      - "9092:9092"
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
@@ -367,22 +336,18 @@ services:
         limits:
           cpus: "2.0"
           memory: 1024M
-        # reservations:
-        #   cpus: "0.5"
-        #   memory: 512M
     networks:
       - ani-network
 
   schema-registry:
     image: confluentinc/cp-schema-registry:7.7.1
     container_name: ani-schema-registry
+    profiles: ["pipeline"]
     environment:
       SCHEMA_REGISTRY_HOST_NAME: schema-registry
       SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: "kafka:29092"
       SCHEMA_REGISTRY_LISTENERS: "http://0.0.0.0:8081"
       SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: "BACKWARD"
-    ports:
-      - "8081:8081"
     depends_on:
       kafka:
         condition: service_healthy
@@ -392,6 +357,7 @@ services:
   kafka-init:
     image: confluentinc/cp-kafka:7.7.1
     container_name: ani-kafka-init
+    profiles: ["pipeline"]
     restart: "no"
     depends_on:
       kafka:
@@ -411,6 +377,7 @@ services:
     image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
     container_name: ani-hdfs-namenode
     hostname: hdfs-namenode
+    profiles: ["pipeline"]
     environment:
       - CLUSTER_NAME=${HDFS_CLUSTER_NAME}
       - CORE_CONF_fs_defaultFS=hdfs://hdfs-namenode:8020
@@ -418,9 +385,6 @@ services:
       - HDFS_NAMENODE_HOSTNAME=hdfs-namenode
       - HDFS_CONF_dfs_webhdfs_enabled=true
       - HDFS_CONF_dfs_permissions_enabled=false
-    ports:
-      - "9870:9870"
-      - "8020:8020"
     volumes:
       - hadoop_namenode:/hadoop/dfs/name
     healthcheck:
@@ -435,6 +399,7 @@ services:
     image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
     container_name: ani-hdfs-datanode
     hostname: hdfs-datanode
+    profiles: ["pipeline"]
     environment:
       - CLUSTER_NAME=${HDFS_CLUSTER_NAME}
       - CORE_CONF_fs_defaultFS=hdfs://hdfs-namenode:8020
@@ -442,9 +407,6 @@ services:
       - HDFS_CONF_dfs_datanode_hostname=hdfs-datanode
       - HDFS_CONF_dfs_webhdfs_enabled=true
       - HDFS_CONF_dfs_permissions_enabled=false
-    ports:
-      - "9864:9864"
-      - "9866:9866"
     volumes:
       - hadoop_datanode:/hadoop/dfs/data
     depends_on:
@@ -461,6 +423,7 @@ services:
   hdfs-init:
     image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
     container_name: ani-hdfs-init
+    profiles: ["pipeline"]
     restart: "no"
     depends_on:
       hdfs-namenode:
@@ -485,9 +448,7 @@ services:
   airflow-webserver:
     <<: *airflow-common
     container_name: ani-airflow-webserver
-    ports:
-      # Remapping Airflow Webserver to 8181
-      - "8181:8080"
+    profiles: ["pipeline"]
     command: webserver
     depends_on:
       postgres:
@@ -500,6 +461,7 @@ services:
   airflow-scheduler:
     <<: *airflow-common
     container_name: ani-airflow-scheduler
+    profiles: ["pipeline"]
     command: scheduler
     depends_on:
       postgres:
@@ -512,6 +474,7 @@ services:
   airflow-worker:
     <<: *airflow-common
     container_name: ani-airflow-worker
+    profiles: ["pipeline"]
     command: airflow celery worker
     depends_on:
       postgres:
@@ -523,15 +486,13 @@ services:
         limits:
           cpus: "2.0"
           memory: 3072M
-        # reservations:
-        #   cpus: "0.5"
-        #   memory: 1024M
     networks:
       - ani-network
 
   airflow-init:
     <<: *airflow-common
     container_name: ani-airflow-init
+    profiles: ["pipeline"]
     restart: "no"
     command: db migrate
     depends_on:
@@ -547,7 +508,6 @@ volumes:
   jenkins_home:
   prometheus_data:
   grafana_data:
-  registry_data:
   esdata:
   hadoop_namenode:
   hadoop_datanode:
@@ -558,5 +518,3 @@ volumes:
 networks:
   ani-network:
     driver: bridge
-
-
