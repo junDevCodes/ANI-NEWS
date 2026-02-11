@@ -36,12 +36,12 @@ pipeline {
 
         // 운영 서버 프로젝트 경로 (호스트 기준)
         // Jenkins는 컨테이너 안에서 실행되지만, docker.sock 마운트로 호스트 Docker를 사용함
-        // docker compose의 볼륨 마운트 (./data-pipeline, ./docker/nginx 등)가
+        // docker-compose의 볼륨 마운트 (./data-pipeline, ./docker/nginx 등)가
         // 호스트의 이 경로 기준으로 해석되어야 하므로 여기서 실행해야 함
         DEPLOY_DIR = '/home/ubuntu/SSAFY_2nd_Semester_1_PJT'
 
-        // Docker Compose (운영: harbor + prod만 사용, DEPLOY_DIR에서 실행)
-        COMPOSE_CMD = "cd ${DEPLOY_DIR} && docker compose -f docker-compose.harbor.yml -f docker-compose.prod.yml"
+        // docker-compose (운영: harbor + prod만 사용, DEPLOY_DIR에서 실행)
+        COMPOSE_CMD = "cd ${DEPLOY_DIR} && docker-compose -f docker-compose.harbor.yml -f docker-compose.prod.yml"
 
         // 배포 프로필 (cicd 제외 - Jenkins가 자기 자신을 재배포하면 안됨)
         DEPLOY_PROFILES = '--profile core --profile pipeline --profile monitoring'
@@ -81,7 +81,7 @@ pipeline {
         // Stage 1.5: 소스 코드 → 호스트 배포 디렉토리 동기화
         // Jenkins 워크스페이스 (컨테이너 내부)에서
         // 호스트의 /home/ubuntu/SSAFY_2nd_Semester_1_PJT 로 복사
-        // 이래야 docker compose의 볼륨 마운트 경로가 호스트에서 올바르게 해석됨
+        // 이래야 docker-compose의 볼륨 마운트 경로가 호스트에서 올바르게 해석됨
         // ============================================================
         stage('📁 배포 디렉토리 동기화') {
             steps {
