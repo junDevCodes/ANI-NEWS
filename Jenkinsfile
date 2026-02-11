@@ -34,10 +34,14 @@ pipeline {
         HARBOR_PROJECT = 'ani-news'
         HARBOR_CREDENTIALS = credentials('harbor-admin-credentials')
 
-        // Docker Compose (운영: harbor + prod만 사용)
-        COMPOSE_BASE = 'docker-compose.harbor'
-        COMPOSE_PROD = 'docker-compose.prod.yml'
-        COMPOSE_CMD = "docker compose -f ${COMPOSE_BASE} -f ${COMPOSE_PROD}"
+        // 운영 서버 프로젝트 경로 (호스트 기준)
+        // Jenkins는 컨테이너 안에서 실행되지만, docker.sock 마운트로 호스트 Docker를 사용함
+        // docker compose의 볼륨 마운트 (./data-pipeline, ./docker/nginx 등)가
+        // 호스트의 이 경로 기준으로 해석되어야 하므로 여기서 실행해야 함
+        DEPLOY_DIR = '/home/ubuntu/SSAFY_2nd_Semester_1_PJT'
+
+        // Docker Compose (운영: harbor + prod만 사용, DEPLOY_DIR에서 실행)
+        COMPOSE_CMD = "cd ${DEPLOY_DIR} && docker compose -f docker-compose.harbor -f docker-compose.prod.yml"
 
         // 배포 프로필 (cicd 제외 - Jenkins가 자기 자신을 재배포하면 안됨)
         DEPLOY_PROFILES = '--profile core --profile pipeline --profile monitoring'
@@ -69,6 +73,37 @@ pipeline {
 
                     env.BUILD_TAG = "${env.GIT_COMMIT_SHORT}-${env.BUILD_NUMBER}"
                     echo "빌드 태그: ${env.BUILD_TAG}"
+                }
+            }
+        }
+
+        // ============================================================
+        // Stage 1.5: 소스 코드 → 호스트 배포 디렉토리 동기화
+        // Jenkins 워크스페이스 (컨테이너 내부)에서
+        // 호스트의 /home/ubuntu/SSAFY_2nd_Semester_1_PJT 로 복사
+        // 이래야 docker compose의 볼륨 마운트 경로가 호스트에서 올바르게 해석됨
+        // ============================================================
+        stage('📁 배포 디렉토리 동기화') {
+            steps {
+                script {
+                    echo "=== Jenkins 워크스페이스 → ${DEPLOY_DIR} 동기화 ==="
+                    sh """
+                        # 배포 디렉토리가 없으면 생성
+                        mkdir -p ${DEPLOY_DIR}
+
+                        # rsync로 변경된 파일만 동기화 (.env는 보존)
+                        rsync -av --delete \
+                            --exclude '.env' \
+                            --exclude '.git' \
+                            --exclude 'node_modules' \
+                            --exclude '__pycache__' \
+                            --exclude '*.pyc' \
+                            ${WORKSPACE}/ ${DEPLOY_DIR}/
+
+                        echo "✅ 동기화 완료: ${DEPLOY_DIR}"
+                        ls -la ${DEPLOY_DIR}/docker-compose.harbor
+                        ls -la ${DEPLOY_DIR}/docker-compose.prod.yml
+                    """
                 }
             }
         }
@@ -288,12 +323,12 @@ pipeline {
                         script {
                             echo '=== Backend 빌드 & Push ==='
                             sh """
-                                docker build -f docker/backend/Dockerfile \
+                                docker build -f ${DEPLOY_DIR}/docker/backend/Dockerfile \
                                     --target prod \
                                     --build-arg BUILDKIT_INLINE_CACHE=1 \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/backend:${BUILD_TAG} \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/backend:latest \
-                                    .
+                                    ${DEPLOY_DIR}
 
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/backend:${BUILD_TAG}
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/backend:latest
@@ -314,12 +349,12 @@ pipeline {
                         script {
                             echo '=== Frontend 빌드 & Push ==='
                             sh """
-                                docker build -f docker/frontend/Dockerfile \
+                                docker build -f ${DEPLOY_DIR}/docker/frontend/Dockerfile \
                                     --target prod \
                                     --build-arg BUILDKIT_INLINE_CACHE=1 \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${BUILD_TAG} \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:latest \
-                                    .
+                                    ${DEPLOY_DIR}
 
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${BUILD_TAG}
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:latest
@@ -342,11 +377,11 @@ pipeline {
                         script {
                             echo '=== Airflow 빌드 & Push ==='
                             sh """
-                                docker build -f docker/airflow/Dockerfile \
+                                docker build -f ${DEPLOY_DIR}/docker/airflow/Dockerfile \
                                     --build-arg BUILDKIT_INLINE_CACHE=1 \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/ani-news-airflow:${BUILD_TAG} \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/ani-news-airflow:2.10.4 \
-                                    docker/airflow
+                                    ${DEPLOY_DIR}/docker/airflow
 
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/ani-news-airflow:${BUILD_TAG}
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/ani-news-airflow:2.10.4
@@ -367,11 +402,11 @@ pipeline {
                         script {
                             echo '=== Elasticsearch 빌드 & Push ==='
                             sh """
-                                docker build -f docker/elasticsearch/Dockerfile \
+                                docker build -f ${DEPLOY_DIR}/docker/elasticsearch/Dockerfile \
                                     --build-arg BUILDKIT_INLINE_CACHE=1 \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/elasticsearch:${BUILD_TAG} \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/elasticsearch:latest \
-                                    .
+                                    ${DEPLOY_DIR}
 
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/elasticsearch:${BUILD_TAG}
                                 docker push ${HARBOR_URL}/${HARBOR_PROJECT}/elasticsearch:latest
