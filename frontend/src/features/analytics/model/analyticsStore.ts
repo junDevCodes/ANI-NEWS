@@ -15,6 +15,7 @@ function createIsoTimestamp(dayOffset: number, hour: number, minute: number): st
   return date.toISOString();
 }
 
+/** API 에러 시 표시할 샘플 데이터 */
 const FALLBACK_OVERVIEW: AnalyticsOverview = {
   summary: {
     monthlyArticleCount: 42,
@@ -74,24 +75,40 @@ function isInterestDistributionValid(
   return total > 0;
 }
 
-function normalizeOverview(payload: AnalyticsOverview): AnalyticsOverview {
+/** API 응답이 실제 데이터를 포함하는지 판별 */
+function isOverviewEmpty(payload: AnalyticsOverview): boolean {
+  return (
+    payload.summary.monthlyArticleCount === 0 &&
+    (!payload.timeline || payload.timeline.length === 0) &&
+    (!payload.interestDistribution || payload.interestDistribution.length === 0)
+  );
+}
+
+/** API 응답 검증 및 정규화 (null 안전성 확보) */
+function normalizeOverview(
+  payload: AnalyticsOverview | null | undefined,
+): AnalyticsOverview {
+  if (!payload) {
+    return FALLBACK_OVERVIEW;
+  }
+
   const summary = payload.summary ?? FALLBACK_OVERVIEW.summary;
   const interestDistribution =
     payload.interestDistribution?.length > 0 &&
     isInterestDistributionValid(payload.interestDistribution)
       ? payload.interestDistribution
-      : FALLBACK_OVERVIEW.interestDistribution;
+      : [];
   const timeline =
-    payload.timeline?.length > 0 ? payload.timeline : FALLBACK_OVERVIEW.timeline;
+    payload.timeline?.length > 0 ? payload.timeline : [];
   const keywordCloud =
     payload.keywordCloud?.length > 0
       ? payload.keywordCloud
-      : FALLBACK_OVERVIEW.keywordCloud;
+      : [];
 
   return {
     summary: {
       monthlyArticleCount: Math.max(0, Number(summary.monthlyArticleCount) || 0),
-      topCategory: summary.topCategory || FALLBACK_OVERVIEW.summary.topCategory,
+      topCategory: summary.topCategory ?? null,
       totalReadingMinutes: Math.max(0, Number(summary.totalReadingMinutes) || 0),
     },
     interestDistribution,
@@ -104,11 +121,18 @@ export const useAnalyticsStore = defineStore("analytics", () => {
   const overview = ref<AnalyticsOverview>(FALLBACK_OVERVIEW);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
+  /** API 성공했으나 데이터가 없는 상태 (신규 사용자) */
+  const isEmpty = ref(false);
+  /** API 에러로 샘플 데이터 표시 중 */
+  const isFallback = ref(true);
 
+  /** 타임라인 최신순 정렬 (NaN 날짜 안전 처리) */
   const sortedTimeline = computed(() =>
-    [...overview.value.timeline].sort(
-      (a, b) => new Date(b.viewedAt).getTime() - new Date(a.viewedAt).getTime(),
-    ),
+    [...overview.value.timeline].sort((a, b) => {
+      const timeA = new Date(a.viewedAt).getTime() || 0;
+      const timeB = new Date(b.viewedAt).getTime() || 0;
+      return timeB - timeA;
+    }),
   );
 
   const topKeywords = computed(() =>
@@ -121,10 +145,22 @@ export const useAnalyticsStore = defineStore("analytics", () => {
 
     try {
       const payload = await fetchAnalyticsOverview();
-      overview.value = normalizeOverview(payload);
+      const normalized = normalizeOverview(payload);
+
+      if (payload && isOverviewEmpty(payload)) {
+        overview.value = normalized;
+        isEmpty.value = true;
+        isFallback.value = false;
+      } else {
+        overview.value = normalized;
+        isEmpty.value = false;
+        isFallback.value = false;
+      }
     } catch (err) {
       error.value = getApiErrorMessage(err);
       overview.value = FALLBACK_OVERVIEW;
+      isEmpty.value = false;
+      isFallback.value = true;
       logWarn(
         "Analytics API 호출에 실패하여 대체 데이터를 사용합니다.",
         { reason: error.value },
@@ -138,6 +174,8 @@ export const useAnalyticsStore = defineStore("analytics", () => {
     overview,
     isLoading,
     error,
+    isEmpty,
+    isFallback,
     sortedTimeline,
     topKeywords,
     fetchOverview,

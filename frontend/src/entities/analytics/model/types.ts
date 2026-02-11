@@ -1,6 +1,6 @@
 export interface AnalyticsSummary {
   monthlyArticleCount: number;
-  topCategory: string;
+  topCategory: string | null;
   totalReadingMinutes: number;
 }
 

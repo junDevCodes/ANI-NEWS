@@ -45,7 +45,7 @@ const summaryCards = computed(() => {
     {
       id: "top-category",
       label: "가장 많이 본 분야",
-      value: summary.topCategory,
+      value: summary.topCategory ?? "아직 없음",
       icon: "monitoring",
       gradient: "from-teal-400 via-emerald-500 to-emerald-600",
     },
@@ -186,14 +186,40 @@ function categoryBadgeClass(category: string): string {
           </button>
         </div>
 
+        <!-- 로딩 상태 -->
         <div
-          v-if="analyticsStore.error"
+          v-if="analyticsStore.isLoading"
+          class="flex items-center justify-center py-20"
+        >
+          <div class="flex flex-col items-center gap-3 text-slate-400 dark:text-slate-500">
+            <span class="material-symbols-outlined text-4xl animate-spin">progress_activity</span>
+            <p class="text-sm font-medium">통계를 불러오는 중...</p>
+          </div>
+        </div>
+
+        <!-- API 에러 → 샘플 데이터 안내 배너 -->
+        <div
+          v-else-if="analyticsStore.error"
           class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 px-4 py-3 text-sm flex items-center gap-2"
         >
           <span class="material-symbols-outlined text-base">warning</span>
           API 연결에 실패해 샘플 통계를 표시 중입니다. ({{ analyticsStore.error }})
         </div>
 
+        <!-- 빈 데이터 안내 (신규 사용자) -->
+        <div
+          v-else-if="analyticsStore.isEmpty"
+          class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200 px-6 py-10 text-center"
+        >
+          <span class="material-symbols-outlined text-5xl mb-3 block">auto_stories</span>
+          <p class="text-lg font-bold">아직 읽은 기사가 없어요</p>
+          <p class="mt-1 text-sm opacity-80">
+            기사를 읽으면 나만의 뉴스 인사이트가 여기에 표시됩니다.
+          </p>
+        </div>
+
+        <!-- 통계 본문 (로딩·빈 상태가 아닐 때만) -->
+        <template v-if="!analyticsStore.isLoading && !analyticsStore.isEmpty">
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           <article
             v-for="card in summaryCards"
@@ -219,7 +245,8 @@ function categoryBadgeClass(category: string): string {
             <h3 class="text-xl font-bold text-slate-900 dark:text-white">
               나의 관심사 분포
             </h3>
-            <div class="mt-5 flex flex-col sm:flex-row items-center gap-8">
+            <!-- 관심사 데이터 있을 때 -->
+            <div v-if="interestDistribution.length > 0" class="mt-5 flex flex-col sm:flex-row items-center gap-8">
               <div class="relative w-44 h-44 rounded-full shrink-0" :style="pieChartStyle">
                 <div
                   class="absolute inset-[23%] rounded-full bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70"
@@ -245,6 +272,10 @@ function categoryBadgeClass(category: string): string {
                 </li>
               </ul>
             </div>
+            <!-- 관심사 데이터 없을 때 -->
+            <div v-else class="mt-5 flex items-center justify-center min-h-[180px] text-slate-400 dark:text-slate-500 text-sm">
+              관심사 데이터가 아직 없습니다.
+            </div>
           </section>
 
           <section class="glass-card rounded-2xl p-6">
@@ -254,14 +285,21 @@ function categoryBadgeClass(category: string): string {
             <div
               class="mt-5 min-h-[220px] rounded-xl bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/70 px-4 py-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-4 text-center"
             >
-              <span
-                v-for="(keyword, index) in analyticsStore.topKeywords"
-                :key="keyword.keyword"
-                class="inline-block transition-transform duration-150 hover:scale-110"
-                :style="keywordStyle(keyword, index)"
-              >
-                {{ keyword.keyword }}
-              </span>
+              <!-- 키워드 데이터 있을 때 -->
+              <template v-if="analyticsStore.topKeywords.length > 0">
+                <span
+                  v-for="(keyword, index) in analyticsStore.topKeywords"
+                  :key="keyword.keyword"
+                  class="inline-block transition-transform duration-150 hover:scale-110"
+                  :style="keywordStyle(keyword, index)"
+                >
+                  {{ keyword.keyword }}
+                </span>
+              </template>
+              <!-- 키워드 데이터 없을 때 -->
+              <p v-else class="text-slate-400 dark:text-slate-500 text-sm">
+                키워드 데이터가 아직 없습니다.
+              </p>
             </div>
           </section>
         </div>
@@ -279,7 +317,8 @@ function categoryBadgeClass(category: string): string {
             </button>
           </div>
 
-          <ul>
+          <!-- 타임라인 데이터 있을 때 -->
+          <ul v-if="timelineItems.length > 0">
             <li
               v-for="(item, index) in timelineItems"
               :key="item.id"
@@ -327,7 +366,12 @@ function categoryBadgeClass(category: string): string {
               </div>
             </li>
           </ul>
+          <!-- 타임라인 데이터 없을 때 -->
+          <div v-else class="px-6 py-10 text-center text-slate-400 dark:text-slate-500 text-sm">
+            타임라인 데이터가 아직 없습니다.
+          </div>
         </section>
+        </template>
 
         <p class="pt-4 text-center text-xs text-slate-400 dark:text-slate-500">
           © 2026 ANI 사용자 통계. All rights reserved.
