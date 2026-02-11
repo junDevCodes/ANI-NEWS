@@ -54,9 +54,6 @@ class ElasticsearchStorage:
 
             # ES 문서 구성
             raw_date = message.get("published", "")
-            # ES 매핑이 "yyyy-MM-dd HH:mm:ss" 형식만 허용 → ISO의 'T'를 공백으로 변환
-            if raw_date and "T" in str(raw_date):
-                raw_date = str(raw_date).replace("T", " ")[:19]  # "2025-10-10 20:20:31"
 
             doc = {
                 "id": db_id,
