@@ -9,6 +9,7 @@ from django.test import TestCase
 
 from articles.factories import ArticleFactory
 from articles.models import Article
+from common.management.commands.generate_embeddings import Command as EmbeddingCommand
 
 
 def _mock_embedding_response(count: int, value: float = 0.1):
@@ -137,7 +138,10 @@ class GenerateEmbeddingsCommandTest(TestCase):
             self._call("--batch-size", "2")
 
         self.assertEqual(Article.objects.filter(embedding__isnull=False).count(), 2)
-        self.assertEqual(mock_client.embeddings.create.call_count, 3)
+        self.assertEqual(
+            mock_client.embeddings.create.call_count,
+            EmbeddingCommand.MAX_RETRIES + 2,
+        )
 
     @patch("common.management.commands.generate_embeddings.openai")
     def test_api_error_increments_failed_count(self, mock_openai):
