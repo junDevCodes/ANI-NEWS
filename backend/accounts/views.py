@@ -193,12 +193,13 @@ class EmailVerifyView(APIView):
                 }]
             )
 
-        # User 생성
+        # User 생성 (role='user' 강제: role 주입 방어)
         user = User.objects.create_user(
             username=email,
             email=email,
             password=None,  # set_password 대신 password_hash 직접 사용
             nickname=pending.nickname,
+            role='user',
         )
         # 해싱된 비밀번호 직접 설정
         user.password = pending.password_hash
@@ -627,12 +628,13 @@ class GoogleOAuthView(APIView):
         email = google_user['email'].lower()
         name = google_user.get('name', email.split('@')[0])
 
-        # 기존 사용자 조회 또는 신규 생성
+        # 기존 사용자 조회 또는 신규 생성 (role='user' 강제)
         user, created = User.objects.get_or_create(
             email=email,
             defaults={
                 'username': email,
                 'nickname': name,
+                'role': 'user',
             },
         )
 

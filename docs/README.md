@@ -116,8 +116,8 @@ python manage.py runserver 8000
 
 # Frontend
 cd frontend
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 ### 주요 엔드포인트

@@ -58,6 +58,70 @@ class UserModelTest(TestCase):
         self.assertIsNone(user.locked_until)
 
 
+class UserRoleTest(TestCase):
+    """User.role 필드 동작 검증"""
+
+    def test_기본_역할은_user(self):
+        """신규 사용자의 기본 role은 'user'이다"""
+        user = UserFactory()
+        self.assertEqual(user.role, 'user')
+
+    def test_admin_역할_설정(self):
+        """role='admin'으로 생성하면 is_staff가 True이다"""
+        admin = AdminUserFactory()
+        self.assertEqual(admin.role, 'admin')
+        self.assertTrue(admin.is_staff)
+
+    def test_is_staff_동기화_admin(self):
+        """role을 'admin'으로 변경하면 is_staff가 True가 된다"""
+        user = UserFactory()
+        user.role = 'admin'
+        user.save()
+        user.refresh_from_db()
+        self.assertTrue(user.is_staff)
+
+    def test_is_staff_동기화_user(self):
+        """role을 'user'로 변경하면 is_staff가 False가 된다"""
+        admin = AdminUserFactory(is_superuser=False)
+        admin.role = 'user'
+        admin.save()
+        admin.refresh_from_db()
+        self.assertFalse(admin.is_staff)
+
+    def test_superuser는_항상_admin(self):
+        """is_superuser=True이면 role이 자동으로 'admin'이 된다"""
+        user = User.objects.create_user(
+            email='super@test.com',
+            username='super',
+            password='Test1234!',
+            is_superuser=True,
+        )
+        self.assertEqual(user.role, 'admin')
+        self.assertTrue(user.is_staff)
+
+    def test_is_admin_property(self):
+        """is_admin 프로퍼티가 role='admin'일 때 True를 반환한다"""
+        admin = AdminUserFactory()
+        user = UserFactory()
+        self.assertTrue(admin.is_admin)
+        self.assertFalse(user.is_admin)
+
+    def test_역할_변경_후_동기화(self):
+        """user → admin → user 역할 전환이 is_staff와 동기화된다"""
+        user = UserFactory()
+        self.assertFalse(user.is_staff)
+
+        user.role = 'admin'
+        user.save()
+        user.refresh_from_db()
+        self.assertTrue(user.is_staff)
+
+        user.role = 'user'
+        user.save()
+        user.refresh_from_db()
+        self.assertFalse(user.is_staff)
+
+
 class AccountLockTest(TestCase):
     """계정 잠금 관련 모델 동작 검증"""
 

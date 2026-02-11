@@ -11,8 +11,15 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from common.cache import (
+    TTL_ANALYTICS,
+    analytics_overview_key,
+    cache_get,
+    cache_set,
+)
 from common.response import success_response
-from dashboard.serializers import DashboardSerializer
+from dashboard.serializers import AnalyticsOverviewSerializer, DashboardSerializer
+from dashboard.services import AnalyticsOverviewService
 
 logger = logging.getLogger('django')
 
@@ -259,3 +266,48 @@ class DashboardStatsView(APIView):
             data=stats,
             request=request,
         )
+
+
+# ============================================================
+# Analytics Overview 뷰
+# ============================================================
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=['analytics'],
+        summary='사용자 분석 개요 조회',
+        description='인증된 사용자의 뉴스 소비 통계(요약, 관심 분포, 타임라인, 키워드 클라우드)를 조회합니다.',
+        responses={200: AnalyticsOverviewSerializer},
+    )
+)
+class AnalyticsOverviewView(APIView):
+    """Analytics Overview API
+
+    인증된 사용자의 뉴스 소비 통계를 집계하여 반환합니다.
+    캐시 TTL: 15분
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """분석 개요 데이터 조회"""
+        user_id = request.user.id
+
+        # 캐시 조회
+        cache_key = analytics_overview_key(user_id)
+        cached = cache_get(cache_key)
+        if cached is not None:
+            return success_response(data=cached, request=request)
+
+        # 서비스 호출
+        service = AnalyticsOverviewService(user_id)
+        overview = service.get_overview()
+
+        # 시리얼라이즈
+        serializer = AnalyticsOverviewSerializer(overview)
+        data = serializer.data
+
+        # 캐시 저장
+        cache_set(cache_key, data, TTL_ANALYTICS)
+
+        return success_response(data=data, request=request)

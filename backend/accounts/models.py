@@ -9,10 +9,23 @@ from django.utils import timezone
 class User(AbstractUser):
     """커스텀 사용자 모델"""
 
+    class Role(models.TextChoices):
+        """사용자 역할"""
+        USER = 'user', '일반 사용자'
+        ADMIN = 'admin', '관리자'
+
     # 이메일을 고유 식별자로 사용
     email = models.EmailField('이메일', max_length=254, unique=True)
     # 사용자 닉네임 (선택)
     nickname = models.CharField('닉네임', max_length=20, blank=True, default='')
+    # 사용자 역할 (RBAC)
+    role = models.CharField(
+        '역할',
+        max_length=10,
+        choices=Role.choices,
+        default=Role.USER,
+        db_index=True,
+    )
     # 로그인 실패 횟수 (계정 잠금 판단용)
     failed_login_count = models.IntegerField('로그인 실패 횟수', default=0)
     # 계정 잠금 해제 시간 (null이면 잠금 아님)
@@ -31,6 +44,36 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.email
+
+    def save(self, *args, **kwargs):
+        """role ↔ is_staff 자동 동기화"""
+        # superuser는 항상 admin + is_staff
+        if self.is_superuser:
+            self.role = self.Role.ADMIN
+            self.is_staff = True
+        elif self.role == self.Role.ADMIN:
+            self.is_staff = True
+        else:
+            self.is_staff = False
+
+        # update_fields에 role이 포함되면 is_staff도 함께 업데이트
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            field_set = set(update_fields)
+            if 'role' in field_set and 'is_staff' not in field_set:
+                kwargs['update_fields'] = list(update_fields) + ['is_staff']
+            if 'is_superuser' in field_set:
+                if 'role' not in field_set:
+                    kwargs['update_fields'] = list(kwargs['update_fields']) + ['role']
+                if 'is_staff' not in field_set:
+                    kwargs['update_fields'] = list(kwargs['update_fields']) + ['is_staff']
+
+        super().save(*args, **kwargs)
+
+    @property
+    def is_admin(self) -> bool:
+        """관리자 역할인지 확인"""
+        return self.role == self.Role.ADMIN
 
 
 class PendingRegistration(models.Model):

@@ -31,6 +31,15 @@ class UserProfileViewGetTest(TestCase):
         self.assertEqual(data["email"], "profile@test.com")
         self.assertEqual(data["nickname"], "프로필유저")
 
+    def test_프로필_조회에_role_포함(self):
+        """프로필 조회 응답에 role 필드가 포함된다"""
+        self.client.force_authenticate(user=self.user)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.json()["data"]
+        self.assertIn("role", data)
+        self.assertEqual(data["role"], "user")
+
 
 class UserProfileViewPatchTest(TestCase):
     """PATCH /api/v1/auth/user 닉네임 수정 테스트"""
