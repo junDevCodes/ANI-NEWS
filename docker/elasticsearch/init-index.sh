@@ -74,7 +74,7 @@ curl -sf -X PUT "${ES_HOST}/${INDEX_NAME}" \
       },
       "write_date": {
         "type": "date",
-        "format": "yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis"
+        "format": "strict_date_optional_time||yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis"
       },
       "view_count": {
         "type": "integer"
