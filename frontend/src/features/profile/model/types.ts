@@ -3,17 +3,25 @@
  */
 
 /** 백엔드 응답 데이터 형태 */
-export interface ProfileData {
-  id: number;
-  email: string;
-  nickname: string;
-  role: "user" | "admin";
-  date_joined: string;
+export interface ProfileResponse {
+  success: boolean;
+  data: {
+    id: number;
+    email: string;
+    nickname: string;
+    role: "user" | "admin";
+    date_joined: string;
+  };
+  meta: {
+    request_id: string;
+    timestamp: string;
+  };
+  message: string;
 }
 
 /** 프로필 상태 */
 export interface ProfileState {
-  data: ProfileData | null;
+  data: ProfileResponse["data"] | null;
   isLoading: boolean;
   error: string | null;
 }

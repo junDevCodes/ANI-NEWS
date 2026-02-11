@@ -1,2 +1,2 @@
 export { useProfileStore } from "./model/profileStore";
-export type { ProfileData, ProfileState } from "./model/types";
+export type { ProfileResponse, ProfileState } from "./model/types";

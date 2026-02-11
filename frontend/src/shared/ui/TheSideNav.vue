@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { useAuthStore } from "@/entities/auth/model/store";
+import { useAuthStore } from "@/entities/auth/model/authStore";
 import type { NavItem } from "@/shared/model";
 import { computed } from "vue";
 import { useRouter } from "vue-router";

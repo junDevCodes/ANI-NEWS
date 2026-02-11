@@ -4,7 +4,7 @@
  * 사용자 프로필 정보를 표시하고 닉네임 편집 기능 제공
  */
 import { computed, ref } from 'vue';
-import type { ProfileData } from '@/features/profile';
+import type { ProfileResponse } from '@/features/profile';
 import { Icon } from '@/shared/ui';
 import Avatar from '@/shared/ui/Avatar.vue';
 
@@ -13,7 +13,7 @@ import Avatar from '@/shared/ui/Avatar.vue';
 // ============================================
 
 interface Props {
-    profile: ProfileData;
+    profile: ProfileResponse["data"];
     isEditing: boolean;
 }
 

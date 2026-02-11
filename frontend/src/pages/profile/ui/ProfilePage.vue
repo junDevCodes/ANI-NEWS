@@ -83,7 +83,7 @@ function handleCancelClick(): void {
                     <p class="text-slate-500 mt-2">내 정보를 확인하고 관리할 수 있습니다.</p>
                 </div>
 
-                <ProfileCard :profile="profileStore.profile" :is-editing="isEditing" @edit-click="handleEditClick"
+                <ProfileCard :profile="profileStore.profile?.data" :is-editing="isEditing" @edit-click="handleEditClick"
                     @save-click="handleSaveClick" @cancel-click="handleCancelClick" />
 
                 <!-- 에러 메시지 (닉네임 변경 실패 시) -->

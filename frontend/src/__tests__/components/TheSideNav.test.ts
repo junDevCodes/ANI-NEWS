@@ -1,4 +1,4 @@
-﻿import { useAuthStore } from "@/entities/auth/model/store";
+﻿import { useAuthStore } from "@/entities/auth/model/authStore";
 import { TheSideNav } from "@/shared/ui";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";

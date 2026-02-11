@@ -3,14 +3,19 @@
  */
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { ProfileData } from "./types";
+import type { ProfileResponse } from "./types";
+import {
+  fetchUserProfile,
+  updateUserProfile,
+} from "@/entities/user/api/userApi";
+import { getApiErrorMessage } from "@/shared/api/client";
 
 export const useProfileStore = defineStore("profile", () => {
   // ============================================
   // State
   // ============================================
 
-  const data = ref<ProfileData | null>(null);
+  const profile = ref<ProfileResponse | null>(null);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
 
@@ -18,43 +23,39 @@ export const useProfileStore = defineStore("profile", () => {
   // Computed
   // ============================================
 
-  const profile = computed(() => data.value);
+  /** 사용자 닉네임 */
+  const displayName = computed(() => profile.value?.data?.nickname ?? null);
+
+  /** 프로필 이미지 URL (현재는 null, 추후 구현 가능) */
+  const profileImageUrl = computed(() => null);
 
   // ============================================
   // Actions
   // ============================================
 
   /**
-   * 프로필 데이터 로드 (현재는 목 데이터)
+   * 프로필 데이터 로드
    */
   async function loadProfile(): Promise<void> {
     isLoading.value = true;
     error.value = null;
 
     try {
-      // 목 데이터로 시뮬레이션
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      data.value = {
-        id: 1,
-        email: "user@example.com",
-        nickname: "투자왕김철수",
-        role: "user",
-        date_joined: "2025-12-01T10:30:00Z",
-      };
+      const data = await fetchUserProfile();
+      profile.value = data;
     } catch (err) {
-      error.value =
-        err instanceof Error ? err.message : "프로필을 불러올 수 없습니다.";
+      error.value = getApiErrorMessage(err);
+      profile.value = null;
     } finally {
       isLoading.value = false;
     }
   }
 
   /**
-   * 닉네임 업데이트 (현재는 로컬 상태만 업데이트)
+   * 닉네임 업데이트
    */
   async function updateNickname(newNickname: string): Promise<void> {
-    if (!data.value) return;
+    if (!profile.value) return;
 
     const trimmed = newNickname.trim();
     if (!trimmed) {
@@ -66,39 +67,37 @@ export const useProfileStore = defineStore("profile", () => {
     error.value = null;
 
     try {
-      // API 호출 시뮬레이션
-      await new Promise((resolve) => setTimeout(resolve, 300));
-
-      // 로컬 상태 업데이트
-      data.value = {
-        ...data.value,
-        nickname: trimmed,
-      };
+      profile.value = await updateUserProfile({ nickname: trimmed });
     } catch (err) {
-      error.value =
-        err instanceof Error ? err.message : "닉네임을 변경할 수 없습니다.";
+      error.value = getApiErrorMessage(err);
     } finally {
       isLoading.value = false;
     }
   }
 
+  /** 관리자 여부 */
+  const isAdmin = computed(() => profile.value?.data?.role === "admin");
+
   /**
    * 스토어 초기화
    */
   function reset(): void {
-    data.value = null;
+    profile.value = null;
     isLoading.value = false;
     error.value = null;
   }
 
   return {
     // State
-    data,
+    data: profile.value,
     isLoading,
     error,
 
     // Computed
     profile,
+    displayName,
+    profileImageUrl,
+    isAdmin,
 
     // Actions
     loadProfile,

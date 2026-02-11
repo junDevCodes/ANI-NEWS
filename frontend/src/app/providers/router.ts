@@ -1,4 +1,5 @@
-import { useAuthStore } from "@/entities/auth/model/store";
+import { useAuthStore } from "@/entities/auth/model/authStore";
+import { useProfileStore } from "@/features/profile";
 import { createRouter, createWebHistory } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 
@@ -108,13 +109,14 @@ router.beforeEach((to) => {
   // 인증 필요 라우트 가드
   if (to.meta.requiresAuth) {
     const authStore = useAuthStore();
+    const profileStore = useProfileStore();
 
     if (!authStore.isAuthenticated) {
       return { path: "/" };
     }
 
     // 관리자 필요 라우트 가드
-    if (to.meta.requiresAdmin && !authStore.isAdmin) {
+    if (to.meta.requiresAdmin && !profileStore.isAdmin) {
       return { path: "/" };
     }
   }
