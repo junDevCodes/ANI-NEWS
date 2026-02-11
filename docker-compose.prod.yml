@@ -140,6 +140,8 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+    ports:
+    - "9092:9092"
 
   schema-registry:
     restart: unless-stopped
