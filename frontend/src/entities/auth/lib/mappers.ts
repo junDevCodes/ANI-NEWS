@@ -1,4 +1,4 @@
-import type { LoginResponse, User } from "@/entities/user/model/types";
+import type { LoginResponse, User, UserRole } from "@/entities/user/model/types";
 import { isRecord, pickInteger, pickString } from "@/shared/lib/normalization";
 
 export function normalizeAuthPayload(payload: unknown): LoginResponse | null {
@@ -20,6 +20,10 @@ export function normalizeAuthPayload(payload: unknown): LoginResponse | null {
     pickString(rawUser, "createdAt", "created_at", "date_joined") ??
     new Date(0).toISOString();
 
+  // 역할: 유효하지 않은 값은 'user'로 fallback
+  const rawRole = pickString(rawUser, "role");
+  const role: UserRole = rawRole === "admin" ? "admin" : "user";
+
   const tokens = isRecord(data.tokens) ? data.tokens : data;
   const accessToken = pickString(tokens, "accessToken", "access_token");
   const refreshToken = pickString(tokens, "refreshToken", "refresh_token");
@@ -32,6 +36,7 @@ export function normalizeAuthPayload(payload: unknown): LoginResponse | null {
     id,
     email,
     username,
+    role,
     createdAt,
     profileImageUrl:
       pickString(rawUser, "profileImageUrl", "profile_image_url") ?? undefined,

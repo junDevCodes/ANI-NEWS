@@ -142,6 +142,34 @@ class LoginViewTest(TestCase):
         self.assertIsNotNone(self.user.locked_until)
         self.assertGreaterEqual(self.user.failed_login_count, 5)
 
+    def test_로그인_응답에_role_포함(self):
+        """로그인 성공 시 응답에 role 필드가 포함된다"""
+        response = self.client.post(
+            self.url,
+            {"email": "login@test.com", "password": "Test1234!"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        user_data = response.json()["data"]["user"]
+        self.assertIn("role", user_data)
+        self.assertEqual(user_data["role"], "user")
+
+    def test_admin_로그인_응답에_admin_role(self):
+        """관리자 로그인 시 role='admin'이 응답에 포함된다"""
+        from accounts.factories import AdminUserFactory
+        admin = AdminUserFactory(email="admin_login@test.com")
+        admin.set_password("Test1234!")
+        admin.save()
+
+        response = self.client.post(
+            self.url,
+            {"email": "admin_login@test.com", "password": "Test1234!"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        user_data = response.json()["data"]["user"]
+        self.assertEqual(user_data["role"], "admin")
+
     def test_잠금_해제_후_로그인_성공(self):
         self.user.failed_login_count = 5
         self.user.locked_until = timezone.now() - timedelta(minutes=1)
