@@ -605,6 +605,7 @@ pipeline {
                 script {
                     echo '=== .env 변경 → 전체 서비스 재시작 ==='
                     sh """
+                        ${COMPOSE_CMD} ${DEPLOY_PROFILES} down --remove-orphans || true
                         ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d --force-recreate
                     """
                     echo '✅ 전체 서비스 재시작 완료'
@@ -650,6 +651,8 @@ pipeline {
                         echo "배포 대상 서비스: ${services}"
 
                         sh """
+                            ${COMPOSE_CMD} ${DEPLOY_PROFILES} stop ${services} || true
+                            ${COMPOSE_CMD} ${DEPLOY_PROFILES} rm -f ${services} || true
                             ${COMPOSE_CMD} ${DEPLOY_PROFILES} pull ${services}
                             ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d --no-deps --force-recreate ${services}
                         """
@@ -749,8 +752,9 @@ pipeline {
         failure {
             echo '❌ 배포 실패 - 롤백 시도'
             script {
-                // 이전 상태로 복원 시도
+                // 이전 상태로 복원 시도 (stale 컨테이너 제거 후 재시작)
                 sh """
+                    ${COMPOSE_CMD} ${DEPLOY_PROFILES} down --remove-orphans || true
                     ${COMPOSE_CMD} ${DEPLOY_PROFILES} up -d || true
                 """
                 echo '⚠️ 롤백 시도 완료 - 수동 확인 필요'
