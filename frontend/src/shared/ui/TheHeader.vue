@@ -4,7 +4,7 @@
  * 고정 상단 헤더 (로고, 알림, 설정, 프로필/로그인)
  * 비로그인 시 로그인 모달을 열고, 로그인 시 프로필+로그아웃 표시
  */
-import { useAuthStore } from "@/entities/session/model/store";
+import { useAuthStore } from "@/entities/auth/model/store";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { IconButton } from ".";

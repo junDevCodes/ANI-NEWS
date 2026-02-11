@@ -3,7 +3,7 @@
  * ArticleSmallCard 컴포넌트
  * 소형 기사 카드 (glass-card 스타일)
  */
-import type { ExploreArticle } from '@/types'
+import type { ExploreArticle } from '@/entities/explore'
 
 // ============================================
 // Props 정의

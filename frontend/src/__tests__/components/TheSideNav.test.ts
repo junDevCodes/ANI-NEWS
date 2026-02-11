@@ -2,7 +2,7 @@
  * TheSideNav 컴포넌트 테스트
  */
 import { TheSideNav } from "@/shared/ui";
-import { useAuthStore } from "@/entities/session/model/store";
+import { useAuthStore } from "@/entities/auth/model/store";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";

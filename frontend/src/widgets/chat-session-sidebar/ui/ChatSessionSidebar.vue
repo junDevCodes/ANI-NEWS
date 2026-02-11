@@ -5,7 +5,7 @@
  * 모바일: 오버레이 드로어 (Teleport + Transition)
  */
 import { ChatSessionItem } from "@/entities/chat";
-import type { ChatSession } from "@/types";
+import type { ChatSession } from "@/entities/chat";
 
 // ============================================
 // Props 정의

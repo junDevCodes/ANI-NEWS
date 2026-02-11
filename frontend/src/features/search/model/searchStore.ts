@@ -1,6 +1,7 @@
 ﻿import { logError, logWarn } from "@/shared/lib/logger";
 import { getApiErrorMessage } from "@/shared/lib/normalization";
-import type { ChatMessage, ChatSession, SuggestionTag } from "@/types";
+import type { ChatMessage, ChatSession } from "@/entities/chat";
+import type { SuggestionTag } from "@/entities/search";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 

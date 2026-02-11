@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SUGGESTION_TAGS } from "@/features/search/model/searchStore";
-import type { SuggestionTag } from "@/features/search/model/types";
+import type { SuggestionTag } from "@/entities/search/model/types";
 import { logInfo } from "@/shared/lib/logger";
 import { SuggestionTags, TheHeader, TheSideNav } from "@/shared/ui";
 import { ref } from "vue";

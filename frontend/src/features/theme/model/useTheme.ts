@@ -3,7 +3,7 @@
  * 다크모드/라이트모드 토글 및 시스템 테마 감지
  */
 import { useThemeStore } from "@/features/theme/model/themeStore";
-import type { ThemeMode } from "@/types";
+import type { ThemeMode } from "./types";
 import { computed, onMounted } from "vue";
 
 /**

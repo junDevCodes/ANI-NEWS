@@ -4,7 +4,7 @@
  */
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
-import type { ThemeMode } from '@/types'
+import type { ThemeMode } from './types'
 
 /** 로컬 스토리지 키 */
 const THEME_STORAGE_KEY = 'ani-theme-mode'

@@ -3,7 +3,7 @@
  * ArticleHeroCard 컴포넌트
  * 대형 히어로 기사 카드 (피처드 뉴스)
  */
-import type { ExploreArticle } from '@/types'
+import type { ExploreArticle } from '@/entities/explore'
 
 // ============================================
 // Props 정의

@@ -3,7 +3,7 @@
  * MarketOverview 컴포넌트
  * 시장 전망 위젯 (지수 미니차트 포함)
  */
-import type { MarketIndex } from '@/types'
+import type { MarketIndex } from '@/entities/market'
 
 // ============================================
 // Props 정의

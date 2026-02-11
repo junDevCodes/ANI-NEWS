@@ -3,7 +3,7 @@
  * TrendingStocks 컴포넌트
  * 트렌드 기업 목록 위젯
  */
-import type { RelatedStock } from '@/types'
+import type { RelatedStock } from '@/entities/market'
 
 // ============================================
 // Props 정의

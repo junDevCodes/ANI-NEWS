@@ -4,7 +4,7 @@
  * 메시지 목록 (자동 스크롤 포함)
  */
 import { ChatMessageBubble } from "@/entities/chat";
-import type { ChatMessage, ChatReference } from "@/types";
+import type { ChatMessage, ChatReference } from "@/entities/chat";
 import { nextTick, ref, watch } from "vue";
 
 // ============================================

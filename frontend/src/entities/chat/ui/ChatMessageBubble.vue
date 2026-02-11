@@ -4,7 +4,7 @@
  * 사용자/AI 메시지 버블 (참조 기사 + 타임스탬프 포함)
  */
 import { renderMarkdownLite } from "@/shared/lib/markdownLite";
-import type { ChatMessage, ChatReference } from "@/types";
+import type { ChatMessage, ChatReference } from "@/entities/chat";
 import { computed } from "vue";
 import ChatReferenceCard from "./ChatReferenceCard.vue";
 

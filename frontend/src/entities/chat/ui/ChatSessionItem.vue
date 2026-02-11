@@ -3,7 +3,7 @@
  * ChatSessionItem 컴포넌트
  * 세션 목록의 개별 세션 항목 (제목 + 상대시간 + 삭제)
  */
-import type { ChatSession } from '@/types'
+import type { ChatSession } from '@/entities/chat'
 
 // ============================================
 // Props 정의

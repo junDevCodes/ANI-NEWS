@@ -1,4 +1,4 @@
-﻿import { normalizeAuthPayload } from "@/entities/session/lib/mappers";
+﻿import { normalizeAuthPayload } from "@/entities/auth/lib/mappers";
 import { normalizeExploreArticles } from "@/features/explore/lib/mappers";
 import { normalizeAccessToken } from "@/shared/lib/auth-tokens";
 import { getApiErrorMessage } from "@/shared/lib/normalization";

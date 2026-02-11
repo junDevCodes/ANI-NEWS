@@ -1,6 +1,6 @@
 import { useChatStore } from "@/entities/chat/model/chatStore";
 import { SUGGESTION_TAGS } from "@/features/search/model/searchStore";
-import type { SuggestionTag } from "@/features/search/model/types";
+import type { SuggestionTag } from "@/entities/search/model/types";
 import { computed } from "vue";
 
 export function useChatMessaging() {

@@ -3,7 +3,7 @@
  * SuggestionTags 컴포넌트
  * 추천 검색어 태그 버튼 목록
  */
-import type { SuggestionTag } from '@/types'
+import type { SuggestionTag } from '@/entities/search'
 
 // ============================================
 // Props 정의

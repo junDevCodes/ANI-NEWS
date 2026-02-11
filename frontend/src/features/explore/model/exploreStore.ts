@@ -9,10 +9,13 @@ import { getApiErrorMessage } from "@/shared/lib/normalization";
 import type {
   ExploreArticle,
   ExploreTab,
+  WeatherInfo,
+} from "@/entities/explore";
+import {
   MarketIndex,
   RelatedStock,
-  WeatherInfo,
-} from "@/types";
+} from "@/entities/market";
+
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 

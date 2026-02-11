@@ -1,4 +1,4 @@
-import { normalizeAuthPayload } from "@/entities/session/lib/mappers";
+import { normalizeAuthPayload } from "@/entities/auth/lib/mappers";
 import type { User } from "@/entities/user/model/types";
 import { apiClient, getApiErrorMessage } from "@/shared/api/client";
 import { logWarn } from "@/shared/lib/logger";

@@ -4,7 +4,7 @@
  * 대화가 없을 때 표시되는 초기 화면 (AI 아이콘 + 추천 태그)
  */
 import { SuggestionTags } from "@/shared/ui";
-import type { SuggestionTag } from "@/types";
+import type { SuggestionTag } from "@/entities/search";
 
 // ============================================
 // Props 정의

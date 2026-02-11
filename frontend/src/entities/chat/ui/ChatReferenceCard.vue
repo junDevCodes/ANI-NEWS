@@ -3,7 +3,7 @@
  * ChatReferenceCard 컴포넌트
  * 채팅 응답에 포함된 참조 기사 링크 카드
  */
-import type { ChatReference } from '@/types'
+import type { ChatReference } from '@/entities/chat'
 
 // ============================================
 // Props 정의

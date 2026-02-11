@@ -98,7 +98,7 @@ function normalizeMessage(raw: RawMessage): ChatMessage {
       summary: a.summary ?? "",
       writer: a.writer ?? "",
       writeDate: a.write_date ?? a.writeDate ?? "",
-      category: (a.category ?? "전체") as import("@/types").ArticleCategory,
+      category: (a.category ?? "전체") as import("@/entities/article").ArticleCategory,
       imageUrl: a.image_url ?? a.imageUrl,
       source: a.source ?? { id: 0, name: "" },
       keywords: a.keywords ?? [],

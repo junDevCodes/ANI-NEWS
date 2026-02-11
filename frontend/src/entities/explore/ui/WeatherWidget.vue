@@ -3,7 +3,7 @@
  * WeatherWidget 컴포넌트
  * 날씨 정보 글래스 카드
  */
-import type { WeatherInfo } from '@/types'
+import type { WeatherInfo } from '@/entities/explore'
 
 // ============================================
 // Props 정의

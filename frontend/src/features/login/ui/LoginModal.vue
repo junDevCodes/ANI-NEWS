@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAuthStore } from "@/entities/session/model/store";
+import { useAuthStore } from "@/entities/auth/model/store";
 import { useToast } from "@/shared/lib/useToast";
 import { nextTick, ref, watch } from "vue";
 

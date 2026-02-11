@@ -5,8 +5,8 @@
  * 모바일: 하단 고정 네비게이션 바
  * 모든 메뉴는 인증 상태와 무관하게 항상 표시
  */
-import { useAuthStore } from "@/stores";
-import type { NavItem } from "@/types";
+import { useAuthStore } from "@/entities/auth/model/store";
+import type { NavItem } from "@/shared/model";
 import { useRouter } from "vue-router";
 
 // ============================================
