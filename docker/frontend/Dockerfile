@@ -9,6 +9,7 @@ FROM bestai.kro.kr:8088/ani-news/node:20-alpine AS deps
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json ./
+RUN apk add --no-cache npm
 RUN npm ci
 
 # === 개발 타겟 (Vite dev server + HMR) ===

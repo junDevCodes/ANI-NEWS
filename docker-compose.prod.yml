@@ -20,8 +20,9 @@ services:
     volumes:
       - ./docker/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - certbot_webroot:/var/www/certbot:ro
-      - certbot_certs:/etc/letsencrypt:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
       - backend_static:/app/staticfiles:ro
+
     depends_on:
       - frontend
       - backend
@@ -39,7 +40,7 @@ services:
     profiles: ["core"]
     volumes:
       - certbot_webroot:/var/www/certbot
-      - certbot_certs:/etc/letsencrypt
+      - /etc/letsencrypt:/etc/letsencrypt
     # 12시간마다 갱신 시도 (실제 갱신은 만료 30일 전)
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done;'"
     restart: unless-stopped
@@ -59,6 +60,8 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+    ports:
+    - "5432:5432"
 
   redis:
     restart: unless-stopped
@@ -66,13 +69,6 @@ services:
   backend:
     build:
       target: prod
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.production
-      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY}"
-      DJANGO_DEBUG: "False"
-      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS}"
-      DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS}"
-      DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS}"
     volumes:
       - backend_static:/app/staticfiles
     command: >
