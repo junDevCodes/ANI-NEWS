@@ -51,7 +51,7 @@ services:
     build:
       target: dev
     environment:
-      VITE_API_BASE_URL: "http://localhost"
+      VITE_API_BASE_URL: "http://localhost/api/v1"
     volumes:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules
