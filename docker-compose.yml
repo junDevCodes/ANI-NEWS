@@ -40,6 +40,12 @@ x-airflow-common: &airflow-common
     # HDFS
     HDFS_URL: "http://hdfs-namenode:9870"
     HDFS_USER: "hdfs"
+    # Pipeline DB (used by data-pipeline/config.py)
+    DB_HOST: "postgres"
+    DB_PORT: "5432"
+    DB_NAME: "${POSTGRES_DB:-custom_news}"
+    DB_USERNAME: "${POSTGRES_USER:-ssafy}"
+    DB_PASSWORD: "${POSTGRES_PASSWORD:-ssafy}"
     # Elasticsearch
     ES_URL: "http://elasticsearch:9200"
     # Kafka
@@ -50,6 +56,14 @@ x-airflow-common: &airflow-common
     PIPELINE_DIR: "/opt/airflow/data-pipeline"
     BATCH_DIR: "/opt/airflow/data-pipeline/batch"
     BACKEND_DIR: "/opt/airflow/backend"
+    # LLM/Embedding
+    LLM_TIMEOUT_SECONDS: "${LLM_TIMEOUT_SECONDS:-20}"
+    GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+    GMS_KEY: "${GMS_KEY:-}"
+    GMS_OPENAI_BASE_URL: "${GMS_OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}"
+    GMS_EMBEDDING_MODEL: "${GMS_EMBEDDING_MODEL:-text-embedding-3-small}"
+    GMS_EMBEDDING_DIMENSIONS: "${GMS_EMBEDDING_DIMENSIONS:-1536}"
   volumes: &airflow-volumes
     - airflow_logs:/opt/airflow/logs
     - airflow_plugins:/opt/airflow/plugins
@@ -123,12 +137,13 @@ services:
       DB_PORT: "5432"
       REDIS_URL: "redis://redis:6379/0"
       ES_URL: "http://elasticsearch:9200"
-      LLM_PROVIDER: "${LLM_PROVIDER:-openai}"
       LLM_TIMEOUT_SECONDS: "${LLM_TIMEOUT_SECONDS:-20}"
-      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
-      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
-      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.0-flash}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      GMS_KEY: "${GMS_KEY:-}"
+      GMS_OPENAI_BASE_URL: "${GMS_OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}"
+      GMS_EMBEDDING_MODEL: "${GMS_EMBEDDING_MODEL:-text-embedding-3-small}"
+      GMS_EMBEDDING_DIMENSIONS: "${GMS_EMBEDDING_DIMENSIONS:-1536}"
     depends_on:
       postgres:
         condition: service_healthy

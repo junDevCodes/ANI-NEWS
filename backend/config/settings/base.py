@@ -329,20 +329,23 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 
 # ============================================================
-# LLM 제공자 설정 ("openai" 또는 "gemini")
+# LLM/Embedding 설정
 # ============================================================
 
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openai")
 LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "20"))
 
-# OpenAI 설정
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-
-# Gemini 설정
+# Chatbot (Gemini only)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+
+# Embedding (GMS OpenAI-compatible endpoint)
+GMS_KEY = os.getenv("GMS_KEY", "")
+GMS_OPENAI_BASE_URL = os.getenv(
+    "GMS_OPENAI_BASE_URL",
+    "https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+)
+GMS_EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
+GMS_EMBEDDING_DIMENSIONS = int(os.getenv("GMS_EMBEDDING_DIMENSIONS", "1536"))
 
 # ============================================================
 # Elasticsearch 설정

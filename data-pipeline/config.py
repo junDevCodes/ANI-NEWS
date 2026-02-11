@@ -86,12 +86,16 @@ HTTP_USER_AGENT = (
 )
 
 # ============================================================
-# OpenAI 설정
+# Embedding 설정 (GMS OpenAI-compatible endpoint)
 # ============================================================
 
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_EMBEDDING_MODEL = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
-OPENAI_EMBEDDING_DIMENSIONS = int(os.getenv("OPENAI_EMBEDDING_DIMENSIONS", "1536"))
+GMS_KEY = os.getenv("GMS_KEY", "")
+GMS_OPENAI_BASE_URL = os.getenv(
+    "GMS_OPENAI_BASE_URL",
+    "https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+)
+GMS_EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
+GMS_EMBEDDING_DIMENSIONS = int(os.getenv("GMS_EMBEDDING_DIMENSIONS", "1536"))
 
 # ============================================================
 # 모니터링 설정
