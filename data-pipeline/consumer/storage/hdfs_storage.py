@@ -162,6 +162,7 @@ class HDFSStorage:
                 "writer": message.get("author", ""),
                 "source_name": message.get("source_name", ""),
                 "write_date": write_date.isoformat(),
+                "category_id": message.get("category_id"),
                 "category": message.get("category", ""),
                 "content": message.get("content", "") or message.get("summary", ""),
                 "link": message.get("link", ""),

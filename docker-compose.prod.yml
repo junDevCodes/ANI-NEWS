@@ -20,8 +20,9 @@ services:
     volumes:
       - ./docker/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - certbot_webroot:/var/www/certbot:ro
-      - certbot_certs:/etc/letsencrypt:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
       - backend_static:/app/staticfiles:ro
+
     depends_on:
       - frontend
       - backend
@@ -34,12 +35,12 @@ services:
 
   # === Let's Encrypt 인증서 갱신 ===
   certbot:
-    image: certbot/certbot:latest
+    image: i14m104.p.ssafy.io:8088/ani-news/certbot/certbot:latest
     container_name: ani-certbot
     profiles: ["core"]
     volumes:
       - certbot_webroot:/var/www/certbot
-      - certbot_certs:/etc/letsencrypt
+      - /etc/letsencrypt:/etc/letsencrypt
     # 12시간마다 갱신 시도 (실제 갱신은 만료 30일 전)
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done;'"
     restart: unless-stopped
@@ -59,20 +60,17 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+    ports:
+    - "5432:5432"
 
   redis:
     restart: unless-stopped
+    ports:
+      - "6379:6379"
 
   backend:
     build:
       target: prod
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.production
-      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY}"
-      DJANGO_DEBUG: "False"
-      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS}"
-      DJANGO_CORS_ALLOWED_ORIGINS: "${DJANGO_CORS_ALLOWED_ORIGINS}"
-      DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS}"
     volumes:
       - backend_static:/app/staticfiles
     command: >
@@ -95,6 +93,9 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+
+    ports:
+      - "8000:8000"
 
   frontend:
     build:
@@ -123,6 +124,8 @@ services:
       - /sys:/host/sys:ro
       - /:/rootfs:ro
     restart: unless-stopped
+    ports:
+      - "9100:9100"
 
   # === Search (프로덕션) ===
   elasticsearch:
@@ -132,6 +135,9 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+    ports:
+      - "9200:9200"
+      - "9300:9300"
 
   kibana:
     restart: unless-stopped
@@ -144,19 +150,31 @@ services:
       options:
         max-size: "50m"
         max-file: "5"
+    ports:
+    - "9092:9092"
 
   schema-registry:
     restart: unless-stopped
+    ports:
+      - "8081:8081"
 
   # === Batch (프로덕션) ===
   hdfs-namenode:
     restart: unless-stopped
+    ports:
+      - "9870:9870"
+      - "8020:8020"
 
   hdfs-datanode:
     restart: unless-stopped
+    ports:
+      - "9864:9864"
+      - "9866:9866"
 
   airflow-webserver:
     restart: unless-stopped
+    ports:
+      - "8181:8080"
 
   airflow-scheduler:
     restart: unless-stopped
