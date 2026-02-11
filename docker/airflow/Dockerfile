@@ -1,6 +1,6 @@
 # Airflow 2.10.4 + Java 17 + Spark 3.5.3
 # 뉴스 데이터 배치 처리 파이프라인용
-FROM bestai.kro.kr:8088/ani-news/apache/airflow:2.10.4-python3.11
+FROM i14m104.p.ssafy.io:8088/ani-news/apache/airflow:2.10.4-python3.11
 
 # Java 17 설치 (Spark 실행 환경)
 USER root

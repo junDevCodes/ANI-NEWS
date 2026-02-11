@@ -1,6 +1,6 @@
 // ============================================================
 // ANI News Intelligence - 모노레포 CD 파이프라인
-// Harbor Registry: http://bestai.kro.kr:8088
+// Harbor Registry: http://i14m104.p.ssafy.io:8088
 // 배포: docker-compose.harbor + docker-compose.prod.yml
 // Git Push → 변경 감지 → 선택적 빌드/리로드 → Harbor Push → 배포
 // ============================================================
@@ -30,7 +30,7 @@ pipeline {
 
     environment {
         // Harbor Registry
-        HARBOR_URL = 'bestai.kro.kr:8088'
+        HARBOR_URL = 'i14m104.p.ssafy.io:8088'
         HARBOR_PROJECT = 'ani-news'
         HARBOR_CREDENTIALS = credentials('harbor-admin-credentials')
 

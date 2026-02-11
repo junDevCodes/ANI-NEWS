@@ -35,7 +35,7 @@ services:
 
   # === Let's Encrypt 인증서 갱신 ===
   certbot:
-    image: bestai.kro.kr:8088/ani-news/certbot/certbot:latest
+    image: i14m104.p.ssafy.io:8088/ani-news/certbot/certbot:latest
     container_name: ani-certbot
     profiles: ["core"]
     volumes:
