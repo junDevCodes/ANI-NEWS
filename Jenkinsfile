@@ -91,14 +91,29 @@ pipeline {
                         # 배포 디렉토리가 없으면 생성
                         mkdir -p ${DEPLOY_DIR}
 
-                        # rsync로 변경된 파일만 동기화 (.env는 보존)
-                        rsync -av --delete \
-                            --exclude '.env' \
-                            --exclude '.git' \
-                            --exclude 'node_modules' \
-                            --exclude '__pycache__' \
-                            --exclude '*.pyc' \
-                            ${WORKSPACE}/ ${DEPLOY_DIR}/
+                        # .env 파일 백업 (운영 환경변수 보존)
+                        if [ -f ${DEPLOY_DIR}/.env ]; then
+                            cp ${DEPLOY_DIR}/.env /tmp/.env.backup
+                        fi
+
+                        # 소스 코드 동기화 (기존 파일 삭제 후 복사)
+                        # .git, node_modules 등은 제외
+                        find ${DEPLOY_DIR} -mindepth 1 -maxdepth 1 \
+                            ! -name '.env' \
+                            ! -name '.git' \
+                            -exec rm -rf {} + 2>/dev/null || true
+
+                        cp -a ${WORKSPACE}/. ${DEPLOY_DIR}/
+
+                        # .env 복원
+                        if [ -f /tmp/.env.backup ]; then
+                            cp /tmp/.env.backup ${DEPLOY_DIR}/.env
+                            rm -f /tmp/.env.backup
+                        fi
+
+                        # 불필요한 파일 정리
+                        find ${DEPLOY_DIR} -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+                        find ${DEPLOY_DIR} -name '*.pyc' -delete 2>/dev/null || true
 
                         echo "✅ 동기화 완료: ${DEPLOY_DIR}"
                         ls -la ${DEPLOY_DIR}/docker-compose.harbor

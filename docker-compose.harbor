@@ -168,6 +168,10 @@ services:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
       - /usr/bin/docker:/usr/bin/docker
+      # Docker Compose V2 플러그인 (docker compose 명령 사용 위해 필요)
+      - /usr/libexec/docker/cli-plugins:/usr/libexec/docker/cli-plugins:ro
+      # 호스트 배포 디렉토리 (Jenkins에서 소스코드 동기화 + docker compose 실행)
+      - /home/ubuntu/SSAFY_2nd_Semester_1_PJT:/home/ubuntu/SSAFY_2nd_Semester_1_PJT
     networks:
       - ani-network
 
@@ -518,3 +522,4 @@ volumes:
 networks:
   ani-network:
     driver: bridge
+
