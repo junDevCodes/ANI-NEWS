@@ -42,7 +42,7 @@ cd SSAFY_2nd_Semester_1_PJT
 
 # .env 파일 생성 (최초 1회)
 cp .env.example .env
-# → .env 열어서 OPENAI_API_KEY 등 필요한 API 키만 수정
+# → .env 열어서 GEMINI_API_KEY / GMS_KEY 등 필요한 API 키만 수정
 ```
 
 ---
