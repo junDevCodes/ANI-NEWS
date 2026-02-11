@@ -16,6 +16,21 @@ DEBUG = False
 # HTTPS 프록시 헤더 (nginx → gunicorn)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# HTTPS 리다이렉트 (HTTP → HTTPS 강제)
+SECURE_SSL_REDIRECT = True
+
+# 쿠키 보안 (HTTPS 전송만 허용)
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+
+# MIME 스니핑 방지
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# HSTS 설정 (1년, 서브도메인 포함, preload 목록 등록)
+SECURE_HSTS_SECONDS = 31536000
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_PRELOAD = True
+
 # ============================================================
 # 데이터베이스 설정 (커넥션 풀링 강화)
 # ============================================================

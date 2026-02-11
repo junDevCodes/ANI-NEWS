@@ -150,9 +150,9 @@ class ChatMessageStreamErrorHandlingTest(TestCase):
         self.url = reverse("chat:chat-messages")
         self.client.force_authenticate(user=self.user)
 
-    @patch("chat.views.LLMService.search_related_articles")
-    def test_스트림_내부_예외_발생시_error_이벤트를_반환한다(self, mock_search_related_articles):
-        mock_search_related_articles.side_effect = RuntimeError("테스트 예외")
+    @patch("chat.views.IntentClassifier.classify")
+    def test_스트림_내부_예외_발생시_error_이벤트를_반환한다(self, mock_classify):
+        mock_classify.side_effect = RuntimeError("테스트 예외")
 
         response = self.client.post(self.url, data={"message": "안녕"}, format="json")
 
@@ -163,9 +163,9 @@ class ChatMessageStreamErrorHandlingTest(TestCase):
         self.assertIn("event: error", payload)
         self.assertIn("CHAT_STREAM_ERROR", payload)
 
-    @patch("chat.views.LLMService.search_related_articles")
-    def test_event_stream_accept_헤더로_요청해도_406이_발생하지_않는다(self, mock_search_related_articles):
-        mock_search_related_articles.side_effect = RuntimeError("테스트 예외")
+    @patch("chat.views.IntentClassifier.classify")
+    def test_event_stream_accept_헤더로_요청해도_406이_발생하지_않는다(self, mock_classify):
+        mock_classify.side_effect = RuntimeError("테스트 예외")
 
         response = self.client.post(
             self.url,

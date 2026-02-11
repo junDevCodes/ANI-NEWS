@@ -44,19 +44,35 @@ class LLMService:
         user_preferences: str = "",
         user_context: str = "",
         chat_history: Optional[list] = None,
+        system_prompt_override: Optional[str] = None,
     ) -> Generator[str, None, None]:
+        """LLM 스트리밍 응답을 생성한다.
+
+        Args:
+            question: 사용자 질문
+            context_type: 컨텍스트 유형 ("global" 또는 "article_specific")
+            article_context: 기사 컨텍스트 (article_specific 시)
+            related_articles: 관련 기사 목록
+            user_preferences: 사용자 선호 정보
+            user_context: 사용자 컨텍스트
+            chat_history: 이전 대화 이력 [{"role": "user"|"assistant", "content": "..."}]
+            system_prompt_override: RAG 파이프라인에서 빌드한 시스템 프롬프트 (지정 시 _build_prompt 무시)
+        """
         if self._is_circuit_open() or not self.api_key:
             yield self.get_fallback_response()
             return
 
-        system_prompt = self._build_prompt(
-            context_type=context_type,
-            article_context=article_context,
-            related_articles=related_articles,
-            user_preferences=user_preferences,
-            user_context=user_context,
-            question=question,
-        )
+        if system_prompt_override:
+            system_prompt = system_prompt_override
+        else:
+            system_prompt = self._build_prompt(
+                context_type=context_type,
+                article_context=article_context,
+                related_articles=related_articles,
+                user_preferences=user_preferences,
+                user_context=user_context,
+                question=question,
+            )
         try:
             yield from self._stream_gemini(system_prompt, question, chat_history=chat_history)
             self._on_success()
