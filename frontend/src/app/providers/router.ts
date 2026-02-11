@@ -1,4 +1,5 @@
-﻿import { createRouter, createWebHistory } from "vue-router";
+import { useAuthStore } from "@/entities/auth/model/store";
+import { createRouter, createWebHistory } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 
 const routes: RouteRecordRaw[] = [
@@ -55,6 +56,16 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: "/admin",
+    name: "Admin",
+    component: () => import("@/pages/admin"),
+    meta: {
+      title: "관리자 - ANI",
+      requiresAuth: true,
+      requiresAdmin: true,
+    },
+  },
+  {
     path: "/:pathMatch(.*)*",
     name: "NotFound",
     redirect: "/",
@@ -77,6 +88,21 @@ router.beforeEach((to) => {
   if (title) {
     document.title = title;
   }
+
+  // 인증 필요 라우트 가드
+  if (to.meta.requiresAuth) {
+    const authStore = useAuthStore();
+
+    if (!authStore.isAuthenticated) {
+      return { path: "/" };
+    }
+
+    // 관리자 필요 라우트 가드
+    if (to.meta.requiresAdmin && !authStore.isAdmin) {
+      return { path: "/" };
+    }
+  }
+
   return true;
 });
 

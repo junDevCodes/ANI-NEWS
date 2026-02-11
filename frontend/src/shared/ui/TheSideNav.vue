@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { useAuthStore } from "@/entities/auth/model/store";
 import type { NavItem } from "@/shared/model";
 import { computed } from "vue";
@@ -15,39 +15,55 @@ const props = withDefaults(defineProps<Props>(), {
 const authStore = useAuthStore();
 const router = useRouter();
 
-const navItems: NavItem[] = [
-  {
-    id: "home",
-    icon: "home",
-    label: "홈",
-    to: "/",
-    isAuth: false,
-  },
-  {
-    id: "explore",
-    icon: "explore",
-    label: "탐색",
-    to: "/explore",
-    isAuth: false,
-  },
-  {
-    id: "chat",
-    icon: "chat",
-    label: "채팅",
-    to: "/chat",
-    isAuth: true,
-  },
-  {
-    id: "analytics",
-    icon: "query_stats",
-    label: "통계",
-    to: "/analytics",
-    isAuth: true,
-  },
-];
+/** 네비게이션 아이템 (admin 메뉴는 관리자에게만 표시) */
+const navItems = computed<NavItem[]>(() => {
+  const items: NavItem[] = [
+    {
+      id: "home",
+      icon: "home",
+      label: "홈",
+      to: "/",
+      isAuth: false,
+    },
+    {
+      id: "explore",
+      icon: "explore",
+      label: "탐색",
+      to: "/explore",
+      isAuth: false,
+    },
+    {
+      id: "chat",
+      icon: "chat",
+      label: "채팅",
+      to: "/chat",
+      isAuth: true,
+    },
+    {
+      id: "analytics",
+      icon: "query_stats",
+      label: "통계",
+      to: "/analytics",
+      isAuth: true,
+    },
+  ];
+
+  // 관리자 메뉴 (admin 역할인 경우에만 표시)
+  if (authStore.isAdmin) {
+    items.push({
+      id: "admin",
+      icon: "admin_panel_settings",
+      label: "관리자",
+      to: "/admin",
+      isAuth: true,
+    });
+  }
+
+  return items;
+});
 
 const visibleNavItems = computed(() =>
-  navItems.filter((item) => authStore.isAuthenticated || !item.isAuth),
+  navItems.value.filter((item) => authStore.isAuthenticated || !item.isAuth),
 );
 
 function isActive(itemId: string): boolean {
