@@ -17,8 +17,13 @@ if _root not in sys.path:
     sys.path.insert(0, _root)
 
 from common.logger import get_logger
+from common.category_mapping import category_code_candidates, normalize_category
 
 logger = get_logger("pg_storage")
+
+SOURCE_NAME_ALIASES = {
+    "한국경제TV": "한국경제",
+}
 
 
 class PostgreSQLStorage:
@@ -106,6 +111,18 @@ class PostgreSQLStorage:
                 existing = cursor.fetchone()
                 if existing:
                     db_id = int(existing[0])
+                    if category_id is not None or source_id is not None:
+                        cursor.execute(
+                            """
+                            UPDATE mynews_article
+                            SET
+                                category_id = COALESCE(category_id, %s),
+                                source_id = COALESCE(source_id, %s),
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (category_id, source_id, db_id),
+                        )
                     logger.debug("중복 URL, 기존 ID 반환(id=%d): %s", db_id, url[:60])
                     return db_id
                 return None
@@ -147,16 +164,49 @@ class PostgreSQLStorage:
             return datetime.now(timezone.utc)
 
     def _resolve_category_id(self, cursor, category_code: str) -> Optional[int]:
-        if not category_code:
+        normalized = normalize_category(category_code)
+        canonical_code = (normalized.get("code") or "").strip()
+        canonical_label = (normalized.get("label") or canonical_code).strip()
+
+        candidates = category_code_candidates(category_code)
+        if not candidates:
             return None
 
-        cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (category_code,))
+        for candidate in candidates:
+            cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (candidate,))
+            row = cursor.fetchone()
+            if row:
+                return int(row[0])
+
+        if not canonical_code:
+            return None
+
+        # 카테고리 마스터가 비어 있는 환경에서도 적재가 끊기지 않도록 자동 생성한다.
+        code_value = canonical_code[:20]
+        name_value = (canonical_label or code_value)[:50]
+        cursor.execute(
+            """
+            INSERT INTO mynews_category (code, name, display_order, is_active, created_at)
+            VALUES (%s, %s, 999, TRUE, NOW())
+            ON CONFLICT (code) DO UPDATE
+            SET name = EXCLUDED.name
+            RETURNING id
+            """,
+            (code_value, name_value),
+        )
         row = cursor.fetchone()
-        return int(row[0]) if row else None
+        if row:
+            return int(row[0])
+
+        cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (code_value,))
+        row = cursor.fetchone()
+        if row:
+            return int(row[0])
+        return None
 
     def _resolve_source_id(self, cursor, source_name: str, link: str) -> Optional[int]:
         domain = self._extract_domain(link)
-        source_name = (source_name or "").strip()
+        source_name = self._normalize_source_name(source_name)
 
         if source_name:
             cursor.execute("SELECT id FROM mynews_source WHERE name = %s LIMIT 1", (source_name,))
@@ -165,7 +215,10 @@ class PostgreSQLStorage:
                 return int(row[0])
 
         if domain:
-            cursor.execute("SELECT id FROM mynews_source WHERE domain = %s LIMIT 1", (domain,))
+            cursor.execute(
+                "SELECT id FROM mynews_source WHERE REPLACE(LOWER(domain), 'www.', '') = %s LIMIT 1",
+                (domain,),
+            )
             row = cursor.fetchone()
             if row:
                 return int(row[0])
@@ -190,6 +243,14 @@ class PostgreSQLStorage:
         except Exception:
             if source_name:
                 cursor.execute("SELECT id FROM mynews_source WHERE name = %s LIMIT 1", (source_name,))
+                row = cursor.fetchone()
+                if row:
+                    return int(row[0])
+            if domain:
+                cursor.execute(
+                    "SELECT id FROM mynews_source WHERE REPLACE(LOWER(domain), 'www.', '') = %s LIMIT 1",
+                    (domain,),
+                )
                 row = cursor.fetchone()
                 if row:
                     return int(row[0])
@@ -252,10 +313,17 @@ class PostgreSQLStorage:
         if not link:
             return ""
         parsed = urlparse(link)
-        domain = parsed.netloc.lower().strip()
-        if domain.startswith("www."):
-            domain = domain[4:]
-        return domain
+        return self._normalize_domain(parsed.netloc)
+
+    def _normalize_source_name(self, source_name: str) -> str:
+        name = (source_name or "").strip()
+        return SOURCE_NAME_ALIASES.get(name, name)
+
+    def _normalize_domain(self, domain: str) -> str:
+        normalized = (domain or "").lower().strip()
+        if normalized.startswith("www."):
+            normalized = normalized[4:]
+        return normalized
 
     def close(self):
         if self._conn and not self._conn.closed:
