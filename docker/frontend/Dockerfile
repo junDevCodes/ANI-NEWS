@@ -4,7 +4,7 @@
 # ============================================================
 
 # === 의존성 설치 (공통) ===
-FROM node:20-alpine AS deps
+FROM bestai.kro.kr:8088/ani-news/node:20-alpine AS deps
 
 WORKDIR /app
 

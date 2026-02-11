@@ -4,7 +4,7 @@
 # ============================================================
 
 # === 공통 베이스 ===
-FROM python:3.11-slim AS base
+FROM bestai.kro.kr:8088/ani-news/python:3.11-slim AS base
 
 WORKDIR /app
 
