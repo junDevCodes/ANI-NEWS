@@ -31,6 +31,8 @@ urlpatterns = [
     path('api/v1/market/', include('market.urls')),
     # 대시보드 (사용자 선호도, 통계)
     path('api/v1/dashboard/', include('dashboard.urls')),
+    # 분석 (사용자 뉴스 소비 통계)
+    path('api/v1/analytics/', include('dashboard.analytics_urls')),
     # 헬스체크 (서비스 상태, Readiness, Liveness)
     path('api/v1/health/', include('common.health_urls')),
 
