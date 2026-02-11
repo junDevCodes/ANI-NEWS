@@ -14,6 +14,57 @@ if _root not in sys.path:
 from batch.spark_daily_report import DailyReport, DailyReportGenerator
 
 
+class _FakeExpr:
+    def alias(self, *_args, **_kwargs):
+        return self
+
+
+class _FakeGrouped:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def agg(self, *_args, **_kwargs):
+        return self
+
+    def orderBy(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    def collect(self):
+        return self._rows
+
+
+class _FakeKeywordFrame:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def groupBy(self, *_args, **_kwargs):
+        return _FakeGrouped(self._rows)
+
+
+class _FakeSparkDataFrame:
+    columns = ["category", "keywords"]
+    dtypes = [("keywords", "array<string>")]
+
+    def groupBy(self, *_args, **_kwargs):
+        return _FakeGrouped(
+            [
+                {"category": "IT", "cnt": 2},
+                {"category": "economy", "cnt": 1},
+            ]
+        )
+
+    def select(self, *_args, **_kwargs):
+        return _FakeKeywordFrame([{"keyword": "AI", "cnt": 2}])
+
+
+class _FakeSpark:
+    def createDataFrame(self, _articles):
+        return _FakeSparkDataFrame()
+
+
 # ============================================================
 # DailyReport 모델 테스트
 # ============================================================
@@ -26,6 +77,7 @@ class DailyReportTest(unittest.TestCase):
         """초기 리포트는 전체 기사 0건이다"""
         report = DailyReport("2026-02-05")
         self.assertEqual(report.total_articles, 0)
+        self.assertEqual(report.analysis_engine, "python")
         self.assertEqual(report.category_counts, {})
         self.assertEqual(report.top_keywords, [])
 
@@ -33,6 +85,7 @@ class DailyReportTest(unittest.TestCase):
         """딕셔너리 변환이 정상 동작한다"""
         report = DailyReport("2026-02-05")
         report.total_articles = 100
+        report.analysis_engine = "spark"
         report.category_counts = {"economy": 50, "IT_science": 30}
         report.top_keywords = [("AI", 10), ("반도체", 7)]
 
@@ -40,6 +93,7 @@ class DailyReportTest(unittest.TestCase):
 
         self.assertEqual(result["report_date"], "2026-02-05")
         self.assertEqual(result["total_articles"], 100)
+        self.assertEqual(result["analysis_engine"], "spark")
         self.assertEqual(len(result["top_keywords"]), 2)
         self.assertEqual(result["top_keywords"][0]["keyword"], "AI")
 
@@ -150,6 +204,43 @@ class AnalyzeTest(unittest.TestCase):
         report = self.generator.analyze(articles, "2026-02-05")
         self.assertIn("미상", report.source_counts)
 
+    def test_출처_없는_기사는_링크_도메인_보정(self):
+        """source_name이 없으면 link 도메인을 출처로 사용한다"""
+        articles = [
+            {"category": "IT", "link": "https://www.example.com/a"},
+            {"category": "IT", "link": "https://example.com/b"},
+        ]
+        report = self.generator.analyze(articles, "2026-02-05")
+        self.assertEqual(report.source_counts["example.com"], 2)
+
+    @patch("batch.spark_daily_report.count", return_value=_FakeExpr(), create=True)
+    @patch("batch.spark_daily_report.desc", return_value=_FakeExpr(), create=True)
+    @patch("batch.spark_daily_report.explode", return_value=_FakeExpr(), create=True)
+    @patch("batch.spark_daily_report.col", return_value=_FakeExpr(), create=True)
+    def test_spark_경로도_시간대_출처_집계한다(self, *_mocks):
+        """Spark 분석 경로에서도 시간대/출처 집계가 채워진다"""
+        self.generator._get_spark = MagicMock(return_value=_FakeSpark())
+        articles = [
+            {
+                "category": "IT",
+                "keywords": ["AI"],
+                "write_date": "2026-02-05T09:00:00",
+                "link": "https://www.example.com/a",
+            },
+            {
+                "category": "economy",
+                "keywords": ["AI"],
+                "write_date": "2026-02-05T09:30:00",
+                "link": "https://example.com/b",
+            },
+        ]
+
+        report = self.generator.analyze_with_spark(articles, "2026-02-05")
+
+        self.assertEqual(report.hourly_distribution[9], 2)
+        self.assertEqual(report.source_counts["example.com"], 2)
+        self.assertEqual(report.top_keywords[0], ("AI", 2))
+
 
 # ============================================================
 # run 통합 테스트
@@ -174,6 +265,7 @@ class RunTest(unittest.TestCase):
         )
 
         self.assertEqual(report.total_articles, 1)
+        self.assertEqual(report.analysis_engine, "python")
 
     def test_DB_모드(self):
         """use_db=True면 collect_from_db를 사용한다"""
@@ -211,6 +303,35 @@ class RunTest(unittest.TestCase):
         )
 
         self.assertEqual(report.total_articles, 0)
+
+    def test_use_spark_미설치시_python_폴백(self):
+        """use_spark=True여도 Spark 미설치면 Python 분석으로 폴백한다"""
+        self.generator.collect_from_hdfs = MagicMock(return_value=[{"category": "IT"}])
+
+        with patch("batch.spark_daily_report.SparkSession", None):
+            report = self.generator.run(
+                report_date="2026-02-05",
+                use_spark=True,
+                dry_run=True,
+            )
+
+        self.assertEqual(report.analysis_engine, "python")
+
+    def test_use_spark_실패시_python_폴백(self):
+        """Spark 분석 실패 시 Python 분석으로 폴백한다"""
+        self.generator.collect_from_hdfs = MagicMock(return_value=[{"category": "IT"}])
+        self.generator.analyze_with_spark = MagicMock(side_effect=RuntimeError("boom"))
+        self.generator.analyze = MagicMock(return_value=DailyReport("2026-02-05"))
+
+        with patch("batch.spark_daily_report.SparkSession", object()):
+            report = self.generator.run(
+                report_date="2026-02-05",
+                use_spark=True,
+                dry_run=True,
+            )
+
+        self.generator.analyze.assert_called_once()
+        self.assertEqual(report.analysis_engine, "python")
 
 
 # ============================================================

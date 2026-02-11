@@ -84,7 +84,8 @@ if HAS_AIRFLOW:
                 'echo "일간 리포트 생성 시작" && '
                 f"python {BATCH_DIR}/spark_daily_report.py "
                 f"--date {REPORT_DATE_TEMPLATE} "
-                f"--output-dir {REPORT_OUTPUT_DIR} && "
+                f"--output-dir {REPORT_OUTPUT_DIR} "
+                "--use-spark && "
                 'echo "일간 리포트 생성 완료"'
             ),
             retries=2,

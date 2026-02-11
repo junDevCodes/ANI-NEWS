@@ -40,6 +40,7 @@ class ProcessResult:
         self.pg_success: bool = False
         self.es_success: bool = False
         self.hdfs_success: bool = False
+        self.hdfs_collision_resolved: bool = False
         self.drop_message: bool = False
         self.errors: List[str] = []
 
@@ -115,6 +116,7 @@ class NewsConsumer:
             "hdfs_success": 0,
             "hdfs_failed": 0,
             "hdfs_skipped": 0,
+            "hdfs_collision_resolved": 0,
             "parse_errors": 0,
             "committed_offsets": 0,
             "dlq_sent": 0,
@@ -221,8 +223,17 @@ class NewsConsumer:
 
         if self._hdfs_storage:
             try:
-                hdfs_ok = self._hdfs_storage.save(message)
-                result.hdfs_success = bool(hdfs_ok)
+                hdfs_save_result = self._hdfs_storage.save(message)
+                hdfs_ok = bool(hdfs_save_result)
+                if isinstance(hdfs_save_result, dict):
+                    hdfs_ok = bool(hdfs_save_result.get("ok"))
+                    result.hdfs_collision_resolved = bool(
+                        hdfs_save_result.get("collision_resolved")
+                    )
+                    if result.hdfs_collision_resolved:
+                        self.stats["hdfs_collision_resolved"] += 1
+
+                result.hdfs_success = hdfs_ok
                 if hdfs_ok:
                     self.stats["hdfs_success"] += 1
                 else:
@@ -314,7 +325,10 @@ class NewsConsumer:
                     if result.es_success:
                         parts.append("ES")
                     if result.hdfs_success:
-                        parts.append("HDFS")
+                        if result.hdfs_collision_resolved:
+                            parts.append("HDFS(collision-resolved)")
+                        else:
+                            parts.append("HDFS")
                     if result.errors:
                         parts.append(f"오류: {', '.join(result.errors)}")
                     logger.info("  결과: %s", " | ".join(parts) or "전체 스킵")
@@ -353,6 +367,7 @@ class NewsConsumer:
         logger.info("  PG 성공/실패:   %d / %d (스킵: %d)", s["pg_success"], s["pg_failed"], s["pg_skipped"])
         logger.info("  ES 성공/실패:   %d / %d (스킵: %d)", s["es_success"], s["es_failed"], s["es_skipped"])
         logger.info("  HDFS 성공/실패: %d / %d (스킵: %d)", s["hdfs_success"], s["hdfs_failed"], s["hdfs_skipped"])
+        logger.info("  HDFS 충돌회피:   %d건", s["hdfs_collision_resolved"])
         logger.info("  파싱 오류:      %d건", s["parse_errors"])
         logger.info("  오프셋 커밋:    %d건", s["committed_offsets"])
         logger.info("  DLQ 전송:       %d건", s["dlq_sent"])
