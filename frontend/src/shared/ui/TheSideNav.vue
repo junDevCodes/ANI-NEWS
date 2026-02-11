@@ -4,6 +4,7 @@ import type { NavItem } from "@/shared/model";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
+import { useProfileStore } from "@/features/profile";
 
 interface Props {
   activeId?: string;
@@ -12,6 +13,7 @@ interface Props {
 const props = defineProps<Props>();
 
 const authStore = useAuthStore();
+const profileStore = useProfileStore();
 const router = useRouter();
 
 /** 네비게이션 아이템 (admin 메뉴는 관리자에게만 표시) */
@@ -48,7 +50,7 @@ const navItems = computed<NavItem[]>(() => {
   ];
 
   // 관리자 메뉴 (admin 역할일 경우에만 표시)
-  if (authStore.isAdmin) {
+  if (profileStore.isAdmin) {
     items.push({
       id: "admin",
       icon: "admin_panel_settings",

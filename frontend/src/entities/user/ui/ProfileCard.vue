@@ -36,10 +36,6 @@ const editedNickname = ref('');
 // Computed
 // ============================================
 
-const roleLabel = computed(() => {
-    return props.profile.role === 'admin' ? '관리자' : '일반 사용자';
-});
-
 const formattedDate = computed(() => {
     const date = new Date(props.profile.date_joined);
     return date.toLocaleDateString('ko-KR', {
