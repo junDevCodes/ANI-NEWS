@@ -48,11 +48,13 @@ describe("TheSideNav", () => {
     expect(text).toContain("query_stats");
   });
 
-  it("uses home as default active item", () => {
+  it("사이드바의 기본값은 모든 버튼이 선택되지 않은 상태이다.", () => {
     const wrapper = mount(TheSideNav);
     const desktopButtons = wrapper.findAll("nav")[0].findAll("button");
 
-    expect(desktopButtons[0].classes()).toContain("bg-slate-100");
+    for (let i = 0; i < desktopButtons.length; i++) {
+      expect(desktopButtons[i].classes()).not.toContain("bg-slate-100");
+    }
   });
 
   it("activates analytics item when activeId is analytics", () => {
