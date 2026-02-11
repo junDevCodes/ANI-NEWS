@@ -144,11 +144,15 @@ class ArticleCrawler:
         self.timeout = timeout
         self.max_retries = max_retries
 
-    def crawl(self, url: str) -> str:
-        """기사 URL에서 본문 텍스트를 추출한다."""
+    def crawl(self, url: str) -> Dict[str, str]:
+        """기사 URL에서 본문 텍스트와 카테고리를 추출한다.
+        
+        Returns:
+            {"content": "...", "category": "..."}
+        """
         if requests is None or BeautifulSoup is None:
             logger.error("requests, beautifulsoup4 패키지가 필요합니다")
-            return ""
+            return {"content": "", "category": ""}
 
         # Google News URL 디코딩
         target_url = self._decode_google_news_url(url)
@@ -164,8 +168,17 @@ class ArticleCrawler:
                 )
                 response.raise_for_status()
 
+                # 인코딩 처리 개선:
+                # requests는 헤더에 charset이 없으면 ISO-8859-1(Latin-1)로 설정함.
+                # 한국어 사이트는 보통 UTF-8 아니면 EUC-KR이므로, ISO-8859-1인 경우에만 자동 감지 사용.
+                # (newsworks.co.kr 처럼 헤더가 UTF-8인데 apparent_encoding이 엉뚱하게 감지되는 경우 방지)
+                if response.encoding == 'ISO-8859-1':
+                    response.encoding = response.apparent_encoding
+
                 soup = BeautifulSoup(response.text, "html.parser")
-                return self._extract_content(soup)
+                content = self._extract_content(soup)
+                category = self._extract_category(soup)
+                return {"content": content, "category": category}
 
             except Exception as e:
                 logger.warning(
@@ -178,7 +191,7 @@ class ArticleCrawler:
                 if attempt < self.max_retries:
                     time.sleep(1 * attempt)  # 지수 백오프
 
-        return ""
+        return {"content": "", "category": ""}
 
     def _decode_google_news_url(self, url: str) -> str:
         """Google News RSS URL에서 실제 기사 URL을 추출한다."""
@@ -191,10 +204,13 @@ class ArticleCrawler:
             decoded = new_decoderv1(url)
             if decoded.get("status"):
                 return decoded["decoded_url"]
-        except ImportError:
-            logger.warning("googlenewsdecoder 라이브러리가 없습니다. 기본 디코딩을 시도합니다.")
+        except ImportError as e:
+            if not getattr(self, "_warned_missing_decoder", False):
+                logger.warning("googlenewsdecoder 라이브러리 로드 실패(상세): %s. 기본 디코딩을 시도합니다.", e)
+                # 경고를 한 번만 출력하도록 플래그 설정
+                self._warned_missing_decoder = True
         except Exception as e:
-            logger.debug("googlenewsdecoder 실패: %s", e)
+            logger.debug("googlenewsdecoder 실행 실패: %s", e)
 
         # 2. 기본 Base64 decoding (Fallback)
         try:
@@ -220,6 +236,86 @@ class ArticleCrawler:
             logger.warning("Google News URL 디코딩 실패(%s): %s", url[:30], e)
         
         return url
+
+    def _extract_category(self, soup) -> str:
+        """HTML에서 기사 카테고리(Breadcrumb)를 추출한다."""
+        categories = []
+
+        # 1. Meta tag (article:section) - 가장 표준적
+        meta_section = soup.find("meta", property="article:section")
+        if meta_section:
+            content = meta_section.get('content', '').strip()
+            if content:
+                # 너무 긴 메타 태그는 제외 (설명문일 수 있음)
+                if len(content) < 30:
+                    categories.append(content)
+
+        # 2. JSON-LD BreadcrumbList (구조화 데이터) - 정확도 높음
+        try:
+            scripts = soup.find_all('script', type='application/ld+json')
+            for script in scripts:
+                script_content = script.string
+                if not script_content: continue
+                
+                try:
+                    data = json.loads(script_content)
+                except json.JSONDecodeError:
+                    continue
+                
+                # 리스트 형태 처리
+                if isinstance(data, list):
+                    items = data
+                else:
+                    items = [data]
+                    
+                for item in items:
+                    if item.get('@type') == 'BreadcrumbList':
+                        crumb_list = item.get('itemListElement', [])
+                        # Position 순 정렬
+                        try:
+                            crumb_list.sort(key=lambda x: int(x.get('position', 0)))
+                        except (ValueError, TypeError):
+                            pass
+                            
+                        names = [c.get('name') for c in crumb_list if c.get('name')]
+                        if names:
+                            # '홈'이나 'Home'은 제외하고 연결
+                            filtered_names = [n for n in names if n not in ['홈', 'Home', 'HOME']]
+                            if filtered_names:
+                                categories.append(" > ".join(filtered_names))
+        except Exception:
+            pass
+
+        # 3. CSS Selectors (일반적인 패턴)
+        selectors = [
+            ".location", ".breadcrumb", "#breadcrumb", ".path", 
+            ".loc", ".navi", ".navigation", 
+            "div[class*='breadcrumb']", "ul[class*='breadcrumb']",
+            ".article_head .category", ".tit_view .cate"
+        ]
+        
+        for selector in selectors:
+            try:
+                elements = soup.select(selector)
+                for el in elements:
+                    text = el.get_text(" > ", strip=True)
+                    # 노이즈 필터링
+                    if 2 < len(text) < 100 and "홈" not in text:
+                        categories.append(text)
+            except Exception:
+                pass
+        
+        # 우선순위: JSON-LD > CSS > Meta (상세도 기준)
+        # ' > '가 포함된 것(상세 경로)을 우선 선택
+        for cat in categories:
+            if " > " in cat:
+                return cat
+        
+        # 없으면 짧은 것(메타태그 등) 중 첫 번째 반환
+        if categories:
+            return categories[0]
+            
+        return ""
 
     def _extract_content(self, soup) -> str:
         """HTML에서 기사 본문을 추출한다.
@@ -741,6 +837,19 @@ class RSSNewsProducer:
         crawler: 기사 본문 크롤러
     """
 
+    # 카테고리 매핑 (RSS Key -> 데이터셋 카테고리)
+    CATEGORY_MAP = {
+        "top_stories": "사회",
+        "IT_science": "IT·과학",
+        "economy": "경제",
+        "society": "사회",
+        "life_culture": "생활문화",
+        "world": "국제",
+        "politics": "정치",
+        "sports": "스포츠",
+        "entertainment": "연예",
+    }
+
     def __init__(
         self,
         rss_feeds: Dict[str, str],
@@ -803,7 +912,11 @@ class RSSNewsProducer:
         }
 
         for cat_code, feed_url in feeds.items():
-            cat_stats = self._collect_category(cat_code, feed_url, dry_run)
+            # Dataset 카테고리 명으로 변환
+            dataset_category = self.CATEGORY_MAP.get(cat_code, cat_code)
+            logger.info("카테고리 수집 중: %s (%s) -> %s", cat_code, feed_url, dataset_category)
+
+            cat_stats = self._collect_category(cat_code, feed_url, dry_run, dataset_category)
             stats["by_category"][cat_code] = cat_stats
             stats["total_parsed"] += cat_stats["parsed"]
             stats["total_new"] += cat_stats["new"]
@@ -814,12 +927,20 @@ class RSSNewsProducer:
         return stats
 
     def _collect_category(
-        self, category: str, feed_url: str, dry_run: bool
+        self, category_key: str, feed_url: str, dry_run: bool, dataset_category: str
     ) -> Dict[str, int]:
         """단일 카테고리의 RSS 피드를 수집한다."""
-        logger.info("[%s] RSS 피드 수집 시작: %s", category, feed_url[:80])
+        logger.info("[%s] RSS 피드 수집 시작: %s", category_key, feed_url[:80])
 
-        cat_stats = {"parsed": 0, "new": 0, "sent": 0, "skipped": 0, "failed": 0}
+        cat_stats = {
+            "parsed": 0,
+            "new": 0,
+            "sent": 0,
+            "skipped": 0,
+            "skipped_old": 0,
+            "skipped_dup": 0,
+            "failed": 0,
+        }
 
         for item in self.parser.parse_feed(feed_url):
             cat_stats["parsed"] += 1
@@ -863,21 +984,28 @@ class RSSNewsProducer:
 
             if self.deduplicator.is_duplicate(item["link"]):
                 cat_stats["skipped"] += 1
+                cat_stats["skipped_dup"] += 1
                 continue
 
             cat_stats["new"] += 1
 
             # 기사 본문 크롤링 (옵션)
             if self.crawl_content:
-                item["content"] = self.crawler.crawl(item["link"])
+                crawled_result = self.crawler.crawl(item["link"])
+                item["content"] = crawled_result.get("content", "")
+                # 상세 카테고리 (Breadcrumb) 저장 -> category_str 필드에 매핑
+                item["category_str"] = crawled_result.get("category", "")
 
             # 카테고리 코드 추가
-            item["category"] = category
+            item["category"] = dataset_category
             item["collected_at"] = datetime.now().isoformat()
 
             if dry_run:
                 logger.info(
-                    "  [DRY-RUN] %s — %s", item["title"][:50], item["link"][:60]
+                    "  [DRY-RUN] %s - %s (Cat: %s)", 
+                    item["title"][:30], 
+                    item["link"][:50],
+                    item.get("category_str", "N/A")
                 )
                 cat_stats["sent"] += 1
             else:
@@ -887,8 +1015,8 @@ class RSSNewsProducer:
                     cat_stats["failed"] += 1
 
         logger.info(
-            "[%s] 수집 완료: 파싱 %d건, 신규 %d건, 전송 %d건, 스킵 %d건, 실패 %d건",
-            category,
+            "[%s] 수집 완료: 파싱 %d건, 신규 %d건, 전송 %d건, 스킵 %d건(오래됨:%d, 중복:%d), 실패 %d건",
+            category_key,
             cat_stats["parsed"],
             cat_stats["new"],
             cat_stats["sent"],
@@ -1026,4 +1154,13 @@ def _print_stats(stats: Dict):
 
 
 if __name__ == "__main__":
+    # Windows 콘솔 인코딩 호환성 패치
+    import sys
+    if sys.platform.startswith('win'):
+        try:
+            sys.stdout.reconfigure(encoding='utf-8')
+            sys.stderr.reconfigure(encoding='utf-8')
+        except Exception:
+            pass
+            
     main()
