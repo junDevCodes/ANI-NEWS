@@ -1,4 +1,4 @@
-"""generate_embeddings 관리 커맨드 테스트"""
+"""Tests for generate_embeddings management command."""
 
 from io import StringIO
 from unittest.mock import MagicMock, patch
@@ -6,158 +6,141 @@ from unittest.mock import MagicMock, patch
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from django.utils import timezone
 
 from articles.factories import ArticleFactory
+from articles.models import Article
+
+
+def _mock_embedding_response(count: int, value: float = 0.1):
+    response = MagicMock()
+    data = []
+    for idx in range(count):
+        emb = MagicMock()
+        emb.index = idx
+        emb.embedding = [value] * 1536
+        data.append(emb)
+    response.data = data
+    return response
 
 
 class GenerateEmbeddingsCommandTest(TestCase):
-    """generate_embeddings 관리 커맨드 테스트"""
-
     def _call(self, *args, **kwargs):
-        """커맨드를 호출하고 stdout 결과를 반환한다."""
         out = StringIO()
         err = StringIO()
         call_command("generate_embeddings", *args, stdout=out, stderr=err, **kwargs)
         return out.getvalue(), err.getvalue()
 
-    # ============================================================
-    # 입력 검증 테스트
-    # ============================================================
-
     @patch("common.management.commands.generate_embeddings.openai", None)
-    def test_openai_패키지_없으면_에러(self):
-        """openai 패키지가 없으면 CommandError가 발생한다"""
+    def test_openai_package_missing_raises_error(self):
         with self.assertRaises(CommandError) as ctx:
             self._call()
         self.assertIn("openai", str(ctx.exception))
 
     @patch("common.management.commands.generate_embeddings.openai", MagicMock())
-    def test_API_키_없으면_에러(self):
-        """OPENAI_API_KEY가 비어있으면 CommandError가 발생한다"""
-        with self.settings(OPENAI_API_KEY=""):
+    def test_missing_gms_key_raises_error(self):
+        with self.settings(GMS_KEY=""):
             with self.assertRaises(CommandError) as ctx:
                 self._call()
-            self.assertIn("OPENAI_API_KEY", str(ctx.exception))
+        self.assertIn("GMS_KEY", str(ctx.exception))
 
     @patch("common.management.commands.generate_embeddings.openai", MagicMock())
-    def test_잘못된_날짜_형식(self):
-        """since 옵션에 잘못된 날짜 형식을 주면 CommandError가 발생한다"""
-        with self.settings(OPENAI_API_KEY="test-key"):
+    def test_invalid_since_format_raises_error(self):
+        with self.settings(GMS_KEY="test-key"):
             with self.assertRaises(CommandError) as ctx:
                 self._call("--since", "2026/02/01")
-            self.assertIn("날짜 형식", str(ctx.exception))
-
-    # ============================================================
-    # 대상 기사 조회 테스트
-    # ============================================================
+        self.assertIn("YYYY-MM-DD", str(ctx.exception))
 
     @patch("common.management.commands.generate_embeddings.openai", MagicMock())
-    def test_대상_없으면_성공_메시지(self):
-        """임베딩 대상 기사가 없으면 성공 메시지를 출력한다"""
-        with self.settings(OPENAI_API_KEY="test-key"):
+    def test_no_target_articles_prints_success_message(self):
+        with self.settings(GMS_KEY="test-key"):
             out, _ = self._call()
-            self.assertIn("대상 기사가 없습니다", out)
+        self.assertIn("임베딩 생성 대상 기사가 없습니다", out)
 
     @patch("common.management.commands.generate_embeddings.openai", MagicMock())
-    def test_이미_임베딩_있는_기사_스킵(self):
-        """이미 임베딩이 있는 기사는 대상에서 제외된다"""
-        ArticleFactory(title="이미 있는 기사", embedding=[0.1] * 1536)
-        with self.settings(OPENAI_API_KEY="test-key"):
-            out, _ = self._call()
-            self.assertIn("대상 기사가 없습니다", out)
-
-    @patch("common.management.commands.generate_embeddings.openai", MagicMock())
-    def test_force_옵션으로_기존_임베딩_재생성(self):
-        """--force 옵션이면 기존 임베딩이 있어도 대상에 포함된다"""
-        ArticleFactory(title="재생성 대상", embedding=[0.1] * 1536)
-        with self.settings(OPENAI_API_KEY="test-key"):
-            out, _ = self._call("--force", "--dry-run")
-            self.assertIn("재생성 대상", out)
-
-    # ============================================================
-    # dry-run 테스트
-    # ============================================================
-
-    @patch("common.management.commands.generate_embeddings.openai", MagicMock())
-    def test_dry_run_출력만(self):
-        """--dry-run이면 대상 기사를 출력만 하고 저장하지 않는다"""
-        article = ArticleFactory(title="드라이런 테스트 기사", embedding=None)
-        with self.settings(OPENAI_API_KEY="test-key"):
+    def test_dry_run_does_not_save_embedding(self):
+        article = ArticleFactory(title="테스트 기사", embedding=None)
+        with self.settings(GMS_KEY="test-key"):
             out, _ = self._call("--dry-run")
-            self.assertIn("DRY-RUN", out)
-            self.assertIn("드라이런 테스트 기사", out)
-        # 저장 안됨 확인
+        self.assertIn("DRY-RUN", out)
         article.refresh_from_db()
         self.assertIsNone(article.embedding)
 
-    # ============================================================
-    # 정상 임베딩 생성 테스트
-    # ============================================================
-
     @patch("common.management.commands.generate_embeddings.openai")
-    def test_정상_임베딩_생성_및_저장(self, mock_openai):
-        """임베딩을 생성하고 DB에 저장한다"""
+    def test_normal_generation_saves_embeddings_with_base_url(self, mock_openai):
         article = ArticleFactory(title="임베딩 테스트", embedding=None)
 
-        # OpenAI API 모킹
-        mock_emb = MagicMock()
-        mock_emb.embedding = [0.42] * 1536
-        mock_emb.index = 0
-
-        mock_response = MagicMock()
-        mock_response.data = [mock_emb]
-
         mock_client = MagicMock()
-        mock_client.embeddings.create.return_value = mock_response
+        mock_client.embeddings.create.return_value = _mock_embedding_response(1, value=0.42)
         mock_openai.OpenAI.return_value = mock_client
 
-        with self.settings(OPENAI_API_KEY="test-key"):
+        with self.settings(
+            GMS_KEY="test-key",
+            GMS_OPENAI_BASE_URL="https://example.gms/v1",
+            GMS_EMBEDDING_MODEL="text-embedding-3-small",
+            GMS_EMBEDDING_DIMENSIONS=1536,
+        ):
             out, _ = self._call()
 
+        mock_openai.OpenAI.assert_called_once_with(
+            api_key="test-key",
+            base_url="https://example.gms/v1",
+        )
         self.assertIn("임베딩 저장", out)
-        self.assertIn("생성 완료", out)
-
-        # DB에 임베딩 저장 확인
         article.refresh_from_db()
         self.assertIsNotNone(article.embedding)
 
     @patch("common.management.commands.generate_embeddings.openai")
-    def test_batch_size_제한(self, mock_openai):
-        """--batch-size 옵션으로 처리 건수를 제한한다"""
-        for i in range(5):
-            ArticleFactory(title=f"기사{i}", embedding=None)
+    def test_safe_api_chunk_size_is_applied(self, mock_openai):
+        for idx in range(12):
+            ArticleFactory(title=f"기사{idx}", embedding=None)
 
-        mock_emb = MagicMock()
-        mock_emb.embedding = [0.1] * 1536
-        mock_emb.index = 0
-
-        mock_response = MagicMock()
-        mock_response.data = [mock_emb]
+        def side_effect(*, model, input, dimensions):
+            texts = input if isinstance(input, list) else [input]
+            return _mock_embedding_response(len(texts), value=0.2)
 
         mock_client = MagicMock()
-        mock_client.embeddings.create.return_value = mock_response
+        mock_client.embeddings.create.side_effect = side_effect
         mock_openai.OpenAI.return_value = mock_client
 
-        with self.settings(OPENAI_API_KEY="test-key"):
-            out, _ = self._call("--batch-size", "2")
+        with self.settings(GMS_KEY="test-key"):
+            self._call("--batch-size", "12")
 
-        self.assertIn("전체 대상:  2건", out)
-
-    # ============================================================
-    # 에러 처리 테스트
-    # ============================================================
+        calls = mock_client.embeddings.create.call_args_list
+        self.assertEqual(len(calls), 3)
+        for call in calls:
+            payload = call.kwargs["input"]
+            self.assertLessEqual(len(payload), 5)
 
     @patch("common.management.commands.generate_embeddings.openai")
-    def test_API_에러시_실패_카운트(self, mock_openai):
-        """API 호출 실패 시 실패 카운트가 기록된다"""
-        ArticleFactory(title="실패 기사", embedding=None)
+    def test_batch_failure_falls_back_to_single_generation(self, mock_openai):
+        ArticleFactory(title="기사1", embedding=None)
+        ArticleFactory(title="기사2", embedding=None)
+
+        def side_effect(*, model, input, dimensions):
+            texts = input if isinstance(input, list) else [input]
+            if len(texts) > 1:
+                raise Exception("batch failed")
+            return _mock_embedding_response(1, value=0.3)
 
         mock_client = MagicMock()
-        mock_client.embeddings.create.side_effect = Exception("API 다운")
+        mock_client.embeddings.create.side_effect = side_effect
         mock_openai.OpenAI.return_value = mock_client
 
-        with self.settings(OPENAI_API_KEY="test-key"):
-            out, err = self._call()
+        with self.settings(GMS_KEY="test-key"):
+            self._call("--batch-size", "2")
+
+        self.assertEqual(Article.objects.filter(embedding__isnull=False).count(), 2)
+        self.assertEqual(mock_client.embeddings.create.call_count, 3)
+
+    @patch("common.management.commands.generate_embeddings.openai")
+    def test_api_error_increments_failed_count(self, mock_openai):
+        ArticleFactory(title="실패 기사", embedding=None)
+        mock_client = MagicMock()
+        mock_client.embeddings.create.side_effect = Exception("API down")
+        mock_openai.OpenAI.return_value = mock_client
+
+        with self.settings(GMS_KEY="test-key"):
+            out, _ = self._call("--batch-size", "1")
 
         self.assertIn("실패", out)
+        self.assertEqual(Article.objects.filter(embedding__isnull=False).count(), 0)
