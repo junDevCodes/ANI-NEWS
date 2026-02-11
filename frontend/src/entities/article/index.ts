@@ -1,0 +1,1 @@
+export type { ArticleCategory } from './model/types'
