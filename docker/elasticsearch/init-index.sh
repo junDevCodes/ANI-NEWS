@@ -63,6 +63,9 @@ curl -sf -X PUT "${ES_HOST}/${INDEX_NAME}" \
       "category_name": {
         "type": "keyword"
       },
+      "category_label": {
+        "type": "keyword"
+      },
       "source_name": {
         "type": "keyword"
       },

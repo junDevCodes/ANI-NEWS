@@ -225,7 +225,7 @@ class HybridSearchService:
     # ============================================================
 
     def _generate_query_embedding(self, text: str) -> Optional[List[float]]:
-        """OpenAI API로 쿼리 텍스트의 임베딩 벡터를 생성한다.
+        """GMS(OpenAI-compatible)로 쿼리 텍스트 임베딩 벡터를 생성한다.
 
         Args:
             text: 임베딩할 텍스트
@@ -233,23 +233,30 @@ class HybridSearchService:
         Returns:
             1536차원 float 리스트 또는 None (실패 시)
         """
-        api_key = getattr(settings, "OPENAI_API_KEY", "")
+        api_key = getattr(settings, "GMS_KEY", "")
         if not api_key:
-            logger.debug("OPENAI_API_KEY 미설정 — 벡터 검색 건너뜀")
+            logger.debug("GMS_KEY 미설정 — 벡터 검색 건너뜀")
             return None
 
         try:
             from openai import OpenAI
 
+            model = getattr(settings, "GMS_EMBEDDING_MODEL", self.EMBEDDING_MODEL)
+            dimensions = int(getattr(settings, "GMS_EMBEDDING_DIMENSIONS", self.EMBEDDING_DIMS))
             client = OpenAI(
                 api_key=api_key,
-                base_url=getattr(settings, "OPENAI_BASE_URL", "https://api.openai.com/v1"),
+                base_url=getattr(
+                    settings,
+                    "GMS_OPENAI_BASE_URL",
+                    "https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+                ),
                 timeout=5,
             )
 
             response = client.embeddings.create(
-                model=self.EMBEDDING_MODEL,
+                model=model,
                 input=text,
+                dimensions=dimensions,
             )
 
             if response.data:
