@@ -28,6 +28,14 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: "/news/:id",
+    name: "News",
+    component: () => import("@/pages/news-detail"),
+    meta: {
+      title: "뉴스 - ANI",
+    },
+  },
+  {
     path: "/analytics",
     name: "Analytics",
     component: () => import("@/pages/analytics"),

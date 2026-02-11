@@ -3,14 +3,13 @@ import { useAuthStore } from "@/entities/auth/model/store";
 import type { NavItem } from "@/shared/model";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
+import Icon from "./Icon.vue";
 
 interface Props {
   activeId?: string;
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  activeId: "home",
-});
+const props = defineProps<Props>();
 
 const authStore = useAuthStore();
 const router = useRouter();
@@ -78,49 +77,31 @@ function handleNavClick(item: NavItem): void {
 </script>
 
 <template>
-  <nav
-    class="fixed left-0 top-1/2 -translate-y-1/2 z-10 hidden lg:flex flex-col gap-6 pl-3 pr-1"
-    aria-label="메인 네비게이션"
-  >
+  <nav class="fixed left-0 top-1/2 -translate-y-1/2 z-10 hidden lg:flex flex-col gap-6 pl-3 pr-1" aria-label="메인 네비게이션">
     <div class="flex flex-col gap-2 p-1.5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm">
-      <button
-        v-for="item in visibleNavItems"
-        :key="item.id"
-        type="button"
-        :class="[
-          'p-2.5 rounded-lg transition-colors duration-150',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-          isActive(item.id)
-            ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
-            : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white',
-        ]"
-        :aria-label="item.label"
-        :aria-current="isActive(item.id) ? 'page' : undefined"
-        @click="handleNavClick(item)"
-      >
-        <span class="material-symbols-outlined">{{ item.icon }}</span>
+      <button v-for="item in visibleNavItems" :key="item.id" type="button" :class="[
+        'p-2.5 rounded-lg transition-colors duration-150',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+        isActive(item.id)
+          ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
+          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white',
+      ]" :aria-label="item.label" :aria-current="isActive(item.id) ? 'page' : undefined" @click="handleNavClick(item)">
+        <Icon :name="item.icon" />
       </button>
     </div>
   </nav>
 
-  <nav
-    class="z-10 lg:hidden bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 px-2 pb-safe"
-    aria-label="모바일 네비게이션"
-  >
+  <nav class="z-10 lg:hidden bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 px-2 pb-safe"
+    aria-label="모바일 네비게이션">
     <div class="flex items-center justify-around h-14">
-      <button
-        v-for="item in visibleNavItems"
-        :key="item.id"
-        type="button"
-        :class="[
-          'flex flex-col items-center justify-center gap-0.5 px-4 py-1.5 transition-colors duration-150',
-          isActive(item.id)
-            ? 'text-slate-900 dark:text-white'
-            : 'text-slate-400 dark:text-slate-500',
-        ]"
-        @click="handleNavClick(item)"
-      >
-        <span class="material-symbols-outlined text-xl">{{ item.icon }}</span>
+      <button v-for="item in visibleNavItems" :key="item.id" type="button" :class="[
+        'flex flex-col items-center justify-center gap-0.5 px-4 py-1.5 transition-colors duration-150',
+        isActive(item.id)
+          ? 'text-slate-900 dark:text-white'
+          : 'text-slate-400 dark:text-slate-500',
+        authStore.isAuthenticated || !item.isAuth ? '' : 'hidden',
+      ]" @click="handleNavClick(item)">
+        <Icon :name="item.icon" />
         <span class="text-[10px] mt-0.5">{{ item.label }}</span>
       </button>
     </div>
