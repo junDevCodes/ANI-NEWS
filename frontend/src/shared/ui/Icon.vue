@@ -16,7 +16,26 @@ const iconStyle = computed(() => ({
 </script>
 
 <template>
-    <span class="material-symbols-outlined block" :style="iconStyle">
+    <span
+        class="material-symbols-outlined icon-glyph block"
+        :style="iconStyle"
+        :data-icon-name="props.name"
+    >
         {{ props.name }}
     </span>
 </template>
+
+<style scoped>
+.icon-glyph {
+    font-family: "Material Symbols Outlined";
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    direction: ltr;
+    font-feature-settings: "liga";
+    -webkit-font-smoothing: antialiased;
+}
+</style>
