@@ -61,12 +61,20 @@ def _sse_event(event_type: str, data: dict) -> str:
     return f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+# DB에서 로드할 최대 메시지 수 (성능 보호)
+MAX_HISTORY_MESSAGES = 100
+
+
 def _load_chat_history(session, exclude_system: bool = True) -> list:
     """세션의 이전 대화 이력을 LLM messages 형태로 로드한다.
 
     오토 컴팩트 전략:
     - 메시지 수 <= COMPACT_THRESHOLD(20): 전체 이력 반환
     - 메시지 수 > COMPACT_THRESHOLD: context_summary + 최근 RECENT_MESSAGES_KEEP(10)개 반환
+
+    성능 최적화:
+    - 메시지가 MAX_HISTORY_MESSAGES(100)를 초과해도 최근 100개만 DB에서 로드
+    - 500개 메시지 세션에서도 응답 시간 일정 유지
 
     Returns:
         [{"role": "user"|"assistant"|"system", "content": "..."}, ...]
@@ -85,14 +93,19 @@ def _load_chat_history(session, exclude_system: bool = True) -> list:
             for msg in qs
         ]
 
-    # 임계값 초과: 요약 + 최근 메시지
+    # 임계값 초과: 최근 메시지만 DB에서 로드 (메모리 최적화)
     recent_keep = LLMService.RECENT_MESSAGES_KEEP
-    all_messages = list(qs)
-    old_messages = all_messages[:-recent_keep] if len(all_messages) > recent_keep else []
-    recent_messages = all_messages[-recent_keep:]
+    load_limit = min(total_count, MAX_HISTORY_MESSAGES)
 
-    # 오래된 메시지가 있으면 항상 요약 갱신
-    # (기존 요약이 있으면 _compact_session이 누적 요약으로 처리)
+    # 역순으로 load_limit개만 가져온 뒤 다시 시간순 정렬
+    # qs를 재활용하되 정렬만 역순으로 변경
+    loaded_messages = list(qs.order_by("-created_at")[:load_limit])
+    loaded_messages.reverse()  # 시간순 정렬
+
+    old_messages = loaded_messages[:-recent_keep] if len(loaded_messages) > recent_keep else []
+    recent_messages = loaded_messages[-recent_keep:]
+
+    # 오래된 메시지가 있으면 요약 갱신
     if old_messages:
         _compact_session(session, old_messages)
 
@@ -156,7 +169,13 @@ def _compact_session(session, old_messages):
         logger.info("세션 %d: 대화 요약 갱신 및 %d개 메시지 삭제 완료", session.id, len(old_messages))
 
 
-@extend_schema_view(post=extend_schema(tags=["chat"], summary="글로벌 채팅"))
+@extend_schema_view(
+    post=extend_schema(
+        tags=["chat"],
+        summary="글로벌 채팅 (RAG 파이프라인)",
+        description='뉴스 기반 AI 챗봇. 의도 분류→하이브리드 검색→랭킹→RAG 프롬프트→스트리밍 5단계 파이프라인. SSE 스트리밍 응답.',
+    )
+)
 class ChatMessageView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_scope = "chat_message"
@@ -213,9 +232,16 @@ class ChatMessageView(APIView):
                 classifier = IntentClassifier()
                 intent = classifier.classify(message, chat_history=chat_history)
 
-                # 2단계: 뉴스 검색 (NEWS_SEARCH 또는 FOLLOW_UP일 때만)
+                # 2단계: 뉴스 검색 (NEWS_SEARCH일 때만)
+                # FOLLOW_UP은 검색하지 않음 — chat_history에 이전 응답이 포함되어 있으므로
+                # LLM이 이전 대화 맥락만으로 후속 질문에 답변할 수 있다.
                 ranked_articles = []
-                if intent.intent in (IntentType.NEWS_SEARCH, IntentType.FOLLOW_UP):
+                if intent.intent == IntentType.NEWS_SEARCH:
+                    # 키워드/카테고리/시간 필터 모두 없으면 최신 1주일 기사 반환
+                    search_time_range = intent.time_range
+                    if not intent.keywords and not intent.category and not search_time_range:
+                        search_time_range = "week"
+
                     yield _sse_event("status", {
                         "step": "searching",
                         "keywords": intent.keywords,
@@ -225,13 +251,28 @@ class ChatMessageView(APIView):
                     search_results = search_service.search(
                         keywords=intent.keywords,
                         category=intent.category,
-                        time_range=intent.time_range,
+                        time_range=search_time_range,
                         limit=20,
+                        pg_fallback=True,
                     )
                     search_meta = search_service.get_last_search_meta()
                     fallback_notice = ""
                     if search_meta.get("used_vector_fallback"):
                         fallback_notice = str(search_meta.get("notice_message") or "")
+
+                    # 첫 검색 결과 없으면 필터 완화하여 재검색
+                    if not search_results and intent.keywords:
+                        logger.info(
+                            "첫 검색 결과 없음 — 필터 완화 재검색 (keywords=%s)",
+                            intent.keywords,
+                        )
+                        search_results = search_service.search(
+                            keywords=intent.keywords,
+                            category=None,
+                            time_range=None,
+                            limit=20,
+                            pg_fallback=True,
+                        )
 
                     if search_results:
                         status_payload = {
@@ -249,15 +290,24 @@ class ChatMessageView(APIView):
                             search_results, top_n=5, user_preferences=user_pref_dict,
                         )
 
-                        # reference 이벤트 전송
+                        # reference 이벤트 전송 (내부 링크 사용, ID 없으면 원본 URL)
                         for item in ranked_articles:
+                            article_id = item.article.id
+                            ref_url = f"/news/{article_id}" if article_id else item.article.url
                             yield _sse_event("reference", {
                                 "title": item.article.title,
-                                "url": item.article.url,
+                                "url": ref_url,
+                                "article_id": _safe_int(article_id, None),
                                 "category": item.article.category,
                                 "source": item.article.source,
                                 "rank": item.rank,
                             })
+                    else:
+                        # 검색 결과 없음 → 프론트에 no_results 알림
+                        yield _sse_event("status", {
+                            "step": "no_results",
+                            "keywords": intent.keywords,
+                        })
 
                 # 4단계: RAG 프롬프트 빌드
                 builder = RAGPromptBuilder()
@@ -274,7 +324,10 @@ class ChatMessageView(APIView):
                 # 5단계: LLM 스트리밍 응답 생성
                 yield _sse_event("status", {"step": "generating"})
                 refs = [
-                    {"title": item.article.title, "url": item.article.url}
+                    {
+                        "title": item.article.title,
+                        "url": f"/news/{item.article.id}" if item.article.id else item.article.url,
+                    }
                     for item in ranked_articles
                 ]
                 for token in service.generate_stream(
@@ -325,7 +378,13 @@ class ChatMessageView(APIView):
         return response
 
 
-@extend_schema_view(post=extend_schema(tags=["chat"], summary="기사 기반 채팅"))
+@extend_schema_view(
+    post=extend_schema(
+        tags=["chat"],
+        summary="기사 기반 채팅",
+        description='특정 기사 컨텍스트를 포함한 AI 대화. SSE 스트리밍 응답.',
+    )
+)
 class ArticleChatView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_scope = "chat_article"
@@ -500,17 +559,37 @@ class ChatSessionDeleteView(APIView):
         return success_response(data=None, message="채팅 세션이 삭제되었습니다.", request=request)
 
 
+def _coerce_to_list(value) -> list:
+    """다양한 타입을 안전하게 리스트로 변환한다.
+
+    dict → keys 리스트, list/tuple → list, None/기타 → 빈 리스트.
+    """
+    if isinstance(value, dict):
+        return list(value.keys())
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return []
+
+
 def _get_user_preference_dict(user_id: int) -> dict:
-    """사용자 선호 카테고리/키워드를 ArticleRanker용 dict로 반환한다."""
+    """사용자 선호 카테고리/키워드를 ArticleRanker용 dict로 반환한다.
+
+    get_my_favorite_category/key_word는 {이름: 횟수} dict를 반환하므로
+    ArticleRanker가 기대하는 리스트 형태로 변환한다.
+
+    Returns:
+        {"categories": ["경제", ...], "keywords": ["삼성", ...]}
+    """
     try:
         from django.apps import apps
 
         Article = apps.get_model("articles", "Article")
         categories = Article.get_my_favorite_category(user_id)
         keywords = Article.get_my_favorite_key_word(user_id)
+
         return {
-            "categories": categories if isinstance(categories, list) else [],
-            "keywords": keywords if isinstance(keywords, list) else [],
+            "categories": _coerce_to_list(categories),
+            "keywords": _coerce_to_list(keywords),
         }
     except Exception:
         logger.debug("사용자 선호 정보 로드 실패", exc_info=True)

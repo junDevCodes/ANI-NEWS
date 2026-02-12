@@ -3,17 +3,30 @@
  * ChatPage 뷰
  * AI 채팅 전용 페이지 (세션 사이드바 + 메시지 목록 + 입력창)
  */
+import type { ChatSession } from "@/entities/chat";
+import { useChatStore } from "@/entities/chat/model/chatStore";
 import {
   useChatBootstrap,
   useChatMessaging,
   useChatSessions,
   useChatUI,
 } from "@/features/chat";
-import { TheHeader, TheSideNav } from "@/shared/ui";
+import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
 import { ChatInput } from "@/widgets/chat-input";
 import { ChatMessageList } from "@/widgets/chat-message-list";
 import { ChatSessionSidebar } from "@/widgets/chat-session-sidebar";
+import { onMounted, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import ChatEmptyState from "./ChatEmptyState.vue";
+
+interface Props {
+  id?: string;
+}
+
+const props = defineProps<Props>();
+const route = useRoute();
+const router = useRouter();
+const chatStore = useChatStore();
 
 // ============================================
 // 채팅 Composable
@@ -26,9 +39,7 @@ const {
   sessions,
   currentSessionId,
   isSessionsLoading,
-  handleSelectSession,
   handleDeleteSession,
-  handleNewChat,
 } = useChatSessions();
 
 const {
@@ -49,6 +60,76 @@ const {
 
 useChatBootstrap(); // Initialize bootstrap logic
 
+function parseSessionId(rawId: string | undefined): number | null {
+  if (!rawId) {
+    return null;
+  }
+
+  const parsed = Number(rawId);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    return null;
+  }
+
+  return parsed;
+}
+
+async function syncSessionByRouteId(rawId: string | undefined): Promise<void> {
+  const sessionId = parseSessionId(rawId);
+
+  if (rawId && sessionId === null) {
+    await router.replace("/chat");
+    return;
+  }
+
+  if (sessionId === null) {
+    if (chatStore.currentSessionId !== null || chatStore.messages.length > 0) {
+      chatStore.startNewChat();
+    }
+    return;
+  }
+
+  if (
+    chatStore.currentSessionId === sessionId &&
+    chatStore.messages.length > 0
+  ) {
+    return;
+  }
+
+  await chatStore.loadSession(sessionId);
+}
+
+async function handleSidebarSessionSelect(session: ChatSession): Promise<void> {
+  if (route.params.id === String(session.id)) {
+    closeMobileSidebar();
+    return;
+  }
+
+  await router.push(`/chat/${session.id}`);
+  closeMobileSidebar();
+}
+
+async function handleSidebarNewChat(): Promise<void> {
+  const hasRouteSessionId = typeof route.params.id === "string";
+  await router.push("/chat");
+
+  if (!hasRouteSessionId) {
+    chatStore.startNewChat();
+  }
+  closeMobileSidebar();
+}
+
+async function handleSidebarSessionDelete(session: ChatSession): Promise<void> {
+  const isDeletingOpenedSession =
+    route.params.id === String(session.id) &&
+    chatStore.currentSessionId === session.id;
+
+  await handleDeleteSession(session);
+
+  if (isDeletingOpenedSession) {
+    await router.replace("/chat");
+  }
+}
+
 // ============================================
 // 헤더 핸들러
 // ============================================
@@ -56,6 +137,17 @@ useChatBootstrap(); // Initialize bootstrap logic
 function handleNotificationClick(): void {
   // 알림 패널 (향후 구현)
 }
+onMounted(() => {
+  void syncSessionByRouteId(props.id);
+});
+
+watch(
+  () => route.params.id,
+  (nextId) => {
+    const rawId = typeof nextId === "string" ? nextId : undefined;
+    void syncSessionByRouteId(rawId);
+  },
+);
 </script>
 
 <template>
@@ -66,16 +158,16 @@ function handleNotificationClick(): void {
     <TheHeader @notification-click="handleNotificationClick" />
 
     <!-- 메인 영역 -->
-    <main class="flex-1 flex overflow-y-auto">
+    <main class="flex-1 flex overflow-y-auto lg:pl-20">
       <!-- 세션 사이드바 (데스크톱: 좌측 고정, 모바일: 드로어) -->
       <ChatSessionSidebar
         :sessions="sessions"
         :current-session-id="currentSessionId"
         :is-loading="isSessionsLoading"
         :is-open="isMobileSidebarOpen"
-        @select-session="handleSelectSession"
-        @new-chat="handleNewChat"
-        @delete-session="handleDeleteSession"
+        @select-session="handleSidebarSessionSelect"
+        @new-chat="handleSidebarNewChat"
+        @delete-session="handleSidebarSessionDelete"
         @close="closeMobileSidebar"
       />
 
@@ -91,11 +183,7 @@ function handleNotificationClick(): void {
             aria-label="대화 목록 열기"
             @click="toggleMobileSidebar"
           >
-            <span
-              class="material-symbols-outlined text-xl text-slate-600 dark:text-slate-400"
-            >
-              menu
-            </span>
+            <Icon name="menu" class="text-xl text-slate-600 dark:text-slate-400" />
           </button>
 
           <span class="text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -106,13 +194,12 @@ function handleNotificationClick(): void {
             type="button"
             class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             aria-label="새 대화 시작"
-            @click="handleNewChat"
+            @click="handleSidebarNewChat"
           >
-            <span
-              class="material-symbols-outlined text-xl text-slate-600 dark:text-slate-400"
-            >
-              edit_square
-            </span>
+            <Icon
+              name="edit_square"
+              class="text-xl text-slate-600 dark:text-slate-400"
+            />
           </button>
         </div>
 
@@ -121,7 +208,7 @@ function handleNotificationClick(): void {
           v-if="error"
           class="mx-4 mt-2 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-600 dark:text-red-400 flex items-center gap-2"
         >
-          <span class="material-symbols-outlined text-lg">error</span>
+          <Icon name="error" class="text-lg" />
           {{ error }}
         </div>
 
@@ -168,6 +255,6 @@ function handleNotificationClick(): void {
     </main>
 
     <!-- 사이드 네비게이션 -->
-    <TheSideNav active-id="" />
+    <TheSideNav active-id="chat" />
   </div>
 </template>

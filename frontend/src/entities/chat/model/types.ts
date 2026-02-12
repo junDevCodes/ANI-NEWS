@@ -20,6 +20,8 @@ export interface ChatSession {
 export interface ChatReference {
   title: string;
   url: string;
+  /** 내부 기사 ID (내부 링크용) */
+  articleId?: number;
   category?: string;
   source?: string;
   rank?: number;

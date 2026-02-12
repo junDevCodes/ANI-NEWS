@@ -180,9 +180,9 @@ class FilterBuildTest(TestCase):
     def test_카테고리_필터_구성(self):
         """카테고리가 주어지면 term 필터가 포함되어야 한다"""
         filters = self.service._build_filters(category="economy", time_range=None)
-        # category_name term 필터 존재 확인
+        # category_code term 필터 존재 확인
         has_category = any(
-            "term" in f and f["term"].get("category_name") == "economy"
+            "term" in f and f["term"].get("category_code") == "economy"
             for f in filters
         )
         self.assertTrue(has_category, "카테고리 term 필터가 있어야 함")
@@ -318,6 +318,58 @@ class HybridSearchIntegrationTest(TestCase):
         """키워드가 None이면 빈 리스트를 반환해야 한다"""
         results = self.service.search(keywords=None)
         self.assertEqual(results, [])
+
+    @patch.object(HybridSearchService, "_search_postgresql")
+    def test_키워드_없고_카테고리만_있으면_PG_fallback_검색(self, mock_pg_search):
+        """키워드가 없어도 카테고리 필터가 있으면 PG fallback 검색이 가능해야 한다"""
+        mock_pg_search.return_value = [
+            SearchResult(
+                id="pg-1",
+                title="경제 기사",
+                summary="요약",
+                content="본문",
+                url="https://example.com/pg-1",
+                category="economy",
+                source="테스트뉴스",
+                write_date="2026-02-12",
+                keywords=[],
+            )
+        ]
+
+        results = self.service.search(
+            keywords=[],
+            category="economy",
+            pg_fallback=True,
+        )
+
+        self.assertEqual(len(results), 1)
+        mock_pg_search.assert_called_once_with([], "economy", None, 20)
+
+    @patch.object(HybridSearchService, "_search_postgresql")
+    def test_키워드_없고_시간필터만_있으면_PG_fallback_검색(self, mock_pg_search):
+        """키워드가 없어도 시간 필터가 있으면 PG fallback 검색이 가능해야 한다"""
+        mock_pg_search.return_value = [
+            SearchResult(
+                id="pg-2",
+                title="오늘 기사",
+                summary="요약",
+                content="본문",
+                url="https://example.com/pg-2",
+                category="economy",
+                source="테스트뉴스",
+                write_date="2026-02-12",
+                keywords=[],
+            )
+        ]
+
+        results = self.service.search(
+            keywords=[],
+            time_range="today",
+            pg_fallback=True,
+        )
+
+        self.assertEqual(len(results), 1)
+        mock_pg_search.assert_called_once_with([], None, "today", 20)
 
     @patch.object(HybridSearchService, "_generate_query_embedding")
     @patch.object(HybridSearchService, "_search_knn")

@@ -50,10 +50,6 @@ CATEGORY_NORMALIZATION = {
     "취미": ("hobby", "취미"),
 }
 
-SOURCE_NAME_ALIASES = {
-    "한국경제TV": "한국경제",
-}
-
 
 def _normalize_domain(domain: str) -> str:
     value = (domain or "").strip().lower()
@@ -136,7 +132,7 @@ def _normalize_sources(apps):
 
     sources = list(Source.objects.all().order_by("id"))
     for source in sources:
-        normalized_name = SOURCE_NAME_ALIASES.get(source.name, source.name)
+        normalized_name = source.name # Alias removal applied
         normalized_domain = _normalize_domain(source.domain)
 
         duplicate_by_domain = None

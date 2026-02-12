@@ -1,6 +1,7 @@
 ﻿<script setup lang="ts">
 import { ChatMessageBubble } from "@/entities/chat";
 import type { ChatMessage, ChatReference, PipelineStatus } from "@/entities/chat";
+import Icon from "@/shared/ui/Icon.vue";
 import { computed, nextTick, ref, watch } from "vue";
 
 interface Props {
@@ -95,9 +96,7 @@ defineExpose({ scrollToBottom });
       <div
         class="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-1"
       >
-        <span class="material-symbols-outlined text-lg text-primary">
-          smart_toy
-        </span>
+        <Icon name="smart_toy" class="text-lg text-primary" />
       </div>
 
       <div class="max-w-[75%] min-w-[220px]">

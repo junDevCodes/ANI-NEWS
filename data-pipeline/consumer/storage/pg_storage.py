@@ -21,10 +21,6 @@ from common.category_mapping import category_code_candidates, normalize_category
 
 logger = get_logger("pg_storage")
 
-SOURCE_NAME_ALIASES = {
-    "한국경제TV": "한국경제",
-}
-
 
 class PostgreSQLStorage:
     """PostgreSQL 기사 저장 클래스."""
@@ -59,7 +55,19 @@ class PostgreSQLStorage:
             write_date = self._parse_write_date(message.get("published"))
             summary = (message.get("summary") or "")[:500]
             content = (message.get("content") or summary)[:20000]
-            category_id = self._resolve_category_id(cursor, message.get("category", ""))
+            content = (message.get("content") or summary)[:20000]
+            
+            # 카테고리 ID 해결 (없으면 others로 fallback)
+            raw_category = message.get("category", "").strip()
+            if not raw_category:
+                raw_category = "others"
+            
+            category_id = self._resolve_category_id(cursor, raw_category)
+
+            # 메시지 객체 업데이트 (ES 등 후속 저장소에서 사용 가능하도록)
+            message["category_id"] = category_id
+            message["category"] = raw_category # 원본 카테고리 전달
+
             source_id = self._resolve_source_id(
                 cursor,
                 source_name=message.get("source_name", ""),
@@ -118,10 +126,11 @@ class PostgreSQLStorage:
                             SET
                                 category_id = COALESCE(category_id, %s),
                                 source_id = COALESCE(source_id, %s),
+                                image_url = COALESCE(NULLIF(%s, ''), image_url),
                                 updated_at = NOW()
                             WHERE id = %s
                             """,
-                            (category_id, source_id, db_id),
+                            (category_id, source_id, (message.get("image_url") or "")[:500], db_id),
                         )
                     logger.debug("중복 URL, 기존 ID 반환(id=%d): %s", db_id, url[:60])
                     return db_id
@@ -316,8 +325,7 @@ class PostgreSQLStorage:
         return self._normalize_domain(parsed.netloc)
 
     def _normalize_source_name(self, source_name: str) -> str:
-        name = (source_name or "").strip()
-        return SOURCE_NAME_ALIASES.get(name, name)
+        return (source_name or "").strip()
 
     def _normalize_domain(self, domain: str) -> str:
         normalized = (domain or "").lower().strip()
