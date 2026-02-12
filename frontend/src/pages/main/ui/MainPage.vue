@@ -68,10 +68,6 @@ async function handleAttachClick(): Promise<void> {
   await router.push({ name: "Chat" });
 }
 
-async function handleNewsSearch(query: string) {
-  
-}
-
 function handleVoiceClick(): void {
   toggleListening();
 }
@@ -107,6 +103,6 @@ async function handleTagClick(tag: SuggestionTag): Promise<void> {
       </div>
     </main>
     <TheSideNav active-id="home" />
-    <SearchModal v-model="isSearchModalOpen" @search="handleNewsSearch" />
+    <SearchModal v-model="isSearchModalOpen"/>
   </div>
 </template>

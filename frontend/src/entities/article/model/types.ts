@@ -26,18 +26,21 @@ export type ArticleCategory =
   | "취미";
 
 // Article Summary
+// Article Summary
 export interface ArticleSummary {
   id: number;
   title: string;
-  summary: string;
   writer: string;
-  writeDate: string;
-  category: ArticleCategory;
-  imageUrl?: string;
-  source: NewsSource;
+  write_date: string;
+  category_name: string;
+  category: string; // "생활문화" (string in JSON example) vs ArticleCategory enum? JSON says string.
+  content: string;
+  url: string;
+  image_url: string;
   keywords: string[];
-  viewCount: number;
-  likeCount: number;
+  title_highlight: string | null;
+  content_highlight: string | null;
+  relevance_score?: number;
 }
 
 // Article Detail
