@@ -62,10 +62,6 @@ watch(() => route.params.id, (newId, oldId) => {
 // Event Handlers
 // ============================================
 
-function handleNotificationClick(): void {
-    logInfo("상세 페이지 알림 패널 요청");
-}
-
 function handleBackClick(): void {
     router.back();
 }
@@ -110,7 +106,7 @@ function formatDate(dateString: string): string {
 <template>
     <div
         class="mesh-bg font-sans h-screen overflow-y-hidden text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-150">
-        <TheHeader @notification-click="handleNotificationClick" />
+        <TheHeader />
 
         <main class="flex-1 overflow-y-auto">
             <!-- 로딩 상태 -->

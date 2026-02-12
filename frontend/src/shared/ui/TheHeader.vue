@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * TheHeader 컴포넌트
- * 고정 상단 헤더 (로고, 알림, 설정, 프로필/로그인)
+ * 고정 상단 헤더 (로고, 설정, 프로필/로그인)
  * 비로그인 시 로그인 모달을 열고, 로그인 시 프로필+로그아웃 표시
  */
 import { useAuthStore } from "@/entities/auth/model/authStore";
@@ -38,14 +38,6 @@ const displayName = computed(() => profileStore.displayName);
 const isAuthenticated = computed(() => authStore.isAuthenticated);
 
 // ============================================
-// Emits 정의
-// ============================================
-
-defineEmits<{
-  notificationClick: [];
-}>();
-
-// ============================================
 // 메서드
 // ============================================
 
@@ -79,11 +71,6 @@ async function handleLogout() {
 
       <!-- 우측 액션 그룹 -->
       <div class="flex items-center gap-1">
-        <!-- 알림 버튼 (로그인 시만) -->
-        <!-- TODO: 알림의 역할 알아내기, 페이지 별로 동작이 다른지 알아내기 -->
-        <IconButton v-if="isAuthenticated" icon="notifications" size="md" variant="ghost" aria-label="알림"
-          @click="$emit('notificationClick')" />
-
         <!-- 설정 버튼 -->
         <IconButton icon="settings" size="md" variant="ghost" aria-label="설정" @click="router.push('/settings')" />
 

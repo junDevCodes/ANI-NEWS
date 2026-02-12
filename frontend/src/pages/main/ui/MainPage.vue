@@ -2,7 +2,6 @@
 import { SUGGESTION_TAGS } from "@/features/search/model/searchStore";
 import type { SuggestionTag } from "@/entities/search/model/types";
 import { useSpeechRecognition } from "@/shared/lib/hooks/useSpeechRecognition";
-import { logInfo } from "@/shared/lib/logger";
 import { SuggestionTags, TheHeader, TheSideNav } from "@/shared/ui";
 import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
@@ -36,10 +35,6 @@ watch(transcript, (text) => {
 // ============================================
 // 핸들러
 // ============================================
-
-function handleNotificationClick(): void {
-  logInfo("알림 패널 요청");
-}
 
 async function handleSearch(): Promise<void> {
   const normalized = searchQuery.value.trim();
@@ -88,7 +83,7 @@ async function handleTagClick(tag: SuggestionTag): Promise<void> {
   <div
     class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden"
   >
-    <TheHeader @notification-click="handleNotificationClick" />
+    <TheHeader />
 
     <main
       class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 pt-14 pb-8 relative"

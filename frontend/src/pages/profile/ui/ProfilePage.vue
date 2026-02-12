@@ -24,10 +24,6 @@ onUnmounted(() => {
 // Event Handlers
 // ============================================
 
-function handleNotificationClick(): void {
-    logInfo("프로필 페이지 알림 패널 요청");
-}
-
 function handleEditClick(): void {
     isEditing.value = true;
     logInfo("프로필 편집 모드 활성화");
@@ -50,7 +46,7 @@ function handleCancelClick(): void {
 <template>
     <div
         class="mesh-bg font-sans h-screen overflow-y-hidden text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-150">
-        <TheHeader @notification-click="handleNotificationClick" />
+        <TheHeader />
 
         <main class="flex-1 overflow-y-auto">
             <!-- 로딩 상태 -->
