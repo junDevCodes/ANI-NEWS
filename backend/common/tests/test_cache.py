@@ -124,7 +124,7 @@ class CacheInvalidationTest(TestCase):
     def test_기사_캐시_무효화(self):
         """invalidate_article_caches 후 동일 파라미터의 캐시 키가 달라져야 한다 (버전 키 전략)"""
         # 캐시 설정
-        key_before = article_list_key("전체", "latest", 1, 10)
+        key_before = article_list_key("", "latest", 1, 10)
         cache_set(key_before, {"cached": True}, 300)
         self.assertIsNotNone(cache_get(key_before))
 
@@ -132,7 +132,7 @@ class CacheInvalidationTest(TestCase):
         invalidate_article_caches()
 
         # 같은 파라미터로 키를 재생성하면 버전이 달라 다른 키가 됨
-        key_after = article_list_key("전체", "latest", 1, 10)
+        key_after = article_list_key("", "latest", 1, 10)
         self.assertNotEqual(key_before, key_after)
         self.assertIsNone(cache_get(key_after))
 
@@ -181,7 +181,7 @@ class ArticleListCacheViewTest(TestCase):
 
     def test_기사_생성_후_캐시_무효화(self):
         """기사 생성 후 목록 캐시가 무효화되어야 한다 (버전 키 전략)"""
-        key_before = article_list_key("전체", "latest", 1, 10)
+        key_before = article_list_key("", "latest", 1, 10)
         cache_set(key_before, {"old_data": True}, 300)
         self.assertIsNotNone(cache_get(key_before))
 
@@ -189,7 +189,7 @@ class ArticleListCacheViewTest(TestCase):
         invalidate_article_caches()
 
         # 같은 파라미터로 키를 재생성하면 새 버전의 키 → cache miss
-        key_after = article_list_key("전체", "latest", 1, 10)
+        key_after = article_list_key("", "latest", 1, 10)
         self.assertIsNone(cache_get(key_after))
 
 

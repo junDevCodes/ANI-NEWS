@@ -100,13 +100,14 @@ class PromptBuildBasicTest(TestCase):
         )
 
     def test_URL_포함(self):
-        """프롬프트에 기사 URL이 포함되어야 한다"""
-        articles = [_make_ranked_article(url="https://news.example.com/special")]
+        """프롬프트에 내부 링크 형식 URL이 포함되어야 한다"""
+        articles = [_make_ranked_article(id="42")]
         intent = _make_intent()
 
         prompt = self.builder.build(articles, "테스트", intent)
 
-        self.assertIn("https://news.example.com/special", prompt)
+        # 내부 링크 형식으로 URL이 포함되어야 한다
+        self.assertIn("/news/42", prompt)
 
     def test_출처_포함(self):
         """프롬프트에 기사 출처가 포함되어야 한다"""
