@@ -14,7 +14,7 @@ describe("IconButton", () => {
         },
       });
 
-      const iconSpan = wrapper.find(".material-symbols-outlined");
+      const iconSpan = wrapper.find(".icon-glyph");
       expect(iconSpan.exists()).toBe(true);
       expect(iconSpan.text()).toBe("home");
     });

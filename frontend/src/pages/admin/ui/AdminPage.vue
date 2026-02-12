@@ -8,6 +8,7 @@
 
 import { onMounted, computed } from "vue";
 import { useAdminStatsStore } from "@/features/admin-stats";
+import Icon from "@/shared/ui/Icon.vue";
 
 // ============================================================
 // 스토어 & 데이터
@@ -98,7 +99,7 @@ const categoryColors = [
     <!-- 헤더 -->
     <header class="mb-8">
       <h1 class="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-        <span class="material-symbols-outlined text-3xl">admin_panel_settings</span>
+        <Icon name="admin_panel_settings" class="text-3xl" />
         관리자 대시보드
       </h1>
       <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">

@@ -4,7 +4,7 @@
  * AI 검색 입력창 (글래스모피즘 디자인)
  */
 import { ref, watch, onMounted } from 'vue'
-import { IconButton } from '@/shared/ui'
+import { Icon, IconButton } from '@/shared/ui'
 
 // ============================================
 // Props 정의
@@ -161,9 +161,7 @@ defineExpose({
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
             </svg>
             <span v-else class="text-sm">검색</span>
-            <span v-if="!isLoading" class="material-symbols-outlined text-[18px]">
-              arrow_upward
-            </span>
+            <Icon v-if="!isLoading" name="arrow_upward" class="text-[18px]" />
           </button>
         </div>
       </div>
