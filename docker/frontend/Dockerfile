@@ -6,6 +6,7 @@
 # === 의존성 설치 (공통) ===
 FROM i14m104.p.ssafy.io:8088/ani-news/node:20-alpine AS base
 
+
 # pnpm 설치 및 환경 설정
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
