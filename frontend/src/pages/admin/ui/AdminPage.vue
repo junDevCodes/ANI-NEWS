@@ -7,6 +7,7 @@
  */
 
 import { onMounted } from "vue";
+import { useRouter } from "vue-router";
 import { useAdminStatsStore } from "@/entities/admin-stats";
 import Icon from "@/shared/ui/Icon.vue";
 import {
@@ -25,12 +26,18 @@ import {
 // 스토어 & 데이터
 // ============================================================
 
+const router = useRouter();
 const store = useAdminStatsStore();
 
 onMounted(() => {
   store.fetchAll();
   store.fetchDashboard(); // 대시보드 데이터도 함께 로드
 });
+
+// ── 뒤로 가기 ──
+function handleBackClick() {
+  router.back();
+}
 
 // ── 기간 탭 ──
 const periods = [
@@ -61,19 +68,19 @@ const formatDate = (dateStr: string) => {
     weekday: "long",
   });
 };
-
-// ── 시스템 상태 뱃지 ──
-
-
-// ============================================
-// Chart Options Computed Properties
-// ============================================
-
-
 </script>
 
 <template>
   <div class="p-6 bg-gray-50 min-h-screen font-sans space-y-8">
+    <!-- 뒤로 가기 버튼 -->
+    <button
+      @click="handleBackClick"
+      class="flex items-center gap-2 text-slate-600 hover:text-slate-900 transition-colors group mb-4"
+    >
+      <Icon name="arrow_back" class="text-xl group-hover:-translate-x-1 transition-transform" />
+      <span class="text-sm font-medium">뒤로 가기</span>
+    </button>
+
     <!-- 헤더 -->
     <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
       <div>

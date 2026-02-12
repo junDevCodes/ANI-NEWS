@@ -31,49 +31,6 @@ const defaultDashboardData: AdminDashboardData = {
   source_counts: {},
 };
 
-const mockDashboardData: AdminDashboardData = {
-  "report_date": "2025-10-10",
-  "total_articles": 100,
-  "analysis_engine": "spark",
-  "category_counts": {
-    "politics": 58,
-    "economy": 21,
-    "society": 10,
-    "lifestyle": 5,
-    "IT_science": 3,
-    "industry": 3
-  },
-  "top_keywords": [
-    { "keyword": "노벨평화상", "count": 17 },
-    { "keyword": "마차도", "count": 14 },
-    { "keyword": "베네수엘라", "count": 9 },
-    { "keyword": "순매수", "count": 7 },
-    { "keyword": "외국인", "count": 7 },
-    { "keyword": "트럼프", "count": 7 },
-    { "keyword": "거래소", "count": 6 },
-    { "keyword": "기관", "count": 6 },
-    { "keyword": "지도자", "count": 6 },
-    { "keyword": "코스닥", "count": 6 }
-  ],
-  "trend_keywords": [
-    { "keyword": "노벨평화상", "count": 17 },
-    { "keyword": "마차도", "count": 14 },
-    { "keyword": "베네수엘라", "count": 9 },
-    { "keyword": "순매수", "count": 7 },
-    { "keyword": "외국인", "count": 7 },
-    { "keyword": "트럼프", "count": 7 },
-    { "keyword": "거래소", "count": 6 },
-    { "keyword": "기관", "count": 6 },
-    { "keyword": "지도자", "count": 6 },
-    { "keyword": "코스닥", "count": 6 }
-  ],
-  "hourly_distribution": {
-    "17": 2, "18": 45, "19": 17, "20": 18, "21": 7, "22": 2, "23": 9
-  },
-  "source_counts": {
-    "한국경제TV": 100
-  }
-};
 
 export const useAdminStatsStore = defineStore("adminStats", () => {
   // ── 상태 ──
@@ -171,6 +128,7 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
     try {
       const data = await fetchDailyAdminDashboard();
       dashboardData.value = data;
+      console.log(dashboardData)
     } catch (err) {
       error.value = err instanceof Error ? err.message : "데이터 로드 실패";
       console.error(err);
