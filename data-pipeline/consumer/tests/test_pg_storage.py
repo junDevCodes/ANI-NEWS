@@ -41,6 +41,8 @@ class PostgreSQLStorageTest(unittest.TestCase):
         result = storage.save({"title": "중복 기사", "link": "https://news.test/1", "summary": "요약"})
 
         self.assertIsNone(result)
+        executed_sql = [args[0] for args, _kwargs in cursor.execute.call_args_list]
+        self.assertTrue(any("canonical_url" in sql for sql in executed_sql))
 
     def test_중복_URL이면_업데이트_수행(self):
         cursor = MagicMock()

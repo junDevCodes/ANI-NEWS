@@ -108,6 +108,7 @@ class ElasticsearchStorage:
                 "source_name": message.get("source_name", ""),
                 "keywords": message.get("keywords", []),
                 "url": message.get("link", ""),
+                "canonical_url": message.get("canonical_url", ""),
                 "image_url": message.get("image_url", ""),
                 "view_count": 0,
                 "like_count": 0,

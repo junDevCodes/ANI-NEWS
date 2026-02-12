@@ -52,6 +52,15 @@ class MessageSchemaTest(unittest.TestCase):
         self.assertEqual(message["category"], "IT_science")
         self.assertEqual(message["category_label"], "IT/과학")
 
+    def test_canonical_url_정규화(self):
+        message = normalize_message(
+            {
+                "title": "제목",
+                "link": "https://www.example.com/news/3/?utm_source=test&b=2&a=1#section",
+            }
+        )
+        self.assertEqual(message["canonical_url"], "https://example.com/news/3?a=1&b=2")
+
 
 if __name__ == "__main__":
     unittest.main()
