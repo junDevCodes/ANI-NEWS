@@ -53,9 +53,9 @@ class RAGPromptBuilder:
         Returns:
             LLM system prompt 문자열
         """
-        # 기사가 없으면 일반 대화 프롬프트
+        # 기사가 없으면 검색 결과 없음 프롬프트 (Perplexity 방식)
         if not ranked_articles:
-            return self._build_general_prompt(
+            return self._build_no_results_prompt(
                 intent, user_preferences, context_summary,
             )
 
@@ -144,12 +144,19 @@ class RAGPromptBuilder:
     # ============================================================
 
     def _build_instruction(self, intent: ClassifiedIntent) -> str:
-        """의도 유형에 따른 시스템 지시를 반환한다."""
+        """의도 유형에 따른 시스템 지시를 반환한다.
+
+        Perplexity 방식 Forced Grounding:
+        - NEWS_SEARCH: 반드시 제공된 기사만 사용, [1][2] 인라인 인용 강제
+        - FOLLOW_UP: 이전 맥락 + 기사 참고
+        - GENERAL: 기사 참고하되 유연한 답변
+        """
         if intent.intent == IntentType.FOLLOW_UP:
             return (
                 "너는 뉴스 인텔리전스 어시스턴트다. "
                 "이전 대화 맥락을 참고하여 추가 정보를 제공하라. "
                 "아래 참고 기사를 활용하여 보충 설명하되, "
+                "모든 핵심 문장 뒤에 [1], [2] 형식으로 출처를 인용하라. "
                 "사실에 근거한 답변만 하라."
             )
 
@@ -161,12 +168,14 @@ class RAGPromptBuilder:
                 "모르는 것은 모른다고 답하라."
             )
 
-        # NEWS_SEARCH (기본) 및 ARTICLE_ANALYSIS
+        # NEWS_SEARCH (기본) 및 ARTICLE_ANALYSIS — Forced Grounding
         return (
             "너는 뉴스 인텔리전스 어시스턴트다. "
-            "아래 참고 기사를 분석하여 사용자의 질문에 답변하라. "
-            "핵심 정보를 요약하고, 다양한 관점을 제시하며, "
-            "사실에 근거한 답변만 하라."
+            "반드시 아래 제공된 참고 기사의 정보만 사용하여 답변하라. "
+            "외부 지식을 추가하지 마라. "
+            "모든 핵심 문장 뒤에 [1], [2] 형식으로 출처를 인용하라. "
+            "인용 번호와 마지막 단어 사이에 공백을 넣지 마라. "
+            "답변 마지막에 '참고 기사' 섹션으로 제목과 링크를 나열하라."
         )
 
     # ============================================================
@@ -179,8 +188,9 @@ class RAGPromptBuilder:
         return (
             f"=== 인용 규칙 ===\n"
             f"- 답변에서 참고한 기사를 {refs} 형식으로 인용하라.\n"
-            f"- 예시: '삼성전자의 1분기 실적이 개선되었습니다 [1].'\n"
+            f"- 예시: '삼성전자의 1분기 실적이 개선되었습니다[1].'\n"
             f"- 답변 마지막에 '참고 기사' 섹션으로 출처 URL을 나열하라.\n"
+            f"- URL은 위에 제공된 그대로 사용하라. URL을 변형하거나 추측하지 마라.\n"
             f"- 기사에 없는 내용을 추측하지 마라."
         )
 
@@ -203,27 +213,46 @@ class RAGPromptBuilder:
         return "\n\n".join(parts)
 
     # ============================================================
-    # 일반 대화 프롬프트 (기사 없음)
+    # 검색 결과 없음 프롬프트 (Perplexity 방식)
     # ============================================================
 
-    def _build_general_prompt(
+    def _build_no_results_prompt(
         self,
         intent: ClassifiedIntent,
         user_preferences: str,
         context_summary: str,
     ) -> str:
-        """기사 없이 일반 대화용 프롬프트를 반환한다."""
+        """검색 결과가 없을 때 사용하는 프롬프트.
+
+        Perplexity 방식: LLM에게 '검색 불가'를 판단하게 하지 않고,
+        시스템이 명시적으로 '결과 없음' 상황을 알려준다.
+        """
         if intent.intent == IntentType.FOLLOW_UP:
             parts = [
                 "너는 뉴스 인텔리전스 어시스턴트다. "
-                "이전 대화 맥락을 참고하여 추가 정보를 보충 설명하라. "
+                "사용자가 이전 대화에 대한 후속 질문을 하고 있다. "
+                "반드시 이전 대화에서 언급된 기사와 내용만을 기반으로 답변하라. "
+                "새로운 정보를 추가하지 말고, 이전에 제공한 정보를 "
+                "요약하거나 보충 설명하라. "
                 "사실에 근거한 답변만 하고, 모르는 것은 모른다고 답하라.",
             ]
+        elif intent.intent == IntentType.NEWS_SEARCH:
+            parts = [
+                "너는 뉴스 인텔리전스 어시스턴트다. "
+                "사용자의 뉴스 질문에 대해 데이터베이스를 검색했으나 "
+                "관련 기사를 찾지 못했다. "
+                "다음 규칙을 따라 답변하라:\n"
+                "1. '현재 데이터베이스에서 관련 기사를 찾지 못했습니다'라고 먼저 알려라.\n"
+                "2. 사용자의 질문 주제에 대해 알고 있는 배경 지식이 있다면 간략히 설명하라.\n"
+                "3. 더 구체적인 키워드나 다른 검색어를 제안하라.\n"
+                "4. 절대로 '실시간 검색 기능이 없다', '링크를 제공할 수 없다'는 표현을 사용하지 마라.\n"
+                "5. 짧고 친절하게 답변하라.",
+            ]
         else:
+            # GENERAL — 일반 대화 (챗봇으로서 자유롭게 답변)
             parts = [
                 "너는 뉴스 인텔리전스 어시스턴트다. "
                 "사용자의 질문에 친절하고 정확하게 답변하라. "
-                "뉴스나 시사 관련 질문에는 일반적인 지식으로 답하되, "
                 "모르는 것은 모른다고 답하라.",
             ]
 
@@ -234,3 +263,6 @@ class RAGPromptBuilder:
             parts.append(f"\n=== 사용자 선호 ===\n{user_preferences}")
 
         return "\n".join(parts)
+
+    # 하위 호환: 기존 _build_general_prompt 호출을 지원
+    _build_general_prompt = _build_no_results_prompt
