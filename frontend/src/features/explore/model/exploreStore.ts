@@ -18,7 +18,7 @@ import {
 
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { toggleArticleLike } from "@/entities/article/api/articleApi";
+import { batchSummarizeArticles, toggleArticleLike } from "@/entities/article/api/articleApi";
 
 export const EXPLORE_TABS: ExploreTab[] = [
   { id: "recommended", label: "추천" },
@@ -108,6 +108,9 @@ export const useExploreStore = defineStore("explore", () => {
       articles.value = normalized.length > 0 ? normalized : FALLBACK_ARTICLES;
       if (normalized.length === 0) {
         logWarn("기사 응답이 비어 있어 대체 데이터를 사용합니다.");
+      } else {
+        // 백그라운드로 AI 요약 미리 생성
+        batchSummarizeArticles(normalized.map((a) => a.id));
       }
     } catch (err) {
       error.value = getApiErrorMessage(err);

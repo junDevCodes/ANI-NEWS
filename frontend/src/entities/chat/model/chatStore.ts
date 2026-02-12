@@ -14,6 +14,7 @@ import type {
   PipelineStatus,
   PipelineStep,
 } from "@/entities/chat/model/types";
+import { batchSummarizeArticles } from "@/entities/article/api/articleApi";
 import { getApiErrorMessage } from "@/shared/api/client";
 import { useSSEStream } from "@/shared/lib/hooks/useSSEStream";
 import { logError, logInfo, logWarn } from "@/shared/lib/logger";
@@ -303,6 +304,14 @@ export const useChatStore = defineStore("chat", () => {
         timestamp: new Date().toISOString(),
         references: [...streamingReferences.value],
       });
+    }
+
+    // 참조 기사 백그라운드 요약 트리거
+    const refArticleIds = streamingReferences.value
+      .map((r) => r.articleId)
+      .filter((id): id is number => typeof id === "number");
+    if (refArticleIds.length > 0) {
+      batchSummarizeArticles(refArticleIds);
     }
 
     streamingContent.value = "";
