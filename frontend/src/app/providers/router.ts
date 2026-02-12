@@ -50,6 +50,10 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: "/url/analytics",
+    redirect: "/analytics",
+  },
+  {
     path: "/profile",
     name: "Profile",
     component: () => import("@/pages/profile"),

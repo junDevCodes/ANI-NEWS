@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { InterestDistributionItem, KeywordCloudItem } from "@/entities/analytics";
+import type { InterestDistributionItem } from "@/entities/analytics";
+import { NewsKeywordsChart } from "@/features/admin-stats";
 import { useAnalyticsStore } from "@/features/analytics";
-import { logInfo } from "@/shared/lib/logger";
 import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 interface DistributionSegment extends InterestDistributionItem {
@@ -23,17 +23,20 @@ const timelinePlaceholderGradients = [
   "from-indigo-100 to-indigo-300",
 ];
 
-const keywordPalette = [
-  "#4d63de",
-  "#d04747",
-  "#4ea791",
-  "#6a77df",
-  "#7f8ba6",
-  "#ec9f9f",
-];
+/** 탭 복귀 시 데이터를 자동 갱신한다 (캐시 15분 → 오래된 데이터 방지) */
+function handleVisibilityChange(): void {
+  if (document.visibilityState === "visible") {
+    void analyticsStore.fetchOverview();
+  }
+}
 
 onMounted(() => {
   void analyticsStore.fetchOverview();
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 
 const summaryCards = computed(() => {
@@ -109,12 +112,15 @@ const timelineItems = computed(() =>
     : analyticsStore.sortedTimeline.slice(0, 6),
 );
 
+const keywordChartItems = computed(() =>
+  analyticsStore.topKeywords.map((item) => ({
+    keyword: item.keyword,
+    count: Math.max(1, Number(item.weight) || 0),
+  })),
+);
+
 /** 타임라인에 6개 초과 데이터가 있는지 */
 const hasMoreTimeline = computed(() => analyticsStore.sortedTimeline.length > 6);
-
-function handleNotificationClick(): void {
-  logInfo("통계 페이지 알림 확인 요청");
-}
 
 function handleRefresh(): void {
   void analyticsStore.fetchOverview();
@@ -162,21 +168,6 @@ function formatTimelineDate(viewedAt: string): string {
   return `${dayLabel} ${timeLabel}`;
 }
 
-function keywordStyle(item: KeywordCloudItem, index: number): Record<string, string> {
-  const clampedWeight = Math.max(3, Math.min(item.weight, 12));
-  const fontSize = 14 + clampedWeight * 2.6;
-  const opacity = 0.7 + clampedWeight * 0.02;
-  const color = item.color ?? keywordPalette[index % keywordPalette.length];
-
-  return {
-    color,
-    fontSize: `${fontSize}px`,
-    opacity: `${Math.min(opacity, 1)}`,
-    fontWeight: clampedWeight >= 9 ? "700" : clampedWeight >= 6 ? "600" : "500",
-    lineHeight: "1.1",
-  };
-}
-
 function categoryBadgeClass(category: string): string {
   if (category.includes("기술")) {
     return "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200";
@@ -195,7 +186,7 @@ function categoryBadgeClass(category: string): string {
   <div
     class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden"
   >
-    <TheHeader @notification-click="handleNotificationClick" />
+    <TheHeader />
 
     <main class="flex-1 overflow-y-auto">
       <div class="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -304,30 +295,11 @@ function categoryBadgeClass(category: string): string {
             </div>
           </section>
 
-          <section class="glass-card rounded-2xl p-6">
-            <h3 class="text-xl font-bold text-slate-900 dark:text-white">
-              나의 주요 키워드
-            </h3>
-            <div
-              class="mt-5 min-h-[220px] rounded-xl bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/70 px-4 py-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-4 text-center"
-            >
-              <!-- 키워드 데이터 있을 때 -->
-              <template v-if="analyticsStore.topKeywords.length > 0">
-                <span
-                  v-for="(keyword, index) in analyticsStore.topKeywords"
-                  :key="keyword.keyword"
-                  class="inline-block transition-transform duration-150 hover:scale-110"
-                  :style="keywordStyle(keyword, index)"
-                >
-                  {{ keyword.keyword }}
-                </span>
-              </template>
-              <!-- 키워드 데이터 없을 때 -->
-              <p v-else class="text-slate-400 dark:text-slate-500 text-sm">
-                키워드 데이터가 아직 없습니다.
-              </p>
-            </div>
-          </section>
+          <NewsKeywordsChart
+            title="나의 주요 키워드"
+            color-class="bg-indigo-500"
+            :keywords="keywordChartItems"
+          />
         </div>
 
         <section class="glass-card rounded-2xl overflow-hidden">
