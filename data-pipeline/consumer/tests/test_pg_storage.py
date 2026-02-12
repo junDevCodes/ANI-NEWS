@@ -33,6 +33,10 @@ class PostgreSQLStorageTest(unittest.TestCase):
         # 2. SELECT id 실패 (None) -> 중복이지만 DB에 없으면 None 반환
         cursor.fetchone.side_effect = [None, None]
         storage = self._make_storage_with_cursor(cursor)
+        
+        # 의존성 모킹: 커서 호출을 소비하지 않도록
+        storage._resolve_category_id = MagicMock(return_value=None)
+        storage._resolve_source_id = MagicMock(return_value=None)
 
         result = storage.save({"title": "중복 기사", "link": "https://news.test/1", "summary": "요약"})
 
