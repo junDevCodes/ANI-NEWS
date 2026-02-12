@@ -105,3 +105,21 @@ export interface AdminSystemStatus {
   elasticsearch: ServiceStatus;
   counts: SystemCounts;
 }
+
+// ── Dashboard Data (from features/news-stats) ──
+
+export interface TopKeyword {
+  keyword: string;
+  count: number;
+}
+
+export interface AdminDashboardData {
+  report_date: string;
+  total_articles: number;
+  analysis_engine: string;
+  category_counts: Record<string, number>;
+  top_keywords: TopKeyword[];
+  trend_keywords: TopKeyword[];
+  hourly_distribution: Record<string, number>;
+  source_counts: Record<string, number>;
+}

@@ -8,6 +8,7 @@ import type {
   AdminOverview,
   AdminSystemStatus,
   AdminUserStats,
+  AdminDashboardData,
 } from "../model/types";
 
 /** 플랫폼 개요 (오늘 vs 어제 + 변동률) */
@@ -40,4 +41,13 @@ export async function fetchAdminContentStats(
 export async function fetchAdminSystemStatus(): Promise<AdminSystemStatus> {
   const response = await apiClient.get("/admin/stats/system");
   return (response.data?.data ?? response.data) as AdminSystemStatus;
+}
+
+
+// TODO: 백엔드 API 구현되면 사용하기
+/** 뉴스 데이터 대시보드 (Spark 분석 결과) */
+export async function fetchAdminDashboard(): Promise<AdminDashboardData> {
+  const today = new Date().toISOString().split("T")[0];
+  const response = await apiClient.get(`/dashboard/admin/daily?date=${today}`);
+  return (response.data?.data ?? response.data) as AdminDashboardData;
 }
