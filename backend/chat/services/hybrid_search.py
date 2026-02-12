@@ -64,7 +64,7 @@ class HybridSearchService:
     """
 
     # ---- 계약 준수 상수 (DATA_PIPELINE_CONTRACT.md) ----
-    CATEGORY_FIELD = "category_name"
+    CATEGORY_FIELD = "category_code"
     DATE_FIELD = "write_date"
     EMBEDDING_FIELD = "embedding"
     EMBEDDING_DIMS = 1536

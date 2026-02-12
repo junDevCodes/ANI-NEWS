@@ -114,19 +114,22 @@ class RAGPromptBuilder:
             if len(summary) > self.MAX_ARTICLE_CONTENT_CHARS:
                 summary = summary[:self.MAX_ARTICLE_CONTENT_CHARS] + "..."
 
+            # 내부 링크 생성
+            internal_url = f"/news/{article.id}"
+
             # 전체 컨텍스트 길이 제한
             entry = (
                 f"[{item.rank}] {article.title}\n"
                 f"출처: {article.source} | 날짜: {article.write_date}\n"
                 f"{summary}\n"
-                f"URL: {article.url}"
+                f"URL: {internal_url}"
             )
 
             if total_chars + len(entry) > self.MAX_TOTAL_CONTEXT_CHARS:
                 # 제한 초과 시 남은 기사는 제목+URL만
                 entry = (
                     f"[{item.rank}] {article.title}\n"
-                    f"URL: {article.url}"
+                    f"URL: {internal_url}"
                 )
                 if total_chars + len(entry) > self.MAX_TOTAL_CONTEXT_CHARS:
                     break  # 더 이상 추가 불가
