@@ -485,8 +485,8 @@ class TokenRefreshView(APIView):
     ),
     patch=extend_schema(
         tags=['auth'],
-        summary='사용자 닉네임 수정',
-        description='현재 로그인한 사용자의 닉네임을 수정합니다.',
+        summary='사용자 프로필/설정 수정',
+        description='닉네임, AI 맞춤 지시사항, 응답 언어 등 사용자 설정을 수정합니다. 최소 1개 이상의 필드가 필요합니다.',
         request=UserUpdateSerializer,
         responses={200: UserResponseSerializer},
     ),
@@ -506,7 +506,7 @@ class UserProfileView(APIView):
         )
 
     def patch(self, request):
-        """닉네임 수정"""
+        """프로필/설정 수정 (닉네임, 맞춤 지시사항, 응답 언어)"""
         serializer = UserUpdateSerializer(
             data=request.data,
             context={'request': request},
@@ -517,15 +517,34 @@ class UserProfileView(APIView):
                 errors=_format_serializer_errors(serializer.errors)
             )
 
-        request.user.nickname = serializer.validated_data['nickname']
-        request.user.save(update_fields=['nickname'])
+        user = request.user
+        update_fields = []
+        validated = serializer.validated_data
 
-        logger.info(f"닉네임 수정 완료: {request.user.email}")
+        if 'nickname' in validated:
+            user.nickname = validated['nickname']
+            update_fields.append('nickname')
 
-        user_data = UserResponseSerializer(request.user).data
+        if 'custom_instructions' in validated:
+            user.custom_instructions = validated['custom_instructions']
+            update_fields.append('custom_instructions')
+
+        if 'response_language' in validated:
+            user.response_language = validated['response_language']
+            update_fields.append('response_language')
+
+        if update_fields:
+            user.save(update_fields=update_fields)
+
+        logger.info(
+            "프로필 수정 완료: %s (변경 필드: %s)",
+            user.email, ", ".join(update_fields),
+        )
+
+        user_data = UserResponseSerializer(user).data
         return success_response(
             data=user_data,
-            message="닉네임이 수정되었습니다.",
+            message="설정이 수정되었습니다.",
             request=request,
         )
 
