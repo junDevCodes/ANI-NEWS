@@ -5,7 +5,7 @@ import time
 import pandas as pd
 from datetime import datetime
 
-# 프로젝트 루트 경로 설정 (모듈 import 위함)
+# 프로젝트 루트 경로 설정 (모듈 import 위함).
 # dataset_loader.py 위치: data-pipeline/producer/
 # common 모듈 위치:       data-pipeline/common/
 current_dir = os.path.dirname(os.path.abspath(__file__))
