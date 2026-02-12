@@ -1,15 +1,4 @@
-"""Spark 일간 뉴스 분석 리포트 생성
-
-HDFS 또는 PostgreSQL에서 뉴스 데이터를 로드하여 일간 분석 리포트를 생성한다.
-카테고리별 기사 수, 인기 키워드 Top 10, 시간대별 기사 분포를 분석한다.
-
-사용법 (단독 실행):
-    python -m batch.spark_daily_report                        # 어제 데이터 분석
-    python -m batch.spark_daily_report --date 2026-02-05      # 특정 날짜 분석
-    python -m batch.spark_daily_report --output-dir ./reports  # 출력 경로 지정
-    python -m batch.spark_daily_report --use-db                # DB 기반 분석
-    python -m batch.spark_daily_report --dry-run               # 저장 없이 출력만
-"""
+"""Spark 일일 리포트 생성 배치."""
 
 import argparse
 import json
@@ -25,37 +14,27 @@ _root = str(Path(__file__).resolve().parent.parent)
 if _root not in sys.path:
     sys.path.insert(0, _root)
 
+from batch.trending_keywords import extract_top_keywords, extract_trending_keywords
 from common.logger import get_logger
 
 logger = get_logger("spark_daily_report")
 
 try:
     from pyspark.sql import SparkSession
-    from pyspark.sql.functions import col, count, desc, explode, from_json
-    from pyspark.sql.types import ArrayType, StringType
-except ImportError:
+    from pyspark.sql.functions import col, count, desc
+except ImportError:  # pragma: no cover
     SparkSession = None  # type: ignore
 
 try:
-    import matplotlib
-    matplotlib.use("Agg")  # 비대화형 백엔드
-    import matplotlib.pyplot as plt
-except ImportError:
-    plt = None  # type: ignore
-
-try:
     import psycopg2
-except ImportError:
+    from psycopg2.extras import Json
+except ImportError:  # pragma: no cover
     psycopg2 = None  # type: ignore
-
-
-# ============================================================
-# 리포트 데이터 모델
-# ============================================================
+    Json = None  # type: ignore
 
 
 class DailyReport:
-    """일간 리포트 데이터 모델."""
+    """일일 리포트 데이터 모델."""
 
     def __init__(self, report_date: str):
         self.report_date = report_date
@@ -63,47 +42,44 @@ class DailyReport:
         self.analysis_engine: str = "python"
         self.category_counts: Dict[str, int] = {}
         self.top_keywords: List[Tuple[str, int]] = []
+        self.trend_keywords: List[Tuple[str, int]] = []
         self.hourly_distribution: Dict[int, int] = {}
         self.source_counts: Dict[str, int] = {}
 
     def to_dict(self) -> Dict[str, Any]:
-        """리포트를 딕셔너리로 변환한다."""
+        """리포트 객체를 dict로 변환한다."""
+        top_keywords = [{"keyword": k, "count": c} for k, c in self.top_keywords]
+        trend_keywords = [{"keyword": k, "count": c} for k, c in self.trend_keywords]
         return {
             "report_date": self.report_date,
             "total_articles": self.total_articles,
             "analysis_engine": self.analysis_engine,
             "category_counts": self.category_counts,
-            "top_keywords": [{"keyword": k, "count": c} for k, c in self.top_keywords],
+            "top_keywords": top_keywords,
+            "trend_keywords": trend_keywords,
             "hourly_distribution": self.hourly_distribution,
             "source_counts": self.source_counts,
         }
 
     def to_json(self) -> str:
-        """리포트를 JSON 문자열로 변환한다."""
+        """리포트 객체를 JSON 문자열로 변환한다."""
         return json.dumps(self.to_dict(), ensure_ascii=False, indent=2)
 
 
-# ============================================================
-# 리포트 생성기
-# ============================================================
-
-
 class DailyReportGenerator:
-    """일간 뉴스 분석 리포트 생성기.
-
-    HDFS에서 뉴스 데이터를 Spark로 분석하거나,
-    PostgreSQL에서 직접 쿼리하여 리포트를 생성한다.
-    """
+    """일일 뉴스 리포트 생성기."""
 
     TOP_KEYWORD_COUNT = 10
+    DEFAULT_MIN_DF = 2
+    TREND_BASELINE_DAYS = 7
 
     def __init__(
         self,
         hdfs_url: str = "http://localhost:9870",
         hdfs_user: str = "hdfs",
         hdfs_base_path: str = "/user/news/realtime/",
-        db_config: Optional[Dict] = None,
-        output_dir: str = "./daily_reports",
+        db_config: Optional[Dict[str, str]] = None,
+        output_dir: Optional[str] = None,
     ):
         self._hdfs_url = hdfs_url
         self._hdfs_user = hdfs_user
@@ -111,72 +87,30 @@ class DailyReportGenerator:
         self._db_config = db_config or {}
         self._output_dir = output_dir
         self._spark = None
+        self._top_keyword_count = int(os.getenv("REPORT_KEYWORD_TOP_N", str(self.TOP_KEYWORD_COUNT)))
+        self._keyword_min_df = int(os.getenv("REPORT_KEYWORD_MIN_DF", str(self.DEFAULT_MIN_DF)))
+        self._keyword_tokenizer_mode = os.getenv("REPORT_KEYWORD_TOKENIZER", "auto").strip().lower() or "auto"
+        self._keyword_min_len = int(os.getenv("REPORT_KEYWORD_MIN_LEN", "2"))
 
     def _get_spark(self) -> Any:
-        """Spark 세션을 지연 초기화한다 (프로덕션 최적 설정)."""
+        """Spark 세션을 반환한다."""
         if self._spark is None:
             if SparkSession is None:
-                raise RuntimeError("pyspark 패키지가 필요합니다: pip install pyspark")
-
-            spark_ui_enabled = str(os.getenv("SPARK_UI_ENABLED", "")).strip().lower() in {
-                "1",
-                "true",
-                "yes",
-                "on",
-            }
-            spark_ui_port = str(os.getenv("SPARK_UI_PORT", "4040")).strip()
-
-            spark_builder = (
-                SparkSession.builder
-                .appName("ANI-DailyNewsReport")
+                raise RuntimeError("pyspark 패키지가 필요합니다.")
+            self._spark = (
+                SparkSession.builder.appName("ANI-DailyNewsReport")
                 .master("local[*]")
                 .config("spark.driver.host", "localhost")
                 .config("spark.driver.bindAddress", "127.0.0.1")
-                # === 메모리 관리 ===
-                .config("spark.driver.memory", "2g")
-                .config("spark.executor.memory", "2g")
-                .config("spark.driver.maxResultSize", "512m")
-                .config("spark.memory.fraction", "0.8")
-                .config("spark.memory.storageFraction", "0.3")
-                # === Adaptive Query Execution (AQE) ===
-                .config("spark.sql.adaptive.enabled", "true")
-                .config("spark.sql.adaptive.coalescePartitions.enabled", "true")
-                .config("spark.sql.adaptive.coalescePartitions.minPartitionSize", "1m")
-                .config("spark.sql.adaptive.skewJoin.enabled", "true")
-                .config("spark.sql.adaptive.skewJoin.skewedPartitionFactor", "5")
-                .config("spark.sql.adaptive.localShuffleReader.enabled", "true")
-                # === 셔플 최적화 ===
-                .config("spark.sql.shuffle.partitions", "8")
-                .config("spark.shuffle.compress", "true")
-                .config("spark.shuffle.spill.compress", "true")
-                # === 직렬화 ===
-                .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer")
-                .config("spark.kryoserializer.buffer.max", "256m")
-                # === I/O 최적화 ===
-                .config("spark.sql.parquet.compression.codec", "snappy")
-                .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
-                # === GC 튜닝 ===
-                .config("spark.executor.extraJavaOptions", "-XX:+UseG1GC -XX:G1HeapRegionSize=16m")
-                .config("spark.driver.extraJavaOptions", "-XX:+UseG1GC -XX:G1HeapRegionSize=16m")
+                .config("spark.ui.enabled", "false")
+                .getOrCreate()
             )
-            if spark_ui_enabled:
-                spark_builder = (
-                    spark_builder
-                    .config("spark.ui.enabled", "true")
-                    .config("spark.ui.port", spark_ui_port)
-                    .config("spark.ui.showConsoleProgress", "true")
-                )
-            else:
-                spark_builder = spark_builder.config("spark.ui.enabled", "false")
-
-            self._spark = spark_builder.getOrCreate()
         return self._spark
 
     def _get_db_connection(self):
         """PostgreSQL 연결을 생성한다."""
         if psycopg2 is None:
-            raise RuntimeError("psycopg2 패키지가 필요합니다: pip install psycopg2-binary")
-
+            raise RuntimeError("psycopg2-binary 패키지가 필요합니다.")
         return psycopg2.connect(
             host=self._db_config.get("host", "localhost"),
             port=self._db_config.get("port", "5432"),
@@ -185,10 +119,9 @@ class DailyReportGenerator:
             password=self._db_config.get("password", "ssafy"),
         )
 
-    def _iter_keywords(self, article: Dict) -> List[str]:
-        """기사에서 키워드를 리스트 형태로 정규화한다."""
+    def _iter_keywords(self, article: Dict[str, Any]) -> List[str]:
+        """기사 데이터의 keywords 필드를 문자열 리스트로 정규화한다."""
         keywords = article.get("keywords", [])
-
         if isinstance(keywords, str):
             try:
                 parsed = json.loads(keywords)
@@ -198,309 +131,304 @@ class DailyReportGenerator:
             parsed = keywords
         else:
             parsed = []
-
-        normalized: List[str] = []
-        for keyword in parsed:
-            if isinstance(keyword, str) and keyword.strip():
-                normalized.append(keyword.strip())
-        return normalized
+        return [str(k).strip() for k in parsed if str(k).strip()]
 
     def _extract_domain(self, link: Any) -> str:
-        """링크에서 도메인을 추출한다 (www 제거)."""
+        """링크에서 도메인을 추출한다."""
         if not link:
             return ""
-
         try:
             hostname = (urlparse(str(link).strip()).hostname or "").strip().lower()
         except Exception:
             return ""
-
         if hostname.startswith("www."):
-            hostname = hostname[4:]
+            return hostname[4:]
         return hostname
 
-    def _resolve_source_name(self, article: Dict) -> str:
+    def _resolve_source_name(self, article: Dict[str, Any]) -> str:
         """출처명을 우선순위(source_name > link domain > 미상)로 결정한다."""
         source_name = str(article.get("source_name") or "").strip()
         if source_name:
             return source_name
-
         domain = self._extract_domain(article.get("link"))
         if domain:
             return domain
-
         return "미상"
 
-    def _build_hourly_distribution(self, articles: List[Dict]) -> Dict[int, int]:
-        """시간대별 기사 분포를 생성한다."""
-        hourly_counter = Counter()
+    def _build_hourly_distribution(self, articles: List[Dict[str, Any]]) -> Dict[int, int]:
+        """시간대별 기사 분포를 계산한다."""
+        counter: Counter[int] = Counter()
         for article in articles:
             write_date = article.get("write_date")
-            if write_date:
-                try:
-                    if isinstance(write_date, str):
-                        dt = datetime.fromisoformat(write_date)
-                    else:
-                        dt = write_date
-                    hourly_counter[dt.hour] += 1
-                except (ValueError, TypeError, AttributeError):
-                    pass
-        return dict(sorted(hourly_counter.items()))
+            if not write_date:
+                continue
+            try:
+                if isinstance(write_date, str):
+                    dt = datetime.fromisoformat(write_date.replace("Z", "+00:00"))
+                else:
+                    dt = write_date
+                counter[int(dt.hour)] += 1
+            except Exception:
+                continue
+        return dict(sorted(counter.items()))
 
-    def _build_source_counts(self, articles: List[Dict]) -> Dict[str, int]:
-        """출처별 기사 수를 생성한다."""
-        source_counter = Counter()
+    def _build_source_counts(self, articles: List[Dict[str, Any]]) -> Dict[str, int]:
+        """출처별 기사 수를 계산한다."""
+        counter: Counter[str] = Counter()
         for article in articles:
-            source_counter[self._resolve_source_name(article)] += 1
-        return dict(source_counter.most_common(10))
+            counter[self._resolve_source_name(article)] += 1
+        return dict(counter.most_common(10))
 
-    # ============================================================
-    # 데이터 수집
-    # ============================================================
+    def _compute_top_keywords(self, articles: List[Dict[str, Any]]) -> List[Tuple[str, int]]:
+        """당일 상위 키워드를 계산한다."""
+        keywords = extract_top_keywords(
+            articles=articles,
+            top_n=self._top_keyword_count,
+            min_df=self._keyword_min_df,
+            iter_keywords=self._iter_keywords,
+            tokenizer_mode=self._keyword_tokenizer_mode,
+            min_token_len=self._keyword_min_len,
+        )
+        if keywords:
+            return keywords
 
-    def collect_from_db(self, report_date: str) -> List[Dict]:
-        """PostgreSQL에서 해당 날짜의 기사를 조회한다.
+        fallback_counter: Counter[str] = Counter()
+        for article in articles:
+            for keyword in self._iter_keywords(article):
+                fallback_counter[keyword] += 1
+        return fallback_counter.most_common(self._top_keyword_count)
 
-        Args:
-            report_date: 조회 날짜 (YYYY-MM-DD)
+    def _collect_baseline_articles(self, report_date: str) -> List[Dict[str, Any]]:
+        """기준일 이전 N일(기본 7일)의 기사 목록을 조회한다."""
+        base_date = datetime.strptime(report_date, "%Y-%m-%d").date()
+        start_date = base_date - timedelta(days=self.TREND_BASELINE_DAYS)
+        end_date = base_date - timedelta(days=1)
+        if start_date > end_date:
+            return []
 
-        Returns:
-            기사 딕셔너리 리스트
-        """
         conn = self._get_db_connection()
         try:
-            cursor = conn.cursor()
-            cursor.execute(
-                """
-                SELECT a.title, a.content, a.writer, a.write_date,
-                       c.code AS category, s.name AS source_name
-                FROM mynews_article a
-                LEFT JOIN mynews_category c ON a.category_id = c.id
-                LEFT JOIN mynews_source s ON a.source_id = s.id
-                WHERE a.write_date::date = %s
-                  AND a.deleted_at IS NULL
-                ORDER BY a.write_date
-                """,
-                (report_date,),
-            )
-
-            columns = ["title", "content", "writer", "write_date", "category", "source_name"]
-            rows = cursor.fetchall()
-            cursor.close()
-
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        a.title,
+                        a.content,
+                        a.writer,
+                        a.write_date,
+                        a.url AS link,
+                        c.code AS category,
+                        s.name AS source_name
+                    FROM mynews_article a
+                    LEFT JOIN mynews_category c ON a.category_id = c.id
+                    LEFT JOIN mynews_source s ON a.source_id = s.id
+                    WHERE a.write_date::date BETWEEN %s AND %s
+                      AND a.deleted_at IS NULL
+                    ORDER BY a.write_date
+                    """,
+                    (start_date.strftime("%Y-%m-%d"), end_date.strftime("%Y-%m-%d")),
+                )
+                rows = cursor.fetchall()
+            columns = [
+                "title",
+                "content",
+                "writer",
+                "write_date",
+                "link",
+                "category",
+                "source_name",
+            ]
             return [dict(zip(columns, row)) for row in rows]
         finally:
             conn.close()
 
-    def collect_from_hdfs(self, report_date: str) -> List[Dict]:
-        """HDFS에서 해당 날짜의 기사를 수집한다.
+    def _compute_trend_keywords(
+        self,
+        articles: List[Dict[str, Any]],
+        report_date: str,
+        top_keywords: List[Tuple[str, int]],
+    ) -> List[Tuple[str, int]]:
+        """기준일 이전 7일 대비 상승한 추세 키워드를 계산한다."""
+        if not articles:
+            return []
+        try:
+            baseline_articles = self._collect_baseline_articles(report_date)
+        except Exception as exc:
+            logger.warning("추세 키워드 baseline 조회 실패, top_keywords fallback 사용: %s", exc)
+            return top_keywords
 
-        Args:
-            report_date: 조회 날짜 (YYYY-MM-DD)
+        if not baseline_articles:
+            return top_keywords
 
-        Returns:
-            기사 딕셔너리 리스트
-        """
+        trend_keywords = extract_trending_keywords(
+            articles=articles,
+            baseline_articles=baseline_articles,
+            top_n=self._top_keyword_count,
+            min_df=self._keyword_min_df,
+            baseline_days=self.TREND_BASELINE_DAYS,
+            iter_keywords=self._iter_keywords,
+            tokenizer_mode=self._keyword_tokenizer_mode,
+            min_token_len=self._keyword_min_len,
+        )
+        if trend_keywords:
+            return trend_keywords
+        return top_keywords
+
+    def collect_from_db(self, report_date: str) -> List[Dict[str, Any]]:
+        """PostgreSQL에서 특정 날짜 기사 목록을 조회한다."""
+        conn = self._get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        a.title,
+                        a.content,
+                        a.writer,
+                        a.write_date,
+                        a.url AS link,
+                        c.code AS category,
+                        s.name AS source_name
+                    FROM mynews_article a
+                    LEFT JOIN mynews_category c ON a.category_id = c.id
+                    LEFT JOIN mynews_source s ON a.source_id = s.id
+                    WHERE a.write_date::date = %s
+                      AND a.deleted_at IS NULL
+                    ORDER BY a.write_date
+                    """,
+                    (report_date,),
+                )
+                rows = cursor.fetchall()
+            columns = [
+                "title",
+                "content",
+                "writer",
+                "write_date",
+                "link",
+                "category",
+                "source_name",
+            ]
+            return [dict(zip(columns, row)) for row in rows]
+        finally:
+            conn.close()
+
+    def collect_from_hdfs(self, report_date: str) -> List[Dict[str, Any]]:
+        """HDFS에서 특정 날짜 기사 목록을 조회한다."""
         try:
             from hdfs import InsecureClient
         except ImportError:
-            raise RuntimeError("hdfs 패키지가 필요합니다: pip install hdfs")
+            raise RuntimeError("hdfs 패키지가 필요합니다.")
 
         client = InsecureClient(self._hdfs_url, user=self._hdfs_user)
-        articles = []
-
         date_prefix = report_date.replace("-", "")
+        articles: List[Dict[str, Any]] = []
 
         try:
             files = client.list(self._hdfs_base_path)
-        except Exception as e:
-            logger.warning("HDFS 디렉토리 목록 조회 실패: %s", e)
+        except Exception as exc:
+            logger.warning("HDFS 경로 목록 조회 실패: %s", exc)
             return []
 
         for filename in files:
             if not filename.startswith(date_prefix):
                 continue
-
-            filepath = self._hdfs_base_path + filename
+            path = self._hdfs_base_path + filename
             try:
-                with client.read(filepath, encoding="utf-8") as reader:
-                    data = json.loads(reader.read())
-                    articles.append(data)
-            except Exception as e:
-                logger.warning("HDFS 파일 읽기 실패 (%s): %s", filename, e)
+                with client.read(path, encoding="utf-8") as reader:
+                    articles.append(json.loads(reader.read()))
+            except Exception as exc:
+                logger.warning("HDFS 파일 읽기 실패(%s): %s", filename, exc)
 
         return articles
 
-    # ============================================================
-    # 분석
-    # ============================================================
-
-    def analyze(self, articles: List[Dict], report_date: str) -> DailyReport:
-        """기사 목록을 분석하여 리포트를 생성한다.
-
-        Args:
-            articles: 기사 딕셔너리 리스트
-            report_date: 리포트 날짜
-
-        Returns:
-            DailyReport 인스턴스
-        """
+    def analyze(self, articles: List[Dict[str, Any]], report_date: str) -> DailyReport:
+        """Python 경로로 리포트를 생성한다."""
         report = DailyReport(report_date)
         report.total_articles = len(articles)
-
         if not articles:
             return report
 
-        # 카테고리별 기사 수
-        category_counter = Counter()
+        category_counter: Counter[str] = Counter()
         for article in articles:
-            cat = article.get("category") or "미분류"
-            category_counter[cat] += 1
+            category = str(article.get("category") or "미분류").strip()
+            category_counter[category] += 1
         report.category_counts = dict(category_counter.most_common())
 
-        # 키워드 빈도 분석
-        keyword_counter = Counter()
-        for article in articles:
-            for keyword in self._iter_keywords(article):
-                keyword_counter[keyword] += 1
-
-        report.top_keywords = keyword_counter.most_common(self.TOP_KEYWORD_COUNT)
+        top_keywords = self._compute_top_keywords(articles)
+        report.top_keywords = top_keywords
+        report.trend_keywords = self._compute_trend_keywords(articles, report_date, top_keywords)
 
         report.hourly_distribution = self._build_hourly_distribution(articles)
         report.source_counts = self._build_source_counts(articles)
-
         return report
 
-    def analyze_with_spark(self, articles: List[Dict], report_date: str) -> DailyReport:
-        """Spark DataFrame으로 분석하여 리포트를 생성한다.
-
-        Args:
-            articles: 기사 딕셔너리 리스트
-            report_date: 리포트 날짜
-
-        Returns:
-            DailyReport 인스턴스
-        """
+    def analyze_with_spark(self, articles: List[Dict[str, Any]], report_date: str) -> DailyReport:
+        """Spark 경로로 리포트를 생성한다."""
         report = DailyReport(report_date)
         report.total_articles = len(articles)
-
         if not articles:
             return report
 
         spark = self._get_spark()
         df = spark.createDataFrame(articles)
-
-        # 카테고리별 기사 수
-        cat_rows = (
+        category_rows = (
             df.groupBy("category")
             .agg(count("*").alias("cnt"))
             .orderBy(desc("cnt"))
             .collect()
         )
         report.category_counts = {
-            (row["category"] or "미분류"): row["cnt"] for row in cat_rows
+            str(row["category"] or "미분류"): int(row["cnt"])
+            for row in category_rows
         }
 
-        # 키워드 분석 (keywords 컬럼이 있는 경우)
-        if "keywords" in df.columns:
-            try:
-                kw_dtype = dict(df.dtypes).get("keywords", "")
-                if kw_dtype.startswith("array"):
-                    kw_df = df.select(explode(col("keywords")).alias("keyword"))
-                else:
-                    kw_df = df.withColumn(
-                        "parsed_keywords",
-                        from_json(col("keywords").cast("string"), ArrayType(StringType())),
-                    ).select(explode("parsed_keywords").alias("keyword"))
-
-                kw_rows = (
-                    kw_df.groupBy("keyword")
-                    .agg(count("*").alias("cnt"))
-                    .orderBy(desc("cnt"))
-                    .limit(self.TOP_KEYWORD_COUNT)
-                    .collect()
-                )
-                report.top_keywords = [(row["keyword"], row["cnt"]) for row in kw_rows]
-            except Exception as e:
-                logger.warning("Spark 키워드 분석 실패, Python fallback 사용: %s", e)
-                # Python fallback
-                keyword_counter = Counter()
-                for article in articles:
-                    for keyword in self._iter_keywords(article):
-                        keyword_counter[keyword] += 1
-                report.top_keywords = keyword_counter.most_common(self.TOP_KEYWORD_COUNT)
+        top_keywords = self._compute_top_keywords(articles)
+        report.top_keywords = top_keywords
+        report.trend_keywords = self._compute_trend_keywords(articles, report_date, top_keywords)
 
         report.hourly_distribution = self._build_hourly_distribution(articles)
         report.source_counts = self._build_source_counts(articles)
-
         return report
 
-    # ============================================================
-    # 시각화
-    # ============================================================
+    def save_to_db(self, report: DailyReport) -> None:
+        """일일 리포트를 DB에 upsert한다."""
+        if Json is None:
+            raise RuntimeError("psycopg2-binary 패키지가 필요합니다.")
 
-    def generate_chart(self, report: DailyReport, output_path: str) -> bool:
-        """리포트를 PDF 차트로 생성한다.
-
-        Args:
-            report: 분석된 DailyReport
-            output_path: PDF 저장 경로
-
-        Returns:
-            생성 성공 여부
-        """
-        if plt is None:
-            logger.warning("matplotlib 미설치, 차트 생성 생략")
-            return False
-
-        if not report.top_keywords:
-            logger.info("키워드 데이터 없음, 차트 생성 생략")
-            return False
-
+        conn = self._get_db_connection()
         try:
-            fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO mynews_daily_report_snapshot
+                    (report_date, payload, analysis_engine, total_articles, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, NOW(), NOW())
+                    ON CONFLICT (report_date)
+                    DO UPDATE SET
+                        payload = EXCLUDED.payload,
+                        analysis_engine = EXCLUDED.analysis_engine,
+                        total_articles = EXCLUDED.total_articles,
+                        updated_at = NOW()
+                    """,
+                    (
+                        report.report_date,
+                        Json(report.to_dict()),
+                        report.analysis_engine,
+                        report.total_articles,
+                    ),
+                )
+            conn.commit()
+        finally:
+            conn.close()
 
-            # 1. 키워드 Top 10 바 차트
-            keywords = [kw for kw, _ in report.top_keywords]
-            counts = [c for _, c in report.top_keywords]
-
-            ax1 = axes[0]
-            ax1.barh(keywords[::-1], counts[::-1], color="#4A90D9")
-            ax1.set_title(f"Top {len(keywords)} Keywords ({report.report_date})")
-            ax1.set_xlabel("Count")
-
-            # 2. 카테고리 파이 차트
-            ax2 = axes[1]
-            if report.category_counts:
-                labels = list(report.category_counts.keys())[:8]
-                sizes = [report.category_counts[k] for k in labels]
-                ax2.pie(sizes, labels=labels, autopct="%1.1f%%", startangle=90)
-                ax2.set_title(f"Category Distribution ({report.report_date})")
-            else:
-                ax2.text(0.5, 0.5, "No Data", ha="center", va="center")
-                ax2.set_title("Category Distribution")
-
-            fig.suptitle(
-                f"Daily News Report — {report.report_date}\n"
-                f"Total Articles: {report.total_articles}",
-                fontsize=14, fontweight="bold",
-            )
-            plt.tight_layout()
-
-            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-            fig.savefig(output_path, format="pdf", bbox_inches="tight")
-            plt.close(fig)
-
-            logger.info("차트 생성 완료: %s", output_path)
-            return True
-
-        except Exception as e:
-            logger.error("차트 생성 실패: %s", e)
-            return False
-
-    # ============================================================
-    # 실행
-    # ============================================================
+    def export_json_file(self, report: DailyReport) -> Path:
+        """요청 시 리포트 JSON 파일을 추가로 저장한다."""
+        output_dir = Path(self._output_dir or "")
+        output_dir.mkdir(parents=True, exist_ok=True)
+        json_path = output_dir / f"report_{report.report_date}.json"
+        json_path.write_text(report.to_json(), encoding="utf-8")
+        logger.info("JSON 리포트 파일 저장: %s", json_path)
+        return json_path
 
     def run(
         self,
@@ -509,31 +437,14 @@ class DailyReportGenerator:
         use_spark: bool = False,
         dry_run: bool = False,
     ) -> DailyReport:
-        """리포트 생성 배치를 실행한다.
-
-        Args:
-            report_date: 분석 대상 날짜 (기본: 어제)
-            use_db: True면 PostgreSQL에서 데이터 조회
-            use_spark: True면 Spark DataFrame으로 분석
-            dry_run: True면 저장 없이 출력만
-
-        Returns:
-            DailyReport 인스턴스
-        """
+        """일일 리포트 배치를 실행한다."""
         if not report_date:
             report_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
 
         logger.info("일간 리포트 생성 시작 (날짜: %s, DB모드: %s)", report_date, use_db)
-
-        # 데이터 수집
-        if use_db:
-            articles = self.collect_from_db(report_date)
-        else:
-            articles = self.collect_from_hdfs(report_date)
-
+        articles = self.collect_from_db(report_date) if use_db else self.collect_from_hdfs(report_date)
         logger.info("수집된 기사: %d건", len(articles))
 
-        # 분석
         analysis_engine = "python"
         if use_spark:
             if SparkSession is None:
@@ -543,61 +454,55 @@ class DailyReportGenerator:
                 try:
                     report = self.analyze_with_spark(articles, report_date)
                     analysis_engine = "spark"
-                except Exception as e:
-                    logger.warning("Spark 분석 실패, Python fallback 사용: %s", e)
+                except Exception as exc:
+                    logger.warning("Spark 분석 실패, Python fallback 사용: %s", exc)
                     report = self.analyze(articles, report_date)
         else:
             report = self.analyze(articles, report_date)
-        report.analysis_engine = analysis_engine
 
-        # 출력
+        report.analysis_engine = analysis_engine
         logger.info("분석 결과:")
         logger.info("  분석 엔진: %s", report.analysis_engine)
         logger.info("  전체 기사: %d건", report.total_articles)
         logger.info("  카테고리: %s", report.category_counts)
-        logger.info("  키워드 Top %d: %s", len(report.top_keywords), report.top_keywords)
+        logger.info("  상위 키워드: %s", report.top_keywords)
+        logger.info("  추세 키워드: %s", report.trend_keywords)
         logger.info("  시간대 분포: %s", report.hourly_distribution)
 
         if dry_run:
             logger.info("[DRY-RUN] 저장 생략")
             return report
 
-        # JSON 리포트 저장
-        output_dir = Path(self._output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
+        self.save_to_db(report)
+        logger.info("DB 리포트 저장 완료: %s", report.report_date)
 
-        json_path = output_dir / f"report_{report_date}.json"
-        json_path.write_text(report.to_json(), encoding="utf-8")
-        logger.info("JSON 리포트 저장: %s", json_path)
-
-        # PDF 차트 생성
-        pdf_path = output_dir / f"report_{report_date}.pdf"
-        self.generate_chart(report, str(pdf_path))
+        if self._output_dir:
+            self.export_json_file(report)
 
         return report
 
-    def close(self):
+    def close(self) -> None:
         """리소스를 정리한다."""
         if self._spark:
             self._spark.stop()
             self._spark = None
 
 
-# ============================================================
-# CLI 엔트리포인트
-# ============================================================
-
-
-def main():
-    """커맨드라인 실행 엔트리포인트."""
+def main() -> None:
+    """CLI 엔트리포인트."""
     import config
 
-    parser = argparse.ArgumentParser(description="Spark 일간 뉴스 분석 리포트")
-    parser.add_argument("--date", type=str, default=None, help="분석 날짜 (YYYY-MM-DD, 기본: 어제)")
-    parser.add_argument("--output-dir", type=str, default="./daily_reports", help="출력 디렉토리")
-    parser.add_argument("--use-db", action="store_true", help="PostgreSQL에서 데이터 조회")
-    parser.add_argument("--use-spark", action="store_true", help="Spark로 분석")
-    parser.add_argument("--dry-run", action="store_true", help="저장 없이 출력만")
+    parser = argparse.ArgumentParser(description="Spark 일일 뉴스 분석 리포트")
+    parser.add_argument("--date", type=str, default=None, help="분석 날짜 (YYYY-MM-DD)")
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="",
+        help="선택 출력 디렉토리(지정 시 JSON 파일도 저장)",
+    )
+    parser.add_argument("--use-db", action="store_true", help="PostgreSQL에서 기사 조회")
+    parser.add_argument("--use-spark", action="store_true", help="Spark 분석 경로 사용")
+    parser.add_argument("--dry-run", action="store_true", help="저장 없이 로그만 출력")
     args = parser.parse_args()
 
     db_config = {
@@ -612,9 +517,8 @@ def main():
         hdfs_url=config.HDFS_URL,
         hdfs_user=config.HDFS_USER,
         db_config=db_config,
-        output_dir=args.output_dir,
+        output_dir=args.output_dir or None,
     )
-
     try:
         generator.run(
             report_date=args.date,
