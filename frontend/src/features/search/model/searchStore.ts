@@ -116,7 +116,8 @@ export const useSearchStore = defineStore("search", () => {
 
     try {
       const baseURL =
-        import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+        import.meta.env.VITE_API_BASE_URL ||
+        (import.meta.env.PROD ? "/api/v1" : "http://localhost:8000");
       const response = await fetch(`${baseURL}/chat/messages`, {
         method: "POST",
         headers: {
@@ -151,7 +152,7 @@ export const useSearchStore = defineStore("search", () => {
 
       while (true) {
         const { done, value } = await reader.read();
-        
+
         // Reset timeout on data reception
         resetTimeout();
 
@@ -198,23 +199,23 @@ export const useSearchStore = defineStore("search", () => {
       // Flush remaining buffer
       buffer += decoder.decode();
       if (buffer.trim() && !isCompleted) {
-          const lines = buffer.split("\n");
-          for (const rawLine of lines) {
-             const line = rawLine.trim();
-             if (!line) continue;
-             if (line.startsWith("event:")) {
-                 eventName = line.slice(6).trim();
-                 continue;
-             }
-             if (line.startsWith("data:")) {
-                 const payload = line.slice(5).trim();
-                 const doneEvent = handleStreamEvent(eventName, payload, requestId);
-                 if (doneEvent) {
-                     isCompleted = true;
-                     break;
-                 }
-             }
+        const lines = buffer.split("\n");
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+          if (line.startsWith("event:")) {
+            eventName = line.slice(6).trim();
+            continue;
           }
+          if (line.startsWith("data:")) {
+            const payload = line.slice(5).trim();
+            const doneEvent = handleStreamEvent(eventName, payload, requestId);
+            if (doneEvent) {
+              isCompleted = true;
+              break;
+            }
+          }
+        }
       }
 
       if (!isCompleted) {

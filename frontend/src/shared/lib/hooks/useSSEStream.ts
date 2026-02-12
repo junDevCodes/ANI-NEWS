@@ -73,7 +73,9 @@ export function useSSEStream() {
     }, timeoutMs);
 
     try {
-      const baseURL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+      const baseURL =
+        import.meta.env.VITE_API_BASE_URL ||
+        (import.meta.env.PROD ? "/api/v1" : "http://localhost:8000");
       const fullUrl = url.startsWith("http")
         ? url
         : `${baseURL.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
@@ -92,9 +94,9 @@ export function useSSEStream() {
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
-      
+
       if (!response.body) {
-         throw new Error("스트림 응답을 읽을 수 없습니다.");
+        throw new Error("스트림 응답을 읽을 수 없습니다.");
       }
 
       const reader = response.body.getReader();
