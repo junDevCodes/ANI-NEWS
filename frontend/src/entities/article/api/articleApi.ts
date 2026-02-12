@@ -82,6 +82,20 @@ export async function fetchArticleLikeStatus(articleId: number) {
   return response.data;
 }
 
+/** 기사 AI 요약 생성 */
+export async function summarizeArticle(articleId: number) {
+  const response = await apiClient.post(`/articles/${articleId}/summarize`);
+  return response.data;
+}
+
+/** 기사 AI 요약 일괄 생성 (백그라운드, fire-and-forget) */
+export function batchSummarizeArticles(articleIds: number[]): void {
+  if (articleIds.length === 0) return;
+  apiClient
+    .post("/articles/batch-summarize", { article_ids: articleIds })
+    .catch(() => {});
+}
+
 /** 기사 관련 종목 조회 */
 export async function fetchArticleStocks(articleId: number) {
   const response = await apiClient.get(`/articles/${articleId}/stocks`);

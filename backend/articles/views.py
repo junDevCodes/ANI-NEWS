@@ -17,6 +17,7 @@ from articles.serializers import (
 )
 from articles.services.recommendation_service import RecommendationService
 from articles.services.search_service import SearchService
+from articles.services.summarize_service import SummarizeService
 from common.cache import (
     TTL_ARTICLE_LIST,
     TTL_RECOMMENDATION,
@@ -400,6 +401,65 @@ class ArticleStockView(APIView):
         except Exception:
             logger.warning("관련 종목 조회 실패", exc_info=True)
         return success_response(data={"article_id": article.id, "stocks": stocks}, request=request)
+
+
+@extend_schema_view(post=extend_schema(tags=["articles"], summary="기사 AI 요약 생성"))
+class ArticleSummarizeView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, article_id):
+        Article = _get_article_model()
+        article = _get_active_article_or_raise(Article, article_id)
+        summary = SummarizeService().summarize(article)
+        if summary is None:
+            return error_response(
+                code="SUMMARY_UNAVAILABLE",
+                message="요약 생성 불가",
+                status_code=503,
+                request=request,
+            )
+        return success_response(data={"ai_summary": summary}, request=request)
+
+
+@extend_schema_view(post=extend_schema(tags=["articles"], summary="기사 AI 요약 일괄 생성 (백그라운드)"))
+class ArticleBatchSummarizeView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        article_ids = request.data.get("article_ids", [])
+        if not isinstance(article_ids, list) or len(article_ids) == 0:
+            return error_response(
+                code="INVALID_REQUEST",
+                message="article_ids 배열이 필요합니다.",
+                status_code=400,
+                request=request,
+            )
+        # 최대 20개로 제한
+        article_ids = article_ids[:20]
+
+        import threading
+
+        def _summarize_batch(ids):
+            Article = _get_article_model()
+            svc = SummarizeService()
+            qs = Article.objects
+            if hasattr(Article, "deleted_at"):
+                qs = qs.filter(deleted_at__isnull=True)
+            for aid in ids:
+                try:
+                    article = qs.filter(id=aid).first()
+                    if article and not article.ai_summary:
+                        svc.summarize(article)
+                except Exception:
+                    logger.warning("배치 요약 실패: article_id=%s", aid, exc_info=True)
+
+        threading.Thread(target=_summarize_batch, args=(article_ids,), daemon=True).start()
+
+        return success_response(
+            data={"queued": len(article_ids)},
+            status_code=202,
+            request=request,
+        )
 
 
 def _format_field_errors(errors):

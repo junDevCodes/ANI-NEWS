@@ -196,6 +196,7 @@ class ArticleDetailSerializer(ArticleListSerializer):
         attrs = super().get_attributes(obj)
         attrs['content'] = obj.content
         attrs['original_url'] = getattr(obj, 'url', '')
+        attrs['ai_summary'] = getattr(obj, 'ai_summary', None)
         return attrs
 
     def get_relationships(self, obj):
