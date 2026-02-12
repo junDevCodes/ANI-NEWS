@@ -1,7 +1,7 @@
 // ============================================================
 // ANI News Intelligence - 모노레포 CD 파이프라인
 // Harbor Registry: http://i14m104.p.ssafy.io:8088
-// 배포: docker-compose.harbor.yml + docker-compose.prod.yml
+// 배포: docker-compose.yml + docker-compose.prod.yml
 // Git Push → 변경 감지 → 선택적 빌드/리로드 → Harbor Push → 배포
 // ============================================================
 //
@@ -40,8 +40,8 @@ pipeline {
         // 호스트의 이 경로 기준으로 해석되어야 하므로 여기서 실행해야 함
         DEPLOY_DIR = '/home/ubuntu/SSAFY_2nd_Semester_1_PJT'
 
-        // docker compose (운영: harbor + prod만 사용, DEPLOY_DIR에서 실행)
-        COMPOSE_CMD = "cd ${DEPLOY_DIR} && docker compose -f docker-compose.harbor.yml -f docker-compose.prod.yml"
+        // docker compose (운영: base + prod 사용, DEPLOY_DIR에서 실행)
+        COMPOSE_CMD = "cd ${DEPLOY_DIR} && docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 
         // 배포 프로필 (cicd 제외 - Jenkins가 자기 자신을 재배포하면 안됨)
         DEPLOY_PROFILES = '--profile core --profile pipeline --profile monitoring'
@@ -116,7 +116,7 @@ pipeline {
                         find ${DEPLOY_DIR} -name '*.pyc' -delete 2>/dev/null || true
 
                         echo "✅ 동기화 완료: ${DEPLOY_DIR}"
-                        ls -la ${DEPLOY_DIR}/docker-compose.harbor.yml
+                        ls -la ${DEPLOY_DIR}/docker-compose.yml
                         ls -la ${DEPLOY_DIR}/docker-compose.prod.yml
                     """
                 }
@@ -167,7 +167,7 @@ pipeline {
                     // 전체 재배포 조건: compose 파일 자체 변경
                     // ─────────────────────────────────────
                     if (changedFiles.contains('all') ||
-                        changedFiles.contains('docker-compose.harbor.yml') ||
+                        changedFiles.contains('docker-compose.yml') ||
                         changedFiles.contains('docker-compose.prod.yml')) {
 
                         echo '⚠️ Compose 파일 변경 → 전체 재배포'
