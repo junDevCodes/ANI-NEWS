@@ -9,13 +9,71 @@ import {
   fetchAdminUserStats,
   fetchAdminContentStats,
   fetchAdminSystemStatus,
-} from "@/entities/admin-stats";
+  // fetchAdminDashboard,
+} from "../api/adminStatsApi";
 import type {
   AdminOverview,
   AdminUserStats,
   AdminContentStats,
   AdminSystemStatus,
-} from "@/entities/admin-stats";
+  AdminDashboardData,
+} from "./types";
+
+// 초기값 / Fallback Mock Data
+const defaultDashboardData: AdminDashboardData = {
+  report_date: new Date().toISOString().split("T")[0],
+  total_articles: 0,
+  analysis_engine: "spark",
+  category_counts: {},
+  top_keywords: [],
+  trend_keywords: [],
+  hourly_distribution: {},
+  source_counts: {},
+};
+
+const mockDashboardData: AdminDashboardData = {
+  "report_date": "2025-10-10",
+  "total_articles": 100,
+  "analysis_engine": "spark",
+  "category_counts": {
+    "politics": 58,
+    "economy": 21,
+    "society": 10,
+    "lifestyle": 5,
+    "IT_science": 3,
+    "industry": 3
+  },
+  "top_keywords": [
+    { "keyword": "노벨평화상", "count": 17 },
+    { "keyword": "마차도", "count": 14 },
+    { "keyword": "베네수엘라", "count": 9 },
+    { "keyword": "순매수", "count": 7 },
+    { "keyword": "외국인", "count": 7 },
+    { "keyword": "트럼프", "count": 7 },
+    { "keyword": "거래소", "count": 6 },
+    { "keyword": "기관", "count": 6 },
+    { "keyword": "지도자", "count": 6 },
+    { "keyword": "코스닥", "count": 6 }
+  ],
+  "trend_keywords": [
+    { "keyword": "노벨평화상", "count": 17 },
+    { "keyword": "마차도", "count": 14 },
+    { "keyword": "베네수엘라", "count": 9 },
+    { "keyword": "순매수", "count": 7 },
+    { "keyword": "외국인", "count": 7 },
+    { "keyword": "트럼프", "count": 7 },
+    { "keyword": "거래소", "count": 6 },
+    { "keyword": "기관", "count": 6 },
+    { "keyword": "지도자", "count": 6 },
+    { "keyword": "코스닥", "count": 6 }
+  ],
+  "hourly_distribution": {
+    "17": 2, "18": 45, "19": 17, "20": 18, "21": 7, "22": 2, "23": 9
+  },
+  "source_counts": {
+    "한국경제TV": 100
+  }
+};
 
 export const useAdminStatsStore = defineStore("adminStats", () => {
   // ── 상태 ──
@@ -24,6 +82,7 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
   const userStats = ref<AdminUserStats | null>(null);
   const contentStats = ref<AdminContentStats | null>(null);
   const systemStatus = ref<AdminSystemStatus | null>(null);
+  const dashboardData = ref<AdminDashboardData>(defaultDashboardData);
 
   const isLoading = ref(false);
   const error = ref<string | null>(null);
@@ -104,12 +163,31 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
     }
   }
 
+  /** 대시보드 데이터 로드 */
+  async function fetchDashboard() {
+    isLoading.value = true;
+    error.value = null;
+
+    try {
+      // const data = await fetchAdminDashboard();
+      dashboardData.value = mockDashboardData;
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : "데이터 로드 실패";
+      console.error(err);
+      // Fallback to mock data on error (optional, but good for dev if API is not ready)
+      // dashboardData.value = mockDashboardData; 
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
   return {
     // 상태
     overview,
     userStats,
     contentStats,
     systemStatus,
+    dashboardData,
     isLoading,
     error,
     selectedPeriod,
@@ -121,5 +199,6 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
     // 액션
     fetchAll,
     changePeriod,
+    fetchDashboard,
   };
 });

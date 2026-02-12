@@ -1,1 +1,9 @@
-export { useAdminStatsStore } from "./model/adminStatsStore";
+export { default as UserTrendsChart } from "./ui/UserTrendsChart.vue";
+export { default as CategoryDistributionChart } from "./ui/CategoryDistributionChart.vue";
+export { default as TopArticlesList } from "./ui/TopArticlesList.vue";
+export { default as SystemStatusWidget } from "./ui/SystemStatusWidget.vue";
+export { default as KpiCardGrid } from "./ui/KpiCardGrid.vue";
+export { default as NewsKeywordsChart } from "./ui/NewsKeywordsChart.vue";
+export { default as HourlyActivityChart } from "./ui/HourlyActivityChart.vue";
+export { default as SourceDistributionChart } from "./ui/SourceDistributionChart.vue";
+export { default as TotalArticlesCard } from "./ui/TotalArticlesCard.vue";
