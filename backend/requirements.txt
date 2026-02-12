@@ -8,7 +8,7 @@ psycopg2-binary==2.9.10
 pgvector==0.3.6
 elasticsearch==8.17.1
 openai==1.52.2
-httpx<0.28
+httpx==0.27.2
 google-generativeai>=0.8.0
 tiktoken==0.8.0
 requests==2.32.3
