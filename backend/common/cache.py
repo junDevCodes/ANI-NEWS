@@ -221,6 +221,23 @@ def invalidate_market_caches():
     logger.debug("시장 캐시 무효화 완료 (version=%d)", new_version)
 
 
+def invalidate_admin_stats_caches():
+    """
+    관리자 통계 캐시를 버전 증가로 무효화합니다.
+
+    aggregate_stats 커맨드 실행 후 호출하여 관리자 대시보드 캐시를
+    갱신합니다. 또한 직접 키 삭제도 수행합니다.
+    """
+    new_version = _bump_version("admin_stats")
+    logger.debug("관리자 통계 캐시 무효화 완료 (version=%d)", new_version)
+    # 직접 키 삭제 (TTL 내 잔존 방지)
+    for key in [
+        "ani:admin:overview",
+        "ani:admin:system",
+    ]:
+        cache_delete(key)
+
+
 def invalidate_analytics_caches():
     """
     분석 통계 캐시를 버전 증가로 무효화합니다.
