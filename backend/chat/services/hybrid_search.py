@@ -168,8 +168,11 @@ class HybridSearchService:
                     logger.warning("ES 벡터 검색 실패", exc_info=True)
                     self._last_search_meta["vector_failed"] = True
 
-        # 텍스트 검색이 실패했더라도 벡터 결과가 있으면 가용성 우선으로 fallback 제공
-        if self._last_search_meta["text_failed"] and knn_results:
+        # 텍스트 검색이 실패했거나 결과가 없고 벡터 결과만 있는 경우 안내 메시지 제공
+        if (
+            self._last_search_meta["text_failed"]
+            or (query_text and not text_results)
+        ) and knn_results:
             self._last_search_meta["used_vector_fallback"] = True
             self._last_search_meta["notice_message"] = self.VECTOR_FALLBACK_NOTICE
 

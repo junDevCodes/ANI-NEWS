@@ -295,6 +295,49 @@ class HybridSearchIntegrationTest(TestCase):
     @patch.object(HybridSearchService, "_generate_query_embedding")
     @patch.object(HybridSearchService, "_search_knn")
     @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_결과_없고_벡터만_있으면_notice를_설정한다(self, mock_text, mock_knn, mock_embed):
+        """텍스트 검색이 0건이어도 벡터 결과가 있으면 fallback 안내를 설정해야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.return_value = []
+        mock_knn.return_value = [
+            _make_es_hit("v2", "유사 기사", 0.88),
+        ]
+
+        results = self.service.search(keywords=["테스트"])
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].id, "v2")
+        meta = self.service.get_last_search_meta()
+        self.assertFalse(meta["text_failed"])
+        self.assertTrue(meta["used_vector_fallback"])
+        self.assertEqual(
+            meta["notice_message"],
+            HybridSearchService.VECTOR_FALLBACK_NOTICE,
+        )
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_결과가_있으면_notice를_설정하지_않는다(self, mock_text, mock_knn, mock_embed):
+        """텍스트 결과가 존재하면 벡터가 있어도 fallback 안내를 설정하지 않아야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.return_value = [
+            _make_es_hit("t1", "텍스트 기사", 10.0),
+        ]
+        mock_knn.return_value = [
+            _make_es_hit("v3", "유사 기사", 0.87),
+        ]
+
+        results = self.service.search(keywords=["테스트"])
+
+        self.assertTrue(len(results) > 0)
+        meta = self.service.get_last_search_meta()
+        self.assertFalse(meta["used_vector_fallback"])
+        self.assertEqual(meta["notice_message"], "")
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
     def test_ES_텍스트_벡터_모두_실패_시_빈_결과_반환(self, mock_text, mock_knn, mock_embed):
         """텍스트/벡터 검색이 모두 실패하면 빈 리스트를 반환해야 한다."""
         mock_embed.return_value = [0.1] * 1536
