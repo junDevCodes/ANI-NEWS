@@ -140,14 +140,33 @@ $COMPOSE exec -T postgres bash -lc \
 
 ## 8. 관리자 일일 리포트 API 검증
 
-### 8-1. 단일 날짜 조회
+### 8-1. 비동기 생성 API 연동 변수 확인
+```bash
+$COMPOSE exec backend bash -lc "echo AIRFLOW_API_URL=\$AIRFLOW_API_URL && \
+ echo AIRFLOW_DAG_DAILY_REPORT_ID=\$AIRFLOW_DAG_DAILY_REPORT_ID && \
+ echo AIRFLOW_API_USERNAME=\$AIRFLOW_API_USERNAME"
+```
+
+### 8-2. 미생성 날짜 비동기 생성 요청
 ```bash
 ADMIN_TOKEN="<관리자_ACCESS_TOKEN>"
+curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"date":"2025-10-10","use_db":true}' \
+  "http://127.0.0.1:8000/api/v1/dashboard/admin/daily/generate"
+```
+
+성공 기준:
+- 최초 요청 시 `202 Accepted` + `data.status="queued"`
+- 같은 날짜 중복 요청 시 `200 OK` + `data.status="already_queued"`
+
+### 8-3. 단일 날짜 조회
+```bash
 curl -s -H "Authorization: Bearer $ADMIN_TOKEN" \
   "http://127.0.0.1:8000/api/v1/dashboard/admin/daily?date=2025-10-10"
 ```
 
-### 8-2. 프론트 병렬 요청 기준(date-1 / date / date+1)
+### 8-4. 프론트 병렬 요청 기준(date-1 / date / date+1)
 ```bash
 curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "http://127.0.0.1:8000/api/v1/dashboard/admin/daily?date=2025-10-09"
 curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "http://127.0.0.1:8000/api/v1/dashboard/admin/daily?date=2025-10-10"
@@ -196,4 +215,15 @@ $COMPOSE up -d --force-recreate backend
 ```bash
 $COMPOSE build airflow-webserver airflow-scheduler airflow-worker
 $COMPOSE up -d --force-recreate airflow-webserver airflow-scheduler airflow-worker
+```
+
+### 11-5. `AIRFLOW_TRIGGER_FAILED` 또는 `AIRFLOW_UNAVAILABLE`
+- 원인: backend에 Airflow API 환경변수가 누락됐거나, Airflow 웹서버 인증/접속 실패
+- 조치:
+```bash
+$COMPOSE exec backend bash -lc "echo AIRFLOW_API_URL=\$AIRFLOW_API_URL && \
+ echo AIRFLOW_DAG_DAILY_REPORT_ID=\$AIRFLOW_DAG_DAILY_REPORT_ID && \
+ echo AIRFLOW_API_USERNAME=\$AIRFLOW_API_USERNAME"
+$COMPOSE logs --tail=150 backend
+$COMPOSE logs --tail=150 airflow-webserver
 ```

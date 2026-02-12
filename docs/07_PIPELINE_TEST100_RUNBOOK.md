@@ -191,7 +191,19 @@ curl -s -H "Authorization: Bearer $ADMIN_TOKEN" \
   "http://localhost:8000/api/v1/dashboard/admin/daily?date=2025-10-10"
 ```
 
-### 11-2. 프론트 병렬 요청 기준(date-1 / date / date+1)
+### 11-2. 미생성 날짜 비동기 생성 요청
+```bash
+curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"date":"2025-10-10","use_db":true}' \
+  "http://localhost:8000/api/v1/dashboard/admin/daily/generate"
+```
+
+성공 기준:
+- 최초 요청 시 `202 Accepted` + `data.status="queued"`
+- 같은 날짜 중복 요청 시 `200 OK` + `data.status="already_queued"`
+
+### 11-3. 프론트 병렬 요청 기준(date-1 / date / date+1)
 ```bash
 curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "http://localhost:8000/api/v1/dashboard/admin/daily?date=2025-10-09"
 curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "http://localhost:8000/api/v1/dashboard/admin/daily?date=2025-10-10"
@@ -202,6 +214,14 @@ curl -s -H "Authorization: Bearer $ADMIN_TOKEN" "http://localhost:8000/api/v1/da
 - `success=true`
 - `data.exists=true|false`
 - 존재 날짜는 `data.report` JSON 반환, 미존재 날짜는 `report=null`
+
+### 11-4. Airflow 트리거 환경변수 점검(backend)
+```bash
+$COMPOSE exec backend bash -lc \
+  "echo AIRFLOW_API_URL=\$AIRFLOW_API_URL && \
+   echo AIRFLOW_DAG_DAILY_REPORT_ID=\$AIRFLOW_DAG_DAILY_REPORT_ID && \
+   echo AIRFLOW_API_USERNAME=\$AIRFLOW_API_USERNAME"
+```
 
 ## 12. 자주 나는 오류
 
@@ -230,4 +250,14 @@ $COMPOSE up -d --force-recreate backend
 ```bash
 $COMPOSE build airflow-webserver airflow-scheduler airflow-worker
 $COMPOSE up -d --force-recreate airflow-webserver airflow-scheduler airflow-worker
+```
+
+### 12-5. `AIRFLOW_TRIGGER_FAILED` 또는 `AIRFLOW_UNAVAILABLE`
+- 원인: backend에 Airflow API 환경변수가 누락되었거나 Airflow 인증 정보가 불일치
+- 조치:
+```bash
+$COMPOSE exec backend bash -lc \
+  "echo AIRFLOW_API_URL=\$AIRFLOW_API_URL && \
+   echo AIRFLOW_DAG_DAILY_REPORT_ID=\$AIRFLOW_DAG_DAILY_REPORT_ID && \
+   echo AIRFLOW_API_USERNAME=\$AIRFLOW_API_USERNAME"
 ```
