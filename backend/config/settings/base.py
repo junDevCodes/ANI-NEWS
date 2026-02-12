@@ -327,6 +327,11 @@ PASSWORD_HISTORY_COUNT = int(os.getenv("PASSWORD_HISTORY_COUNT", "5"))
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_ADMIN_EMAILS = [
+    email.strip().lower()
+    for email in os.getenv("GOOGLE_ADMIN_EMAILS", "").split(",")
+    if email.strip()
+]
 
 # ============================================================
 # LLM/Embedding 설정
