@@ -341,6 +341,12 @@ AIRFLOW_API_URL = os.getenv("AIRFLOW_API_URL", "http://airflow-webserver:8080")
 AIRFLOW_API_USERNAME = os.getenv("AIRFLOW_API_USERNAME", "admin")
 AIRFLOW_API_PASSWORD = os.getenv("AIRFLOW_API_PASSWORD", "admin")
 AIRFLOW_DAG_DAILY_REPORT_ID = os.getenv("AIRFLOW_DAG_DAILY_REPORT_ID", "daily_report_dag")
+AIRFLOW_DAG_REPORT_GENERATE_ID = os.getenv("AIRFLOW_DAG_REPORT_GENERATE_ID", "report_generate_dag")
+AIRFLOW_DAG_REPORT_MISSING_SCAN_ID = os.getenv(
+    "AIRFLOW_DAG_REPORT_MISSING_SCAN_ID",
+    "report_missing_scan_dag",
+)
+REPORT_MISSING_SCAN_DAYS = int(os.getenv("REPORT_MISSING_SCAN_DAYS", "30"))
 
 # ============================================================
 # LLM/Embedding 설정

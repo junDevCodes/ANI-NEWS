@@ -9,6 +9,8 @@ from django.db.models import Avg, Case, Count, F, IntegerField, Prefetch, When
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
+from common.url_utils import canonicalize_url
+
 try:
     from pgvector.django import CosineDistance, VectorField
 except Exception:  # pragma: no cover
@@ -70,6 +72,13 @@ class Article(models.Model):
     write_date = models.DateTimeField("작성일시")
     content = models.TextField("본문")
     url = models.CharField("원문 URL", max_length=500, unique=True)
+    canonical_url = models.CharField(
+        "정규화 URL",
+        max_length=700,
+        unique=True,
+        null=True,
+        blank=True,
+    )
     image_url = models.CharField("이미지 URL", max_length=500, blank=True, default="")
     view_count = models.IntegerField("조회수", default=0)
     like_count = models.IntegerField("좋아요수", default=0)
@@ -285,6 +294,7 @@ class Article(models.Model):
             category=category_obj,
             content=content,
             url=url,
+            canonical_url=canonicalize_url(url) or url,
             embedding=embedding or None,
         )
         for kw_name in keywords or []:
