@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAuthStore } from "@/entities/auth/model/authStore";
 import { logInfo } from "@/shared/lib/logger";
 import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
 import { onMounted, onUnmounted, watch } from "vue";
@@ -9,6 +10,7 @@ import AiSummaryCard from "./AiSummaryCard.vue";
 const route = useRoute();
 const router = useRouter();
 const store = useNewsDetailStore();
+const authStore = useAuthStore();
 
 // ============================================
 // Lifecycle
@@ -71,6 +73,10 @@ function handleBackClick(): void {
 }
 
 function handleLikeClick(): void {
+    if (!authStore.isAuthenticated) {
+        authStore.openLoginModal();
+        return;
+    }
     void store.toggleLike();
 }
 
