@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 import requests
 from django.conf import settings
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -20,7 +21,7 @@ from common.cache import (
     cache_get,
     cache_set,
 )
-from common.permissions import IsAdminRole
+from dashboard.permissions import IsAdminStaff
 from common.response import error_response, success_response
 from dashboard.models import DailyReportSnapshot, PeriodicReportSnapshot
 from dashboard.serializers import (
@@ -33,6 +34,7 @@ from dashboard.serializers import (
     DashboardSerializer,
     PeriodicReportSnapshotSerializer,
 )
+from dashboard.report_services import AdminReportQueryService
 from dashboard.services import AnalyticsOverviewService
 
 logger = logging.getLogger("django")
@@ -355,7 +357,7 @@ class AnalyticsOverviewView(APIView):
 class AdminDailyReportView(APIView):
     """관리자 일일 리포트 조회 API."""
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsAdminStaff]
 
     def get(self, request):
         raw_date = str(request.query_params.get("date", "")).strip()
@@ -378,11 +380,18 @@ class AdminDailyReportView(APIView):
             )
 
         snapshot = DailyReportSnapshot.objects.filter(report_date=report_date).first()
+        if snapshot and isinstance(snapshot.payload, dict):
+            report_payload = snapshot.payload
+            updated_at = snapshot.updated_at
+        else:
+            report_payload = AdminReportQueryService().build_daily_report(report_date)
+            updated_at = timezone.now()
+
         data = {
             "date": report_date,
-            "exists": snapshot is not None,
-            "report": snapshot.payload if snapshot else None,
-            "updated_at": snapshot.updated_at if snapshot else None,
+            "exists": True,
+            "report": report_payload,
+            "updated_at": updated_at,
         }
         serializer = DailyReportSnapshotSerializer(data)
         return success_response(data=serializer.data, request=request)
@@ -399,7 +408,7 @@ class AdminDailyReportView(APIView):
 class AdminPeriodicReportView(APIView):
     """관리자 기간 리포트 조회 API."""
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsAdminStaff]
 
     def _resolve_period_range(self, period: str, base_date):
         if period == "week":
@@ -455,14 +464,25 @@ class AdminPeriodicReportView(APIView):
             period_start=period_start,
             period_end=period_end,
         ).first()
+        if snapshot and isinstance(snapshot.payload, dict):
+            report_payload = snapshot.payload
+            updated_at = snapshot.updated_at
+        else:
+            report_payload = AdminReportQueryService().build_periodic_report(
+                period_type=raw_period,
+                report_date=base_date,
+                period_start=period_start,
+                period_end=period_end,
+            )
+            updated_at = timezone.now()
 
         data = {
             "period": raw_period,
             "period_start": period_start,
             "period_end": period_end,
-            "exists": snapshot is not None,
-            "report": snapshot.payload if snapshot else None,
-            "updated_at": snapshot.updated_at if snapshot else None,
+            "exists": True,
+            "report": report_payload,
+            "updated_at": updated_at,
         }
         serializer = PeriodicReportSnapshotSerializer(data)
         return success_response(data=serializer.data, request=request)
@@ -483,7 +503,7 @@ class AdminPeriodicReportView(APIView):
 class AdminDailyReportGenerateView(APIView):
     """관리자 일일 리포트 비동기 생성 요청 API."""
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsAdminStaff]
 
     def post(self, request):
         serializer = AdminDailyReportGenerateRequestSerializer(data=request.data)
@@ -606,7 +626,7 @@ class AdminDailyReportGenerateView(APIView):
 class AdminReportGenerateView(APIView):
     """관리자 리포트 비동기 생성 요청 API."""
 
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsAdminStaff]
 
     def post(self, request):
         serializer = AdminReportGenerateRequestSerializer(data=request.data)

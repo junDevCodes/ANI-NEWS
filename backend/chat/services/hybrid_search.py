@@ -424,6 +424,19 @@ class HybridSearchService:
 
         return target.strftime("%Y-%m-%d")
 
+    @staticmethod
+    def _time_range_to_aware_datetime(time_range: str):
+        """시간 범위 문자열을 PG 쿼리용 timezone-aware datetime으로 변환"""
+        now = timezone.now()
+
+        if time_range == "today":
+            return now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if time_range == "week":
+            return now - timedelta(days=7)
+        if time_range == "month":
+            return now - timedelta(days=30)
+        return None
+
     # ============================================================
     # 헬퍼: ES hit → SearchResult 변환
     # ============================================================
@@ -490,11 +503,11 @@ class HybridSearchService:
         if category:
             qs = qs.filter(category__code=category)
 
-        # 시간 범위 필터
+        # 시간 범위 필터 (PG용 timezone-aware datetime 사용)
         if time_range:
-            gte_date_str = self._time_range_to_date(time_range)
-            if gte_date_str:
-                qs = qs.filter(write_date__gte=gte_date_str)
+            gte_dt = self._time_range_to_aware_datetime(time_range)
+            if gte_dt:
+                qs = qs.filter(write_date__gte=gte_dt)
 
         # 최적화: 필요한 FK만 select_related
         qs = qs.select_related("category", "source").order_by("-write_date")[:limit]

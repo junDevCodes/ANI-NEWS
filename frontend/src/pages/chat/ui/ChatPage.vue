@@ -146,13 +146,6 @@ async function handleSidebarSessionDelete(session: ChatSession): Promise<void> {
   }
 }
 
-// ============================================
-// 헤더 핸들러
-// ============================================
-
-function handleNotificationClick(): void {
-  // 알림 패널 (향후 구현)
-}
 onMounted(() => {
   void syncSessionByRouteId(props.id);
 });
@@ -194,7 +187,7 @@ watch(
     class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden"
   >
     <!-- 헤더 -->
-    <TheHeader @notification-click="handleNotificationClick" />
+    <TheHeader />
 
     <!-- 메인 영역 -->
     <main class="flex-1 flex overflow-y-auto lg:pl-20">

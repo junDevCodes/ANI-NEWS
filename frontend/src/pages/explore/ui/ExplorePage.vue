@@ -22,10 +22,6 @@ onMounted(() => {
   void exploreStore.initializeExplore();
 });
 
-function handleNotificationClick(): void {
-  logInfo("탐색 페이지 알림 패널 요청");
-}
-
 function handleArticleClick(articleId: number): void {
   logInfo("기사 상세 이동 요청", { articleId });
   router.push({ name: "News", params: { id: articleId } });
@@ -45,7 +41,7 @@ function handleLikeClick(articleId: number): void {
   <div
     class="mesh-bg font-sans h-screen overflow-y-hidden text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-150"
   >
-    <TheHeader @notification-click="handleNotificationClick" />
+    <TheHeader />
 
     <main class="flex-1 overflow-y-auto">
       <div
