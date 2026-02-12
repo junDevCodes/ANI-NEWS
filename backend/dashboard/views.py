@@ -6,7 +6,7 @@ dashboard 앱 뷰 모듈
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 from django.conf import settings
@@ -23,13 +23,14 @@ from common.cache import (
 )
 from common.permissions import IsAdminRole
 from common.response import error_response, success_response
-from dashboard.models import DailyReportSnapshot
+from dashboard.models import DailyReportSnapshot, PeriodicReportSnapshot
 from dashboard.serializers import (
     AdminDailyReportGenerateRequestSerializer,
     AdminDailyReportGenerateResponseSerializer,
     AnalyticsOverviewSerializer,
     DailyReportSnapshotSerializer,
     DashboardSerializer,
+    PeriodicReportSnapshotSerializer,
 )
 from dashboard.services import AnalyticsOverviewService
 
@@ -378,6 +379,84 @@ class AdminDailyReportView(APIView):
             "updated_at": snapshot.updated_at if snapshot else None,
         }
         serializer = DailyReportSnapshotSerializer(data)
+        return success_response(data=serializer.data, request=request)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=['dashboard'],
+        summary='관리자 기간 리포트 단건 조회',
+        description='요청 날짜 기준 주/월/년 리포트 JSON을 조회한다.',
+        responses={200: PeriodicReportSnapshotSerializer},
+    )
+)
+class AdminPeriodicReportView(APIView):
+    """관리자 기간 리포트 조회 API."""
+
+    permission_classes = [IsAdminRole]
+
+    def _resolve_period_range(self, period: str, base_date):
+        if period == "week":
+            start = base_date - timedelta(days=base_date.weekday())
+            end = start + timedelta(days=6)
+            return start, end
+        if period == "month":
+            start = base_date.replace(day=1)
+            if start.month == 12:
+                next_month = start.replace(year=start.year + 1, month=1, day=1)
+            else:
+                next_month = start.replace(month=start.month + 1, day=1)
+            return start, next_month - timedelta(days=1)
+        if period == "year":
+            return base_date.replace(month=1, day=1), base_date.replace(month=12, day=31)
+        return None, None
+
+    def get(self, request):
+        raw_date = str(request.query_params.get("date", "")).strip()
+        raw_period = str(request.query_params.get("period", "")).strip().lower()
+
+        if raw_period not in {"week", "month", "year"}:
+            return error_response(
+                code="VALIDATION_ERROR",
+                message="period 파라미터는 week/month/year 중 하나여야 합니다.",
+                details=[{"field": "period", "reason": "invalid_choice"}],
+                request=request,
+            )
+
+        if not raw_date:
+            return error_response(
+                code="VALIDATION_ERROR",
+                message="date 파라미터가 필요합니다.",
+                details=[{"field": "date", "reason": "required"}],
+                request=request,
+            )
+
+        try:
+            base_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
+        except ValueError:
+            return error_response(
+                code="VALIDATION_ERROR",
+                message="date 형식은 YYYY-MM-DD 이어야 합니다.",
+                details=[{"field": "date", "reason": "invalid_format"}],
+                request=request,
+            )
+
+        period_start, period_end = self._resolve_period_range(raw_period, base_date)
+        snapshot = PeriodicReportSnapshot.objects.filter(
+            period_type=raw_period,
+            period_start=period_start,
+            period_end=period_end,
+        ).first()
+
+        data = {
+            "period": raw_period,
+            "period_start": period_start,
+            "period_end": period_end,
+            "exists": snapshot is not None,
+            "report": snapshot.payload if snapshot else None,
+            "updated_at": snapshot.updated_at if snapshot else None,
+        }
+        serializer = PeriodicReportSnapshotSerializer(data)
         return success_response(data=serializer.data, request=request)
 
 

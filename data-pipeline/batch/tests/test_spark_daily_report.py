@@ -308,6 +308,49 @@ class AnalyzeWithSparkTest(unittest.TestCase):
         self.assertTrue(len(report.top_keywords) > 0)
 
 
+class PeriodRollupTest(unittest.TestCase):
+    """기간 롤업 집계 테스트."""
+
+    def test_주간_롤업은_일간_스냅샷_합산으로_계산한다(self):
+        generator = DailyReportGenerator()
+        generator._collect_daily_snapshots = MagicMock(
+            return_value=[
+                {
+                    "report_date": "2025-10-09",
+                    "payload": {
+                        "total_articles": 10,
+                        "category_counts": {"economy": 7, "society": 3},
+                        "hourly_distribution": {"9": 4},
+                        "source_counts": {"A": 10},
+                        "top_keywords": [{"keyword": "AI", "count": 4}],
+                        "trend_keywords": [{"keyword": "코스피", "count": 3}],
+                    },
+                },
+                {
+                    "report_date": "2025-10-10",
+                    "payload": {
+                        "total_articles": 5,
+                        "category_counts": {"economy": 2, "IT_science": 3},
+                        "hourly_distribution": {"9": 1, "10": 2},
+                        "source_counts": {"A": 1, "B": 4},
+                        "top_keywords": [{"keyword": "AI", "count": 1}],
+                        "trend_keywords": [{"keyword": "마차도", "count": 2}],
+                    },
+                },
+            ]
+        )
+
+        report = generator._rollup_daily_snapshots("week", "2025-10-10")
+
+        self.assertEqual(report.period_type, "week")
+        self.assertEqual(report.total_articles, 15)
+        self.assertEqual(report.category_counts["economy"], 9)
+        self.assertEqual(report.hourly_distribution[9], 5)
+        self.assertEqual(report.source_counts["A"], 11)
+        top_tokens = [keyword for keyword, _count in report.top_keywords]
+        self.assertIn("AI", top_tokens)
+
+
 class RunTest(unittest.TestCase):
     """run 메서드 통합 테스트."""
 

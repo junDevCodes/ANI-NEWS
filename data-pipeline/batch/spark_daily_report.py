@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -38,6 +38,9 @@ class DailyReport:
 
     def __init__(self, report_date: str):
         self.report_date = report_date
+        self.period_type: str = "daily"
+        self.period_start: str = report_date
+        self.period_end: str = report_date
         self.total_articles: int = 0
         self.analysis_engine: str = "python"
         self.category_counts: Dict[str, int] = {}
@@ -50,8 +53,11 @@ class DailyReport:
         """리포트 객체를 dict로 변환한다."""
         top_keywords = [{"keyword": k, "count": c} for k, c in self.top_keywords]
         trend_keywords = [{"keyword": k, "count": c} for k, c in self.trend_keywords]
-        return {
+        payload = {
             "report_date": self.report_date,
+            "period_type": self.period_type,
+            "period_start": self.period_start,
+            "period_end": self.period_end,
             "total_articles": self.total_articles,
             "analysis_engine": self.analysis_engine,
             "category_counts": self.category_counts,
@@ -60,6 +66,11 @@ class DailyReport:
             "hourly_distribution": self.hourly_distribution,
             "source_counts": self.source_counts,
         }
+        if self.period_type == "daily":
+            payload.pop("period_type", None)
+            payload.pop("period_start", None)
+            payload.pop("period_end", None)
+        return payload
 
     def to_json(self) -> str:
         """리포트 객체를 JSON 문자열로 변환한다."""
@@ -72,6 +83,11 @@ class DailyReportGenerator:
     TOP_KEYWORD_COUNT = 10
     DEFAULT_MIN_DF = 2
     TREND_BASELINE_DAYS = 7
+    PERIOD_DAILY = "daily"
+    PERIOD_WEEK = "week"
+    PERIOD_MONTH = "month"
+    PERIOD_YEAR = "year"
+    PERIOD_CHOICES = {PERIOD_DAILY, PERIOD_WEEK, PERIOD_MONTH, PERIOD_YEAR}
 
     def __init__(
         self,
@@ -274,6 +290,126 @@ class DailyReportGenerator:
             return trend_keywords
         return top_keywords
 
+    def _resolve_period_range(self, report_date: str, period: str) -> Tuple[date, date]:
+        """기간 타입과 기준일로 캘린더 구간을 계산한다."""
+        base_date = datetime.strptime(report_date, "%Y-%m-%d").date()
+        if period == self.PERIOD_WEEK:
+            start = base_date - timedelta(days=base_date.weekday())
+            return start, start + timedelta(days=6)
+        if period == self.PERIOD_MONTH:
+            start = base_date.replace(day=1)
+            if start.month == 12:
+                next_month = start.replace(year=start.year + 1, month=1, day=1)
+            else:
+                next_month = start.replace(month=start.month + 1, day=1)
+            return start, next_month - timedelta(days=1)
+        if period == self.PERIOD_YEAR:
+            start = base_date.replace(month=1, day=1)
+            end = base_date.replace(month=12, day=31)
+            return start, end
+        return base_date, base_date
+
+    def _collect_daily_snapshots(self, period_start: date, period_end: date) -> List[Dict[str, Any]]:
+        """일간 스냅샷 테이블에서 기간 구간 데이터를 조회한다."""
+        conn = self._get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT report_date, payload
+                    FROM mynews_daily_report_snapshot
+                    WHERE report_date BETWEEN %s AND %s
+                    ORDER BY report_date
+                    """,
+                    (period_start.strftime("%Y-%m-%d"), period_end.strftime("%Y-%m-%d")),
+                )
+                rows = cursor.fetchall()
+        finally:
+            conn.close()
+
+        snapshots: List[Dict[str, Any]] = []
+        for report_day, payload in rows:
+            if isinstance(payload, dict):
+                snapshots.append({"report_date": report_day, "payload": payload})
+        return snapshots
+
+    def _parse_count_map(self, value: Any) -> Dict[str, int]:
+        """집계 dict 값을 안전하게 정수 맵으로 변환한다."""
+        if not isinstance(value, dict):
+            return {}
+        parsed: Dict[str, int] = {}
+        for key, raw_count in value.items():
+            try:
+                parsed[str(key)] = int(raw_count)
+            except (TypeError, ValueError):
+                continue
+        return parsed
+
+    def _parse_keyword_counts(self, value: Any) -> Counter[str]:
+        """키워드 배열 값을 Counter로 변환한다."""
+        counter: Counter[str] = Counter()
+        if not isinstance(value, list):
+            return counter
+        for row in value:
+            if not isinstance(row, dict):
+                continue
+            keyword = str(row.get("keyword") or "").strip()
+            if not keyword:
+                continue
+            try:
+                count_value = int(row.get("count", 0))
+            except (TypeError, ValueError):
+                continue
+            if count_value > 0:
+                counter[keyword] += count_value
+        return counter
+
+    def _rollup_daily_snapshots(self, period: str, report_date: str) -> DailyReport:
+        """일간 스냅샷을 합산해 주/월/년 리포트를 생성한다."""
+        period_start, period_end = self._resolve_period_range(report_date, period)
+        snapshots = self._collect_daily_snapshots(period_start, period_end)
+
+        report = DailyReport(report_date)
+        report.period_type = period
+        report.period_start = period_start.strftime("%Y-%m-%d")
+        report.period_end = period_end.strftime("%Y-%m-%d")
+        report.analysis_engine = "rollup"
+
+        category_counter: Counter[str] = Counter()
+        hour_counter: Counter[int] = Counter()
+        source_counter: Counter[str] = Counter()
+        top_keyword_counter: Counter[str] = Counter()
+        trend_keyword_counter: Counter[str] = Counter()
+
+        for snapshot in snapshots:
+            payload = snapshot["payload"]
+            try:
+                report.total_articles += int(payload.get("total_articles", 0))
+            except (TypeError, ValueError):
+                continue
+
+            category_counter.update(self._parse_count_map(payload.get("category_counts")))
+
+            for hour_key, count_value in self._parse_count_map(payload.get("hourly_distribution")).items():
+                try:
+                    hour_counter[int(hour_key)] += int(count_value)
+                except (TypeError, ValueError):
+                    continue
+
+            source_counter.update(self._parse_count_map(payload.get("source_counts")))
+            top_keyword_counter.update(self._parse_keyword_counts(payload.get("top_keywords")))
+            trend_keyword_counter.update(self._parse_keyword_counts(payload.get("trend_keywords")))
+
+        report.category_counts = dict(category_counter.most_common())
+        report.hourly_distribution = dict(sorted(hour_counter.items()))
+        report.source_counts = dict(source_counter.most_common(10))
+        report.top_keywords = top_keyword_counter.most_common(self._top_keyword_count)
+        if trend_keyword_counter:
+            report.trend_keywords = trend_keyword_counter.most_common(self._top_keyword_count)
+        else:
+            report.trend_keywords = report.top_keywords
+        return report
+
     def collect_from_db(self, report_date: str) -> List[Dict[str, Any]]:
         """PostgreSQL에서 특정 날짜 기사 목록을 조회한다."""
         conn = self._get_db_connection()
@@ -442,11 +578,50 @@ class DailyReportGenerator:
         finally:
             conn.close()
 
+    def save_periodic_to_db(self, report: DailyReport) -> None:
+        """기간 리포트를 DB에 upsert한다."""
+        if Json is None:
+            raise RuntimeError("psycopg2-binary 패키지가 필요합니다.")
+
+        conn = self._get_db_connection()
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO mynews_period_report_snapshot
+                    (period_type, period_start, period_end, payload, analysis_engine, total_articles, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, NOW(), NOW())
+                    ON CONFLICT (period_type, period_start, period_end)
+                    DO UPDATE SET
+                        payload = EXCLUDED.payload,
+                        analysis_engine = EXCLUDED.analysis_engine,
+                        total_articles = EXCLUDED.total_articles,
+                        updated_at = NOW()
+                    """,
+                    (
+                        report.period_type,
+                        report.period_start,
+                        report.period_end,
+                        Json(report.to_dict()),
+                        report.analysis_engine,
+                        report.total_articles,
+                    ),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
     def export_json_file(self, report: DailyReport) -> Path:
         """요청 시 리포트 JSON 파일을 추가로 저장한다."""
         output_dir = Path(self._output_dir or "")
         output_dir.mkdir(parents=True, exist_ok=True)
-        json_path = output_dir / f"report_{report.report_date}.json"
+        if report.period_type == self.PERIOD_DAILY:
+            filename = f"report_{report.report_date}.json"
+        else:
+            filename = (
+                f"report_{report.period_type}_{report.period_start}_{report.period_end}.json"
+            )
+        json_path = output_dir / filename
         json_path.write_text(report.to_json(), encoding="utf-8")
         logger.info("JSON 리포트 파일 저장: %s", json_path)
         return json_path
@@ -454,6 +629,7 @@ class DailyReportGenerator:
     def run(
         self,
         report_date: Optional[str] = None,
+        period: str = PERIOD_DAILY,
         use_db: bool = False,
         use_spark: bool = False,
         dry_run: bool = False,
@@ -461,6 +637,41 @@ class DailyReportGenerator:
         """일일 리포트 배치를 실행한다."""
         if not report_date:
             report_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+
+        if period not in self.PERIOD_CHOICES:
+            raise ValueError(f"지원하지 않는 period 값입니다: {period}")
+
+        logger.info(
+            "리포트 생성 시작 (기간: %s, 날짜: %s, DB모드: %s)",
+            period,
+            report_date,
+            use_db,
+        )
+
+        if period != self.PERIOD_DAILY:
+            report = self._rollup_daily_snapshots(period, report_date)
+            logger.info("롤업 결과:")
+            logger.info("  기간: %s (%s ~ %s)", report.period_type, report.period_start, report.period_end)
+            logger.info("  전체 기사: %d건", report.total_articles)
+            logger.info("  카테고리: %s", report.category_counts)
+            logger.info("  상위 키워드: %s", report.top_keywords)
+            logger.info("  추세 키워드: %s", report.trend_keywords)
+            logger.info("  시간대 분포: %s", report.hourly_distribution)
+
+            if dry_run:
+                logger.info("[DRY-RUN] 저장 생략")
+                return report
+
+            self.save_periodic_to_db(report)
+            logger.info(
+                "기간 리포트 저장 완료: %s (%s ~ %s)",
+                report.period_type,
+                report.period_start,
+                report.period_end,
+            )
+            if self._output_dir:
+                self.export_json_file(report)
+            return report
 
         logger.info("일간 리포트 생성 시작 (날짜: %s, DB모드: %s)", report_date, use_db)
         articles = self.collect_from_db(report_date) if use_db else self.collect_from_hdfs(report_date)
@@ -516,6 +727,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Spark 일일 뉴스 분석 리포트")
     parser.add_argument("--date", type=str, default=None, help="분석 날짜 (YYYY-MM-DD)")
     parser.add_argument(
+        "--period",
+        type=str,
+        choices=["daily", "week", "month", "year"],
+        default="daily",
+        help="리포트 기간 타입",
+    )
+    parser.add_argument(
         "--output-dir",
         type=str,
         default="",
@@ -543,6 +761,7 @@ def main() -> None:
     try:
         generator.run(
             report_date=args.date,
+            period=args.period,
             use_db=args.use_db,
             use_spark=args.use_spark,
             dry_run=args.dry_run,
