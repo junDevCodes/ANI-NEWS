@@ -56,6 +56,7 @@ class ElasticsearchStorageTest(unittest.TestCase):
                 "author": "writer",
                 "published": "2025-10-10T19:37:32",
                 "category": "IT_science",
+                "category_label": "IT/과학",
                 "source_name": "source",
                 "keywords": ["a"],
                 "link": "https://news.test/1",
@@ -69,6 +70,8 @@ class ElasticsearchStorageTest(unittest.TestCase):
         self.assertEqual("news", call["index"])
         self.assertEqual("123", call["id"])
         self.assertEqual("2025-10-10 19:37:32", call["document"]["write_date"])
+        self.assertEqual("IT_science", call["document"]["category_name"])
+        self.assertEqual("IT/과학", call["document"]["category_label"])
 
     def test_save_without_published_omits_write_date(self):
         ok = self.storage.save(
@@ -87,6 +90,24 @@ class ElasticsearchStorageTest(unittest.TestCase):
         self.assertTrue(ok)
         call = self.fake_client.calls[-1]
         self.assertNotIn("write_date", call["document"])
+
+    def test_save_without_category_label_uses_category_code(self):
+        ok = self.storage.save(
+            {
+                "title": "sample",
+                "summary": "summary",
+                "content": "content",
+                "author": "writer",
+                "published": "2025-10-10",
+                "category": "economy",
+                "keywords": [],
+                "link": "https://news.test/3",
+            }
+        )
+        self.assertTrue(ok)
+        call = self.fake_client.calls[-1]
+        self.assertEqual("economy", call["document"]["category_name"])
+        self.assertEqual("economy", call["document"]["category_label"])
 
 
 if __name__ == "__main__":

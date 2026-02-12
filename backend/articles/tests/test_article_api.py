@@ -16,7 +16,10 @@ class ArticleLikeApiTests(TestCase):
             email="tester@example.com",
             password="Abcd!1234",
         )
-        self.category = Category.objects.create(code="economy", name="경제")
+        self.category, _ = Category.objects.get_or_create(
+            code="economy",
+            defaults={"name": "경제"},
+        )
         self.article = Article.objects.create(
             category=self.category,
             title="테스트 기사",
@@ -57,4 +60,13 @@ class ArticleLikeApiTests(TestCase):
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 200)
         self.assertEqual(self.article.like_count, 0)
+
+    def test_seeded_category_is_reused_without_integrity_error(self):
+        """시드된 카테고리가 있어도 중복 오류 없이 재사용되어야 한다."""
+        category, created = Category.objects.get_or_create(
+            code="economy",
+            defaults={"name": "경제"},
+        )
+        self.assertFalse(created)
+        self.assertEqual(category.id, self.category.id)
 

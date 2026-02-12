@@ -1,12 +1,12 @@
 [
-  {"model": "articles.source", "pk": 1, "fields": {"name": "연합뉴스", "domain": "www.yna.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.source", "pk": 2, "fields": {"name": "한국경제", "domain": "www.hankyung.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.source", "pk": 3, "fields": {"name": "조선일보", "domain": "www.chosun.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.source", "pk": 4, "fields": {"name": "중앙일보", "domain": "www.joongang.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.source", "pk": 5, "fields": {"name": "동아일보", "domain": "www.donga.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.source", "pk": 6, "fields": {"name": "매일경제", "domain": "www.mk.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.source", "pk": 1, "fields": {"name": "연합뉴스", "domain": "yna.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.source", "pk": 2, "fields": {"name": "한국경제", "domain": "hankyung.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.source", "pk": 3, "fields": {"name": "조선일보", "domain": "chosun.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.source", "pk": 4, "fields": {"name": "중앙일보", "domain": "joongang.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.source", "pk": 5, "fields": {"name": "동아일보", "domain": "donga.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "articles.source", "pk": 6, "fields": {"name": "매일경제", "domain": "mk.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
   {"model": "articles.source", "pk": 7, "fields": {"name": "SBS뉴스", "domain": "news.sbs.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
   {"model": "articles.source", "pk": 8, "fields": {"name": "KBS뉴스", "domain": "news.kbs.co.kr", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
   {"model": "articles.source", "pk": 9, "fields": {"name": "MBC뉴스", "domain": "imnews.imbc.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.source", "pk": 10, "fields": {"name": "전자신문", "domain": "www.etnews.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}}
+  {"model": "articles.source", "pk": 10, "fields": {"name": "전자신문", "domain": "etnews.com", "logo_url": "", "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}}
 ]
