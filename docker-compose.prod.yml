@@ -17,9 +17,17 @@ services:
       - "443:443"
     volumes:
       - ./docker/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
-      - certbot_webroot:/var/www/certbot:ro
-      - certbot_certs:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
       - backend_static:/app/staticfiles:ro
+    depends_on:
+      - frontend
+      - backend
+      - kibana
+      - airflow-webserver
+      - grafana
+      - jenkins
+      - prometheus
     restart: unless-stopped
     logging:
       driver: json-file
@@ -33,8 +41,8 @@ services:
     container_name: ani-certbot
     profiles: ["core"]
     volumes:
-      - certbot_webroot:/var/www/certbot
-      - certbot_certs:/etc/letsencrypt
+      - /var/www/certbot:/var/www/certbot
+      - /etc/letsencrypt:/etc/letsencrypt
     # 12시간마다 갱신 시도 (실제 갱신은 만료 30일 전)
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done;'"
     restart: unless-stopped
@@ -65,15 +73,7 @@ services:
       DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS}"
     volumes:
       - backend_static:/app/staticfiles
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             python manage.py collectstatic --noinput &&
-             gunicorn config.wsgi:application
-             --bind 0.0.0.0:8000
-             --workers 4
-             --timeout 120
-             --access-logfile -
-             --error-logfile -"
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4 --timeout 120 --access-logfile - --error-logfile -"]
     restart: unless-stopped
     deploy:
       resources:
@@ -155,6 +155,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  certbot_webroot:
-  certbot_certs:
   backend_static:
+

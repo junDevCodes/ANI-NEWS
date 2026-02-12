@@ -85,11 +85,13 @@ def _ensure_default_categories(apps):
     for code, name in _default_categories():
         if code in existing_codes:
             continue
-        Category.objects.create(
+        Category.objects.get_or_create(
             code=code,
-            name=name,
-            display_order=next_order,
-            is_active=True,
+            defaults={
+                "name": name,
+                "display_order": next_order,
+                "is_active": True,
+            },
         )
         existing_codes.add(code)
         next_order += 1
@@ -193,3 +195,4 @@ class Migration(migrations.Migration):
     operations = [
         migrations.RunPython(normalize_category_and_source_data, migrations.RunPython.noop),
     ]
+
