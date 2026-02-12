@@ -11,7 +11,7 @@ vi.mock("vue-router", () => ({
     push: mockPush,
   }),
   useRoute: () => ({
-    path: "/",
+    path: "/test-no-match",
   }),
 }));
 
