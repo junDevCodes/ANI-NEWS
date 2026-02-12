@@ -18,6 +18,7 @@ import {
 
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
+import { toggleArticleLike } from "@/entities/article/api/articleApi";
 
 export const EXPLORE_TABS: ExploreTab[] = [
   { id: "recommended", label: "추천" },
@@ -32,9 +33,10 @@ const FALLBACK_ARTICLES: ExploreArticle[] = [
     summary: "시스템 연결이 복구될 때까지 임시 기사 데이터를 제공합니다.",
     imageUrl: "https://placehold.co/640x360?text=ANI+Article",
     sourceLogoUrl: "https://placehold.co/64x64?text=A",
-    likeCount: 3,
     publishedAt: "방금 전",
     category: "경제",
+    isLiked: false,
+    likeCount: 0,
   },
 ];
 
@@ -163,6 +165,31 @@ export const useExploreStore = defineStore("explore", () => {
     ]);
   }
 
+  async function toggleLike(articleId: number): Promise<void> {
+    const article = articles.value.find((a) => a.id === articleId);
+    if (!article) {
+      return;
+    }
+    const currentLiked = article.isLiked;
+    article.likeCount += currentLiked ? -1 : 1;
+
+    console.log(article.likeCount)
+    
+    try {
+      if (article) {
+        article.isLiked = !article.isLiked;
+      }
+      await toggleArticleLike(articleId, currentLiked);
+    } catch (err) {
+      article.isLiked = currentLiked;
+      article.likeCount -= currentLiked ? -1 : 1;
+
+      logWarn("좋아요 토글 API 호출이 실패했습니다.", {
+        reason: getApiErrorMessage(err),
+      });
+    }
+  }
+
   return {
     activeTabId,
     articles,
@@ -181,5 +208,6 @@ export const useExploreStore = defineStore("explore", () => {
     fetchMarketData,
     fetchTrendingStocks,
     initializeExplore,
+    toggleLike,
   };
 });

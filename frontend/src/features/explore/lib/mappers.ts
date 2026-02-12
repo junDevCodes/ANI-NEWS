@@ -1,8 +1,7 @@
-import type { ExploreArticle } from "@/features/explore/model/types";
+import type { ExploreArticle } from "@/entities/explore/model/types";
 import {
   isRecord,
   pickInteger,
-  pickNumber,
   pickString,
   toSafeAssetUrl,
 } from "@/shared/lib/normalization";
@@ -55,12 +54,12 @@ export function normalizeExploreArticles(payload: unknown): ExploreArticle[] {
           toSafeAssetUrl(imageUrl) ??
           "https://placehold.co/640x360?text=No+Image",
         sourceLogoUrl: toSafeAssetUrl(sourceLogoUrl) ?? undefined,
-        likeCount:
-          pickNumber(attrs, "like_count", "likeCount", "sourceCount") ?? 0,
         publishedAt:
           pickString(attrs, "publishedAt", "published_at", "write_date") ??
           "방금 전",
         category: (categoryName as ExploreArticle["category"]) ?? undefined,
+        isLiked: attrs.is_liked as boolean,
+        likeCount: attrs.like_count as number,
       };
     })
     .filter((item): item is ExploreArticle => item !== null);
