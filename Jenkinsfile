@@ -358,16 +358,16 @@ pipeline {
                         script {
                             echo '=== Frontend 빌드 & Push ==='
                             sh """
-                                # 서버 .env에서 VITE_ 변수만 추출
-                                VITE_API_BASE_URL=\$(grep -E '^VITE_API_BASE_URL=' ${DEPLOY_DIR}/.env | cut -d= -f2- || echo '/api/v1')
-                                VITE_GOOGLE_CLIENT_ID=\$(grep -E '^VITE_GOOGLE_CLIENT_ID=' ${DEPLOY_DIR}/.env | cut -d= -f2- || echo '')
+                                # 서버 .env에서 VITE_ 변수만 추출 (\\r 제거)
+                                VITE_URL=\$(grep -E '^VITE_API_BASE_URL=' ${DEPLOY_DIR}/.env | cut -d= -f2- | tr -d '\\r' || true)
+                                VITE_GID=\$(grep -E '^VITE_GOOGLE_CLIENT_ID=' ${DEPLOY_DIR}/.env | cut -d= -f2- | tr -d '\\r' || true)
 
                                 docker build -f ${DEPLOY_DIR}/docker/frontend/Dockerfile \
                                     --target prod \
                                     --no-cache \
                                     --build-arg BUILDKIT_INLINE_CACHE=1 \
-                                    --build-arg VITE_API_BASE_URL=\${VITE_API_BASE_URL:-/api/v1} \
-                                    --build-arg VITE_GOOGLE_CLIENT_ID=\${VITE_GOOGLE_CLIENT_ID} \
+                                    --build-arg "VITE_API_BASE_URL=\${VITE_URL:-/api/v1}" \
+                                    --build-arg "VITE_GOOGLE_CLIENT_ID=\${VITE_GID}" \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${BUILD_TAG} \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:latest \
                                     ${DEPLOY_DIR}
