@@ -334,6 +334,15 @@ GOOGLE_ADMIN_EMAILS = [
 ]
 
 # ============================================================
+# Airflow API 설정
+# ============================================================
+
+AIRFLOW_API_URL = os.getenv("AIRFLOW_API_URL", "http://airflow-webserver:8080")
+AIRFLOW_API_USERNAME = os.getenv("AIRFLOW_API_USERNAME", "admin")
+AIRFLOW_API_PASSWORD = os.getenv("AIRFLOW_API_PASSWORD", "admin")
+AIRFLOW_DAG_DAILY_REPORT_ID = os.getenv("AIRFLOW_DAG_DAILY_REPORT_ID", "daily_report_dag")
+
+# ============================================================
 # LLM/Embedding 설정
 # ============================================================
 
