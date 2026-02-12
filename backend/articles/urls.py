@@ -11,8 +11,10 @@ from articles.views import (
     ArticleCreateView,
     ArticleCuratedView,
     ArticleDetailView,
+    ArticleExploreFeedView,
     ArticleLikeView,
     ArticleListView,
+    ArticleReadingTimeView,
     ArticleSearchView,
     ArticleStockView,
     ArticleSummarizeView,
@@ -25,6 +27,8 @@ urlpatterns = [
     path('search', ArticleSearchView.as_view(), name='article-search'),
     # 큐레이팅 기사 목록
     path('curated', ArticleCuratedView.as_view(), name='article-curated'),
+    # 개인화 탐색 피드
+    path('explore', ArticleExploreFeedView.as_view(), name='article-explore'),
     # 기사 생성 (관리자 전용)
     path('create', ArticleCreateView.as_view(), name='article-create'),
     # 기사 목록
@@ -46,5 +50,11 @@ urlpatterns = [
         '<int:article_id>/stocks',
         ArticleStockView.as_view(),
         name='article-stocks',
+    ),
+    # 읽기 시간 보고
+    path(
+        '<int:article_id>/reading-time',
+        ArticleReadingTimeView.as_view(),
+        name='article-reading-time',
     ),
 ]
