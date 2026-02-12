@@ -20,11 +20,21 @@ User = get_user_model()
 class RegisterSerializer(serializers.Serializer):
     """회원가입 요청 시리얼라이저"""
 
-    email = serializers.EmailField(max_length=254)
-    password = serializers.CharField(min_length=8, max_length=128, write_only=True)
-    password_confirm = serializers.CharField(write_only=True)
+    email = serializers.EmailField(
+        max_length=254,
+        help_text='사용자 이메일 주소 (중복 불가, 소문자로 정규화)',
+    )
+    password = serializers.CharField(
+        min_length=8, max_length=128, write_only=True,
+        help_text='비밀번호 (대소문자, 숫자, 특수문자 각 1자 이상 필수)',
+    )
+    password_confirm = serializers.CharField(
+        write_only=True,
+        help_text='비밀번호 확인 (password와 동일해야 함)',
+    )
     nickname = serializers.CharField(
-        min_length=2, max_length=20, required=False, allow_blank=True
+        min_length=2, max_length=20, required=False, allow_blank=True,
+        help_text='닉네임 (한글/영문/숫자, 2~20자, 미입력 시 이메일 앞부분 사용)',
     )
 
     def validate_email(self, value):
@@ -92,6 +102,13 @@ class UserResponseSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'email', 'nickname', 'role', 'date_joined']
+        extra_kwargs = {
+            'id': {'help_text': '사용자 고유 ID'},
+            'email': {'help_text': '이메일 주소'},
+            'nickname': {'help_text': '사용자 닉네임'},
+            'role': {'help_text': '사용자 역할 (user, admin)'},
+            'date_joined': {'help_text': '가입 일시 (ISO 8601)'},
+        }
 
 
 # ============================================================
@@ -120,8 +137,10 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 class LoginSerializer(serializers.Serializer):
     """로그인 요청 시리얼라이저"""
 
-    email = serializers.EmailField()
-    password = serializers.CharField(write_only=True)
+    email = serializers.EmailField(help_text='등록된 이메일 주소')
+    password = serializers.CharField(
+        write_only=True, help_text='비밀번호',
+    )
 
 
 # ============================================================
@@ -131,7 +150,9 @@ class LoginSerializer(serializers.Serializer):
 class TokenRefreshRequestSerializer(serializers.Serializer):
     """토큰 갱신 요청 시리얼라이저"""
 
-    refresh_token = serializers.CharField()
+    refresh_token = serializers.CharField(
+        help_text='갱신 토큰 (로그인 시 발급된 refresh token)',
+    )
 
 
 # ============================================================
@@ -141,7 +162,10 @@ class TokenRefreshRequestSerializer(serializers.Serializer):
 class UserUpdateSerializer(serializers.Serializer):
     """닉네임 수정 요청 시리얼라이저"""
 
-    nickname = serializers.CharField(min_length=2, max_length=20)
+    nickname = serializers.CharField(
+        min_length=2, max_length=20,
+        help_text='새 닉네임 (한글/영문/숫자, 2~20자, 중복 불가)',
+    )
 
     def validate_nickname(self, value):
         """닉네임 유효성 검증 (한글/영문/숫자만, 중복 검사)"""
@@ -166,9 +190,18 @@ class UserUpdateSerializer(serializers.Serializer):
 class PasswordChangeSerializer(serializers.Serializer):
     """비밀번호 변경 요청 시리얼라이저"""
 
-    current_password = serializers.CharField(write_only=True)
-    new_password = serializers.CharField(min_length=8, max_length=128, write_only=True)
-    new_password_confirm = serializers.CharField(write_only=True)
+    current_password = serializers.CharField(
+        write_only=True,
+        help_text='현재 비밀번호',
+    )
+    new_password = serializers.CharField(
+        min_length=8, max_length=128, write_only=True,
+        help_text='새 비밀번호 (대소문자, 숫자, 특수문자 각 1자 이상 필수, 최근 5개 이력과 다른 값)',
+    )
+    new_password_confirm = serializers.CharField(
+        write_only=True,
+        help_text='새 비밀번호 확인 (new_password와 동일해야 함)',
+    )
 
     def validate_new_password(self, value):
         """새 비밀번호 강도 검증"""
@@ -198,11 +231,16 @@ class PasswordChangeSerializer(serializers.Serializer):
 class EmailVerifySerializer(serializers.Serializer):
     """이메일 인증 코드 확인 시리얼라이저"""
 
-    email = serializers.EmailField()
-    code = serializers.CharField(min_length=6, max_length=6)
+    email = serializers.EmailField(help_text='인증 대상 이메일 주소')
+    code = serializers.CharField(
+        min_length=6, max_length=6,
+        help_text='6자리 이메일 인증 코드',
+    )
 
 
 class GoogleOAuthSerializer(serializers.Serializer):
     """Google OAuth2 인가 코드 요청 시리얼라이저"""
 
-    code = serializers.CharField()
+    code = serializers.CharField(
+        help_text='Google에서 발급한 인가 코드 (authorization_code)',
+    )

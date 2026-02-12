@@ -282,6 +282,9 @@ class Command(BaseCommand):
                 article.write_date.isoformat() if article.write_date else None
             ),
             "category_id": article.category_id,
+            "category_code": (
+                article.category.code if article.category else ""
+            ),
             "category_name": (
                 article.category.code if article.category else ""
             ),
@@ -302,7 +305,7 @@ class Command(BaseCommand):
             ),
         }
 
-        if embedding:
+        if embedding is not None:
             doc["embedding"] = embedding
 
         return doc

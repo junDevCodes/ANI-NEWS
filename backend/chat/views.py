@@ -61,12 +61,18 @@ def _sse_event(event_type: str, data: dict) -> str:
     return f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+# DB에서 로드할 최대 메시지 수 (성능 보호)
+MAX_HISTORY_MESSAGES = 100
+
+
 def _load_chat_history(session, exclude_system: bool = True) -> list:
     """세션의 이전 대화 이력을 LLM messages 형태로 로드한다.
 
     오토 컴팩트 전략:
     - 메시지 수 <= COMPACT_THRESHOLD(20): 전체 이력 반환
     - 메시지 수 > COMPACT_THRESHOLD: context_summary + 최근 RECENT_MESSAGES_KEEP(10)개 반환
+
+    DB 보호: 최대 MAX_HISTORY_MESSAGES(100)개만 로드하여 대량 메시지 세션에서도 성능 보장.
 
     Returns:
         [{"role": "user"|"assistant"|"system", "content": "..."}, ...]
@@ -85,9 +91,10 @@ def _load_chat_history(session, exclude_system: bool = True) -> list:
             for msg in qs
         ]
 
-    # 임계값 초과: 요약 + 최근 메시지
+    # 임계값 초과: 역순으로 최근 MAX_HISTORY_MESSAGES개만 로드 후 정렬
     recent_keep = LLMService.RECENT_MESSAGES_KEEP
-    all_messages = list(qs)
+    limited_qs = qs.order_by("-created_at")[:MAX_HISTORY_MESSAGES]
+    all_messages = list(reversed(list(limited_qs)))
     old_messages = all_messages[:-recent_keep] if len(all_messages) > recent_keep else []
     recent_messages = all_messages[-recent_keep:]
 
@@ -493,6 +500,18 @@ class ChatSessionDeleteView(APIView):
         return success_response(data=None, message="채팅 세션이 삭제되었습니다.", request=request)
 
 
+def _coerce_to_list(value) -> list:
+    """다양한 타입을 안전하게 리스트로 변환한다.
+
+    dict → keys 리스트, list/tuple → list, None/기타 → 빈 리스트.
+    """
+    if isinstance(value, dict):
+        return list(value.keys())
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return []
+
+
 def _get_user_preference_dict(user_id: int) -> dict:
     """사용자 선호 카테고리/키워드를 ArticleRanker용 dict로 반환한다."""
     try:
@@ -502,8 +521,8 @@ def _get_user_preference_dict(user_id: int) -> dict:
         categories = Article.get_my_favorite_category(user_id)
         keywords = Article.get_my_favorite_key_word(user_id)
         return {
-            "categories": categories if isinstance(categories, list) else [],
-            "keywords": keywords if isinstance(keywords, list) else [],
+            "categories": _coerce_to_list(categories),
+            "keywords": _coerce_to_list(keywords),
         }
     except Exception:
         logger.debug("사용자 선호 정보 로드 실패", exc_info=True)
