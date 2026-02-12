@@ -108,7 +108,7 @@ $COMPOSE exec -T postgres bash -lc \
 ### 6-2. 조사 통합 확인 (`노벨평화상에` 제거)
 ```bash
 $COMPOSE exec -T postgres bash -lc \
-  "psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -c \"SELECT \
+  "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"SELECT \
   EXISTS (SELECT 1 FROM mynews_daily_report_snapshot, jsonb_array_elements(payload->'top_keywords') elem WHERE report_date='2025-10-10' AND elem->>'keyword'='노벨평화상에') AS has_particle_top, \
   EXISTS (SELECT 1 FROM mynews_daily_report_snapshot, jsonb_array_elements(payload->'top_keywords') elem WHERE report_date='2025-10-10' AND elem->>'keyword'='노벨평화상') AS has_base_top;\""
 ```
@@ -132,7 +132,7 @@ $COMPOSE up -d --force-recreate backend
 ### 7-3. OAuth 재로그인 후 role 확인
 ```bash
 $COMPOSE exec -T postgres bash -lc \
-  "psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -c \"SELECT email, role FROM mynews_user WHERE email='ssafyaninews@gmail.com';\""
+  "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -c \"SELECT email, role FROM mynews_user WHERE email='ssafyaninews@gmail.com';\""
 ```
 
 성공 기준:
