@@ -14,21 +14,13 @@ services:
   # === Proxy (프로덕션: SSL 적용) ===
   nginx:
     ports:
-      - "80:80"
       - "443:443"
     volumes:
       - ./docker/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - /var/www/certbot:/var/www/certbot:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - backend_static:/app/staticfiles:ro
-    depends_on:
-      - frontend
-      - backend
-      - kibana
-      - airflow-webserver
-      - grafana
-      - jenkins
-      - prometheus
+    depends_on: []
     restart: unless-stopped
     logging:
       driver: json-file
