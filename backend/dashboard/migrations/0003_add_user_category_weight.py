@@ -5,6 +5,16 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+class CreateModelIfNotExists(migrations.CreateModel):
+    """이미 테이블이 있으면 CreateModel을 건너뛴다."""
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model = to_state.apps.get_model(app_label, self.name)
+        if model._meta.db_table in schema_editor.connection.introspection.table_names():
+            return
+        super().database_forwards(app_label, schema_editor, from_state, to_state)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -14,7 +24,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.CreateModel(
+        CreateModelIfNotExists(
             name="UserCategoryWeight",
             fields=[
                 (

@@ -3,6 +3,29 @@
 from django.db import migrations, models
 
 
+def _add_reading_duration_column_if_missing(apps, schema_editor):
+    """reading_duration_seconds 컬럼이 없을 때만 추가한다."""
+    user_article_interaction = apps.get_model("articles", "UserArticleInteraction")
+    table_name = user_article_interaction._meta.db_table
+    connection = schema_editor.connection
+
+    with connection.cursor() as cursor:
+        columns = {
+            column.name
+            for column in connection.introspection.get_table_description(cursor, table_name)
+        }
+
+    if "reading_duration_seconds" in columns:
+        return
+
+    quoted_table = schema_editor.quote_name(table_name)
+    quoted_column = schema_editor.quote_name("reading_duration_seconds")
+    schema_editor.execute(
+        f"ALTER TABLE {quoted_table} "
+        f"ADD COLUMN {quoted_column} integer NOT NULL DEFAULT 0"
+    )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -10,9 +33,19 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
-            model_name="userarticleinteraction",
-            name="reading_duration_seconds",
-            field=models.IntegerField(default=0, verbose_name="읽기 시간(초)"),
+        migrations.SeparateDatabaseAndState(
+            database_operations=[
+                migrations.RunPython(
+                    _add_reading_duration_column_if_missing,
+                    reverse_code=migrations.RunPython.noop,
+                ),
+            ],
+            state_operations=[
+                migrations.AddField(
+                    model_name="userarticleinteraction",
+                    name="reading_duration_seconds",
+                    field=models.IntegerField(default=0, verbose_name="읽기 시간(초)"),
+                ),
+            ],
         ),
     ]
