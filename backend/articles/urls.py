@@ -7,6 +7,7 @@ articles 앱 URL 설정
 from django.urls import path
 
 from articles.views import (
+    ArticleBatchSummarizeView,
     ArticleCreateView,
     ArticleCuratedView,
     ArticleDetailView,
@@ -14,6 +15,7 @@ from articles.views import (
     ArticleListView,
     ArticleSearchView,
     ArticleStockView,
+    ArticleSummarizeView,
 )
 
 app_name = 'articles'
@@ -35,6 +37,10 @@ urlpatterns = [
         ArticleLikeView.as_view(),
         name='article-like',
     ),
+    # 기사 AI 요약
+    path('<int:article_id>/summarize', ArticleSummarizeView.as_view(), name='article-summarize'),
+    # 기사 AI 요약 일괄 생성 (백그라운드)
+    path('batch-summarize', ArticleBatchSummarizeView.as_view(), name='article-batch-summarize'),
     # 기사 관련 종목
     path(
         '<int:article_id>/stocks',

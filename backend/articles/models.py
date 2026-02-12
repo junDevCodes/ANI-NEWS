@@ -73,6 +73,7 @@ class Article(models.Model):
     image_url = models.CharField("이미지 URL", max_length=500, blank=True, default="")
     view_count = models.IntegerField("조회수", default=0)
     like_count = models.IntegerField("좋아요수", default=0)
+    ai_summary = models.TextField("AI 요약", null=True, blank=True, default=None)
     if VectorField:
         embedding = VectorField(dimensions=1536, null=True, blank=True)
     else:
