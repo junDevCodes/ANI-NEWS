@@ -6,6 +6,7 @@ dashboard 앱 뷰 모듈
 """
 
 import logging
+from datetime import datetime
 
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework.permissions import IsAuthenticated
@@ -17,8 +18,14 @@ from common.cache import (
     cache_get,
     cache_set,
 )
-from common.response import success_response
-from dashboard.serializers import AnalyticsOverviewSerializer, DashboardSerializer
+from common.permissions import IsAdminRole
+from common.response import error_response, success_response
+from dashboard.models import DailyReportSnapshot
+from dashboard.serializers import (
+    AnalyticsOverviewSerializer,
+    DailyReportSnapshotSerializer,
+    DashboardSerializer,
+)
 from dashboard.services import AnalyticsOverviewService
 
 logger = logging.getLogger('django')
@@ -311,3 +318,47 @@ class AnalyticsOverviewView(APIView):
         cache_set(cache_key, data, TTL_ANALYTICS)
 
         return success_response(data=data, request=request)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        tags=['dashboard'],
+        summary='관리자 일일 리포트 단건 조회',
+        description='요청 날짜 기준 일일 리포트 JSON을 조회한다.',
+        responses={200: DailyReportSnapshotSerializer},
+    )
+)
+class AdminDailyReportView(APIView):
+    """관리자 일일 리포트 조회 API."""
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        raw_date = str(request.query_params.get("date", "")).strip()
+        if not raw_date:
+            return error_response(
+                code="VALIDATION_ERROR",
+                message="date 파라미터가 필요합니다.",
+                details=[{"field": "date", "reason": "required"}],
+                request=request,
+            )
+
+        try:
+            report_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
+        except ValueError:
+            return error_response(
+                code="VALIDATION_ERROR",
+                message="date 형식은 YYYY-MM-DD 이어야 합니다.",
+                details=[{"field": "date", "reason": "invalid_format"}],
+                request=request,
+            )
+
+        snapshot = DailyReportSnapshot.objects.filter(report_date=report_date).first()
+        data = {
+            "date": report_date,
+            "exists": snapshot is not None,
+            "report": snapshot.payload if snapshot else None,
+            "updated_at": snapshot.updated_at if snapshot else None,
+        }
+        serializer = DailyReportSnapshotSerializer(data)
+        return success_response(data=serializer.data, request=request)
