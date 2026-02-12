@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("articles", "0008_article_ai_summary"),
+        ("articles", "0009_merge_20260212_0001"),
     ]
 
     operations = [

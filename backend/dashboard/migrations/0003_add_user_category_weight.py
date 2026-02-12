@@ -8,8 +8,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("articles", "0009_add_reading_duration"),
-        ("dashboard", "0001_initial"),
+        ("articles", "0010_add_reading_duration"),
+        ("dashboard", "0002_periodicreportsnapshot"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
