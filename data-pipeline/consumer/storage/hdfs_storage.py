@@ -48,7 +48,27 @@ class HDFSStorage:
             except ImportError as exc:
                 raise RuntimeError("hdfs package is required. Install with: pip install hdfs") from exc
 
-            self._client = InsecureClient(self._hdfs_url, user=self._hdfs_user)
+            from urllib.parse import urlparse, urlunparse
+            import requests
+
+            parsed_url = urlparse(self._hdfs_url)
+            namenode_host = parsed_url.hostname or "localhost"
+            _LOCAL = ("localhost", "127.0.0.1", namenode_host)
+
+            class _RedirectRewriteSession(requests.Session):
+                """Docker 내부 DataNode 호스트명을 외부 접근 가능한 호스트로 재작성."""
+                def send(self, request, **kwargs):
+                    p = urlparse(request.url)
+                    if p.hostname and p.hostname not in _LOCAL:
+                        request.url = urlunparse(
+                            p._replace(netloc=f"{namenode_host}:{p.port or 9864}")
+                        )
+                    return super().send(request, **kwargs)
+
+            self._client = InsecureClient(
+                self._hdfs_url, user=self._hdfs_user,
+                session=_RedirectRewriteSession(),
+            )
 
         return self._client
 

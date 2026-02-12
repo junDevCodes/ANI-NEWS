@@ -2,9 +2,13 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import {
   fetchArticleDetail,
+  summarizeArticle,
   toggleArticleLike,
 } from "@/entities/article/api/articleApi";
-import type { ArticleDetailApiResponse } from "@/entities/article/model/types";
+import type {
+  ArticleDetailApiResponse,
+  AiSummaryStructured,
+} from "@/entities/article/model/types";
 import { logWarn } from "@/shared/lib/logger";
 import { getApiErrorMessage } from "@/shared/lib/normalization";
 
@@ -24,6 +28,11 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
   const isLoading = ref(false);
   const error = ref<string | null>(null);
 
+  /** AI 요약 상태 */
+  const aiSummaryRaw = ref<string | null>(null);
+  const isSummarizing = ref(false);
+  const summarizeError = ref(false);
+
   // ============================================
   // Computed (편의 접근자)
   // ============================================
@@ -37,6 +46,33 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
   /** 기사 관계 (relationships) */
   const rels = computed(() => article.value?.relationships ?? null);
 
+  /** 구조화된 AI 요약 (JSON 파싱 성공 시) */
+  const aiSummaryStructured = computed<AiSummaryStructured | null>(() => {
+    if (!aiSummaryRaw.value) return null;
+    try {
+      const parsed = JSON.parse(aiSummaryRaw.value);
+      if (parsed && typeof parsed.headline === "string" && typeof parsed.summary === "string") {
+        return parsed as AiSummaryStructured;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  /** 레거시 텍스트 요약 (JSON 파싱 실패 시 plain text) */
+  const aiSummaryLegacy = computed<string | null>(() => {
+    if (!aiSummaryRaw.value) return null;
+    if (aiSummaryStructured.value) return null;
+    return aiSummaryRaw.value;
+  });
+
+  /** 하위호환용: structured면 summary 필드, 아니면 legacy */
+  const aiSummary = computed<string | null>(() => {
+    if (aiSummaryStructured.value) return aiSummaryStructured.value.summary;
+    return aiSummaryLegacy.value;
+  });
+
   // ============================================
   // Actions
   // ============================================
@@ -48,15 +84,42 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
   async function loadArticle(articleId: number): Promise<void> {
     isLoading.value = true;
     error.value = null;
+    aiSummaryRaw.value = null;
+    summarizeError.value = false;
 
     try {
       const response = await fetchArticleDetail(articleId);
       articleResponse.value = response as ArticleDetailApiResponse;
+
+      // ai_summary가 이미 있으면 즉시 사용
+      const existing = response.data?.attributes?.ai_summary;
+      if (existing) {
+        aiSummaryRaw.value = existing;
+      } else {
+        // 없으면 비동기로 요약 요청
+        void loadAiSummary(articleId);
+      }
     } catch (err) {
       error.value = getApiErrorMessage(err);
       logWarn("기사 상세 조회 실패", { articleId, reason: error.value });
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  /**
+   * AI 요약 비동기 로딩
+   */
+  async function loadAiSummary(articleId: number): Promise<void> {
+    isSummarizing.value = true;
+    summarizeError.value = false;
+    try {
+      const res = await summarizeArticle(articleId);
+      aiSummaryRaw.value = res.data.ai_summary;
+    } catch {
+      summarizeError.value = true;
+    } finally {
+      isSummarizing.value = false;
     }
   }
 
@@ -96,6 +159,9 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
     articleResponse.value = null;
     isLoading.value = false;
     error.value = null;
+    aiSummaryRaw.value = null;
+    isSummarizing.value = false;
+    summarizeError.value = false;
   }
 
   // ============================================
@@ -114,6 +180,13 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
     // 상태
     isLoading,
     error,
+
+    // AI 요약 상태
+    aiSummary,
+    aiSummaryStructured,
+    aiSummaryLegacy,
+    isSummarizing,
+    summarizeError,
 
     // 액션
     loadArticle,

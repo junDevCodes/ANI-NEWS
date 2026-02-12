@@ -3,8 +3,16 @@
  * ArticleSmallCard 컴포넌트
  * 소형 기사 카드 (glass-card 스타일)
  */
+import { ref } from 'vue';
 import type { ExploreArticle } from '@/entities/explore'
 import { Icon } from '@/shared/ui';
+import { getCategoryStyle } from '@/shared/lib/categoryStyle';
+
+const showImage = ref(true);
+
+function handleImageError() {
+  showImage.value = false;
+}
 
 // ============================================
 // Props 정의
@@ -32,13 +40,25 @@ defineEmits<{
     class="glass-card rounded-2xl p-4 flex flex-col gap-3 group cursor-pointer"
     @click="$emit('click', article.id)"
   >
-    <!-- 이미지 -->
+    <!-- 이미지 / Placeholder -->
     <div class="h-32 rounded-xl overflow-hidden">
       <img
+        v-if="article.imageUrl && showImage"
         :src="article.imageUrl"
         :alt="article.title"
         class="w-full h-full object-cover transition-opacity duration-300"
+        @error="handleImageError"
       />
+      <div
+        v-else
+        class="w-full h-full bg-gradient-to-br flex items-center justify-center"
+        :class="getCategoryStyle(article.category).gradient"
+      >
+        <Icon
+          :name="getCategoryStyle(article.category).icon"
+          class="text-4xl text-white/15"
+        />
+      </div>
     </div>
 
     <!-- 제목 -->
@@ -61,6 +81,7 @@ defineEmits<{
           :src="article.sourceLogoUrl"
           alt="출처 로고"
           class="w-4 h-4 rounded-full"
+          @error="($event.target as HTMLImageElement).style.display = 'none'"
         />
         <span class="material-symbols-outlined text-xs text-slate-400">favorite</span>
         <span class="text-[10px] text-slate-400">

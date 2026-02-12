@@ -49,6 +49,23 @@ export interface ArticleDetail extends ArticleSummary {
 }
 
 // ============================================
+// AI Summary Structured Types
+// ============================================
+
+export interface AiSummaryKeyFact {
+  label: string;
+  value: string;
+  change: 'up' | 'down' | 'neutral';
+}
+
+export interface AiSummaryStructured {
+  headline: string;
+  summary: string;
+  key_facts: AiSummaryKeyFact[];
+  key_points: string[];
+}
+
+// ============================================
 // API Response Types (Backend Structure)
 // ============================================
 
@@ -72,6 +89,7 @@ export interface ArticleDetailApiResponse {
       is_liked: boolean;
       content: string;
       original_url: string;
+      ai_summary: string | null;
     };
     relationships: {
       category: {
