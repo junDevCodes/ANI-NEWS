@@ -255,6 +255,10 @@ class ChatMessageView(APIView):
                         limit=20,
                         pg_fallback=True,
                     )
+                    search_meta = search_service.get_last_search_meta()
+                    fallback_notice = ""
+                    if search_meta.get("used_vector_fallback"):
+                        fallback_notice = str(search_meta.get("notice_message") or "")
 
                     # 첫 검색 결과 없으면 필터 완화하여 재검색
                     if not search_results and intent.keywords:
@@ -271,10 +275,13 @@ class ChatMessageView(APIView):
                         )
 
                     if search_results:
-                        yield _sse_event("status", {
+                        status_payload = {
                             "step": "articles_found",
                             "count": len(search_results),
-                        })
+                        }
+                        if fallback_notice:
+                            status_payload["notice"] = fallback_notice
+                        yield _sse_event("status", status_payload)
 
                         # 3단계: 기사 랭킹
                         ranker = ArticleRanker()

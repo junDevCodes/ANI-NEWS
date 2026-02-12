@@ -270,16 +270,87 @@ class HybridSearchIntegrationTest(TestCase):
         mock_text.assert_called_once()
 
     @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
     @patch.object(HybridSearchService, "_search_text")
-    def test_ES_실패_시_빈_결과_반환(self, mock_text, mock_embed):
-        """ES 검색 실패 시 빈 리스트를 반환해야 한다 (예외 전파 안 됨)"""
+    def test_ES_텍스트_실패_시_벡터_fallback_반환(self, mock_text, mock_knn, mock_embed):
+        """텍스트 검색 실패 시에도 벡터 결과가 있으면 fallback 결과를 반환해야 한다."""
         mock_embed.return_value = [0.1] * 1536
         mock_text.side_effect = Exception("ES 연결 실패")
+        mock_knn.return_value = [
+            _make_es_hit("v1", "유사 기사", 0.91),
+        ]
 
         results = self.service.search(keywords=["테스트"])
 
-        # 예외 없이 빈 결과 반환
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].id, "v1")
+        meta = self.service.get_last_search_meta()
+        self.assertTrue(meta["text_failed"])
+        self.assertTrue(meta["used_vector_fallback"])
+        self.assertEqual(
+            meta["notice_message"],
+            HybridSearchService.VECTOR_FALLBACK_NOTICE,
+        )
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_결과_없고_벡터만_있으면_notice를_설정한다(self, mock_text, mock_knn, mock_embed):
+        """텍스트 검색이 0건이어도 벡터 결과가 있으면 fallback 안내를 설정해야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.return_value = []
+        mock_knn.return_value = [
+            _make_es_hit("v2", "유사 기사", 0.88),
+        ]
+
+        results = self.service.search(keywords=["테스트"])
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].id, "v2")
+        meta = self.service.get_last_search_meta()
+        self.assertFalse(meta["text_failed"])
+        self.assertTrue(meta["used_vector_fallback"])
+        self.assertEqual(
+            meta["notice_message"],
+            HybridSearchService.VECTOR_FALLBACK_NOTICE,
+        )
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_결과가_있으면_notice를_설정하지_않는다(self, mock_text, mock_knn, mock_embed):
+        """텍스트 결과가 존재하면 벡터가 있어도 fallback 안내를 설정하지 않아야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.return_value = [
+            _make_es_hit("t1", "텍스트 기사", 10.0),
+        ]
+        mock_knn.return_value = [
+            _make_es_hit("v3", "유사 기사", 0.87),
+        ]
+
+        results = self.service.search(keywords=["테스트"])
+
+        self.assertTrue(len(results) > 0)
+        meta = self.service.get_last_search_meta()
+        self.assertFalse(meta["used_vector_fallback"])
+        self.assertEqual(meta["notice_message"], "")
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_벡터_모두_실패_시_빈_결과_반환(self, mock_text, mock_knn, mock_embed):
+        """텍스트/벡터 검색이 모두 실패하면 빈 리스트를 반환해야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.side_effect = Exception("ES 연결 실패")
+        mock_knn.side_effect = Exception("ES 벡터 연결 실패")
+
+        results = self.service.search(keywords=["테스트"])
+
         self.assertEqual(results, [])
+        meta = self.service.get_last_search_meta()
+        self.assertTrue(meta["text_failed"])
+        self.assertTrue(meta["vector_failed"])
+        self.assertFalse(meta["used_vector_fallback"])
 
     def test_빈_키워드_빈_결과(self):
         """키워드가 없으면 빈 리스트를 반환해야 한다"""
@@ -290,6 +361,58 @@ class HybridSearchIntegrationTest(TestCase):
         """키워드가 None이면 빈 리스트를 반환해야 한다"""
         results = self.service.search(keywords=None)
         self.assertEqual(results, [])
+
+    @patch.object(HybridSearchService, "_search_postgresql")
+    def test_키워드_없고_카테고리만_있으면_PG_fallback_검색(self, mock_pg_search):
+        """키워드가 없어도 카테고리 필터가 있으면 PG fallback 검색이 가능해야 한다"""
+        mock_pg_search.return_value = [
+            SearchResult(
+                id="pg-1",
+                title="경제 기사",
+                summary="요약",
+                content="본문",
+                url="https://example.com/pg-1",
+                category="economy",
+                source="테스트뉴스",
+                write_date="2026-02-12",
+                keywords=[],
+            )
+        ]
+
+        results = self.service.search(
+            keywords=[],
+            category="economy",
+            pg_fallback=True,
+        )
+
+        self.assertEqual(len(results), 1)
+        mock_pg_search.assert_called_once_with([], "economy", None, 20)
+
+    @patch.object(HybridSearchService, "_search_postgresql")
+    def test_키워드_없고_시간필터만_있으면_PG_fallback_검색(self, mock_pg_search):
+        """키워드가 없어도 시간 필터가 있으면 PG fallback 검색이 가능해야 한다"""
+        mock_pg_search.return_value = [
+            SearchResult(
+                id="pg-2",
+                title="오늘 기사",
+                summary="요약",
+                content="본문",
+                url="https://example.com/pg-2",
+                category="economy",
+                source="테스트뉴스",
+                write_date="2026-02-12",
+                keywords=[],
+            )
+        ]
+
+        results = self.service.search(
+            keywords=[],
+            time_range="today",
+            pg_fallback=True,
+        )
+
+        self.assertEqual(len(results), 1)
+        mock_pg_search.assert_called_once_with([], None, "today", 20)
 
     @patch.object(HybridSearchService, "_generate_query_embedding")
     @patch.object(HybridSearchService, "_search_knn")

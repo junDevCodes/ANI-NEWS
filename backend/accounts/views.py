@@ -625,6 +625,20 @@ class PasswordChangeView(APIView):
 GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token'
 
 
+def _is_google_admin_email(email: str) -> bool:
+    """Google OAuth 관리자 allowlist 이메일인지 확인한다."""
+    normalized_email = str(email or "").strip().lower()
+    if not normalized_email:
+        return False
+
+    raw_allowlist = getattr(settings, 'GOOGLE_ADMIN_EMAILS', [])
+    if isinstance(raw_allowlist, str):
+        allowlist = [item.strip().lower() for item in raw_allowlist.split(',') if item.strip()]
+    else:
+        allowlist = [str(item).strip().lower() for item in raw_allowlist if str(item).strip()]
+    return normalized_email in allowlist
+
+
 @extend_schema_view(
     post=extend_schema(
         tags=['auth'],
@@ -666,14 +680,16 @@ class GoogleOAuthView(APIView):
 
         email = google_user['email'].lower()
         name = google_user.get('name', email.split('@')[0])
+        should_be_admin = _is_google_admin_email(email)
+        default_role = User.Role.ADMIN if should_be_admin else User.Role.USER
 
-        # 기존 사용자 조회 또는 신규 생성 (role='user' 강제)
+        # 기존 사용자 조회 또는 신규 생성
         user, created = User.objects.get_or_create(
             email=email,
             defaults={
                 'username': email,
                 'nickname': name,
-                'role': 'user',
+                'role': default_role,
             },
         )
 
@@ -683,6 +699,10 @@ class GoogleOAuthView(APIView):
             user.save()
             logger.info(f"Google OAuth 신규 사용자 생성: {email}")
         else:
+            if should_be_admin and user.role != User.Role.ADMIN:
+                user.role = User.Role.ADMIN
+                user.save(update_fields=['role'])
+                logger.info(f"Google OAuth 관리자 자동 승격: {email}")
             logger.info(f"Google OAuth 기존 사용자 로그인: {email}")
 
         # JWT 토큰 발급

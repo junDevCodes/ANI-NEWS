@@ -76,11 +76,24 @@ class HybridSearchService:
     TEXT_SEARCH_FIELDS = ["title^3", "content^1", "keywords^2"]
     RRF_K = 60          # RRF 상수 (MS 논문 권장값)
     KNN_NUM_CANDIDATES = 100  # kNN 후보 수
+    VECTOR_FALLBACK_NOTICE = (
+        "일치하는 항목이 없습니다. 검색 결과와 비슷한 항목을 보여드리겠습니다."
+    )
 
     def __init__(self):
         self.es_url = getattr(settings, "ES_URL", "http://localhost:9200")
         self.es_index = getattr(settings, "ES_INDEX_NAME", "news")
         self._es_client = None  # 지연 초기화: 커넥션 풀링 재사용
+        self._last_search_meta: Dict[str, Any] = {
+            "text_failed": False,
+            "vector_failed": False,
+            "used_vector_fallback": False,
+            "notice_message": "",
+        }
+
+    def get_last_search_meta(self) -> Dict[str, Any]:
+        """가장 최근 검색의 실행 메타 정보를 반환한다."""
+        return dict(self._last_search_meta)
 
     @property
     def _es(self):
@@ -121,6 +134,13 @@ class HybridSearchService:
         Returns:
             RRF 스코어 내림차순으로 정렬된 SearchResult 리스트
         """
+        self._last_search_meta = {
+            "text_failed": False,
+            "vector_failed": False,
+            "used_vector_fallback": False,
+            "notice_message": "",
+        }
+
         # 키워드, 카테고리, 시간 필터 모두 없으면 검색 불가
         if not keywords and not category and not time_range:
             return []
@@ -137,6 +157,7 @@ class HybridSearchService:
                 text_results = self._search_text(query_text, filters, limit)
             except Exception:
                 logger.warning("ES 텍스트 검색 실패", exc_info=True)
+                self._last_search_meta["text_failed"] = True
 
             if enable_vector:
                 try:
@@ -145,6 +166,15 @@ class HybridSearchService:
                         knn_results = self._search_knn(query_embedding, filters, limit)
                 except Exception:
                     logger.warning("ES 벡터 검색 실패", exc_info=True)
+                    self._last_search_meta["vector_failed"] = True
+
+        # 텍스트 검색이 실패했거나 결과가 없고 벡터 결과만 있는 경우 안내 메시지 제공
+        if (
+            self._last_search_meta["text_failed"]
+            or (query_text and not text_results)
+        ) and knn_results:
+            self._last_search_meta["used_vector_fallback"] = True
+            self._last_search_meta["notice_message"] = self.VECTOR_FALLBACK_NOTICE
 
         # ES 결과가 있으면 RRF 퓨전 반환
         if text_results or knn_results:
