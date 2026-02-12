@@ -75,6 +75,16 @@ class DagModuleStructureTest(unittest.TestCase):
         dag_path = Path(__file__).parent.parent / "data_quality_dag.py"
         self.assertTrue(dag_path.exists())
 
+    def test_report_generate_dag_모듈_존재(self):
+        """report_generate_dag.py 파일이 존재한다"""
+        dag_path = Path(__file__).parent.parent / "report_generate_dag.py"
+        self.assertTrue(dag_path.exists())
+
+    def test_report_missing_scan_dag_모듈_존재(self):
+        """report_missing_scan_dag.py 파일이 존재한다"""
+        dag_path = Path(__file__).parent.parent / "report_missing_scan_dag.py"
+        self.assertTrue(dag_path.exists())
+
 
 # ============================================================
 # DAG 상수 검증 테스트
@@ -183,6 +193,8 @@ class DagSourceCodeTest(unittest.TestCase):
         cls.daily_src = (dag_dir / "daily_report_dag.py").read_text(encoding="utf-8")
         cls.embedding_src = (dag_dir / "embedding_update_dag.py").read_text(encoding="utf-8")
         cls.news_src = (dag_dir / "news_collection_dag.py").read_text(encoding="utf-8")
+        cls.report_generate_src = (dag_dir / "report_generate_dag.py").read_text(encoding="utf-8")
+        cls.report_missing_scan_src = (dag_dir / "report_missing_scan_dag.py").read_text(encoding="utf-8")
 
     # --- daily_report_dag ---
 
@@ -297,6 +309,47 @@ class DagSourceCodeTest(unittest.TestCase):
     def test_news_collection_태스크_의존성(self):
         """태스크 순서가 정의되어 있다"""
         self.assertIn("collect_news >> consume_news >> notify", self.news_src)
+
+    # --- report_generate_dag ---
+
+    def test_report_generate_dag_id(self):
+        """report_generate DAG ID가 정의되어 있다"""
+        self.assertIn('dag_id="report_generate_dag"', self.report_generate_src)
+
+    def test_report_generate_수동_스케줄(self):
+        """report_generate는 수동 트리거 전용이다"""
+        self.assertIn("schedule=None", self.report_generate_src)
+
+    def test_report_generate_use_db_기본_true(self):
+        """report_generate는 use_db 기본값 true를 사용한다"""
+        self.assertIn('conf.get("use_db", True)', self.report_generate_src)
+
+    def test_report_generate_max_active_runs_설정(self):
+        """report_generate는 동시 실행 1개로 제한된다"""
+        self.assertIn("max_active_runs=1", self.report_generate_src)
+
+    # --- report_missing_scan_dag ---
+
+    def test_report_missing_scan_dag_id(self):
+        """report_missing_scan DAG ID가 정의되어 있다"""
+        self.assertIn('dag_id="report_missing_scan_dag"', self.report_missing_scan_src)
+
+    def test_report_missing_scan_야간_스케줄(self):
+        """report_missing_scan은 매일 02:30에 실행된다"""
+        self.assertIn('schedule="30 2 * * *"', self.report_missing_scan_src)
+
+    def test_report_missing_scan_스캔_윈도우_환경변수(self):
+        """누락 스캔 기간 환경변수를 사용한다"""
+        self.assertIn('REPORT_MISSING_SCAN_DAYS', self.report_missing_scan_src)
+
+    def test_report_missing_scan_generate_dag_트리거(self):
+        """누락 탐지 후 report_generate_dag를 트리거한다"""
+        self.assertIn('AIRFLOW_DAG_REPORT_GENERATE_ID', self.report_missing_scan_src)
+        self.assertIn('report_generate_dag', self.report_missing_scan_src)
+
+    def test_report_missing_scan_dag_run_id_규칙(self):
+        """누락 스캔 DAG의 dag_run_id 규칙이 정의되어 있다"""
+        self.assertIn('dag_run_id = f"report-{period}-{report_date.strftime(\'%Y%m%d\')}"', self.report_missing_scan_src)
 
 
 # ============================================================
