@@ -6,6 +6,7 @@ import {
   TrendingStocks,
   WeatherWidget,
 } from "@/entities/explore";
+import { useAuthStore } from "@/entities/auth/model/authStore";
 import { useExploreStore } from "@/features/explore/model/exploreStore";
 import { logInfo } from "@/shared/lib/logger";
 import { TheHeader, TheSideNav } from "@/shared/ui";
@@ -13,6 +14,7 @@ import { onMounted } from "vue";
 import { useRouter } from "vue-router";
 
 const exploreStore = useExploreStore();
+const authStore = useAuthStore();
 
 const router = useRouter();
 
@@ -30,6 +32,10 @@ function handleArticleClick(articleId: number): void {
 }
 
 function handleLikeClick(articleId: number): void {
+  if (!authStore.isAuthenticated) {
+    authStore.openLoginModal();
+    return;
+  }
   logInfo("탐색 페이지 좋아요 토글 요청", { articleId });
   exploreStore.toggleLike(articleId);
 }

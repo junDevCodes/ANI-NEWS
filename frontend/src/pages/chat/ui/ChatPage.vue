@@ -16,7 +16,7 @@ import { ChatInput } from "@/widgets/chat-input";
 import { ChatMessageList } from "@/widgets/chat-message-list";
 import { ChatSessionSidebar } from "@/widgets/chat-session-sidebar";
 import { onBeforeUnmount, onMounted, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import ChatEmptyState from "./ChatEmptyState.vue";
 
 interface Props {
@@ -157,10 +157,20 @@ onMounted(() => {
   void syncSessionByRouteId(props.id);
 });
 
+// 응답 대기/스트리밍 중 페이지 이탈 방지
+onBeforeRouteLeave(() => {
+  if (chatStore.isStreaming || chatStore.isLoading) {
+    const confirmed = window.confirm(
+      "AI가 응답을 생성하고 있습니다. 나가면 응답이 중단될 수 있습니다.\n정말 나가시겠습니까?"
+    );
+    if (!confirmed) return false;
+  }
+});
+
 onBeforeUnmount(() => {
-  // 스트리밍 중 페이지 이동 시 SSE 연결을 명시적으로 종료
+  // 스트리밍 또는 로딩(스트리밍 직전) 중 페이지 이동 시 SSE 연결을 종료
   // 백엔드는 연결 끊김을 감지하여 백그라운드에서 응답을 완성한다
-  if (chatStore.isStreaming) {
+  if (chatStore.isStreaming || chatStore.isLoading) {
     chatStore.abort();
     // 재진입 시 syncSessionByRouteId가 loadSession()을 호출하도록
     // stale 상태를 초기화한다 (백그라운드 완성된 응답을 DB에서 로드)

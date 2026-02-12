@@ -27,6 +27,7 @@ const routes: RouteRecordRaw[] = [
     props: true,
     meta: {
       title: "AI 채팅 - ANI",
+      requiresAuth: true,
     },
   },
   {
@@ -47,6 +48,7 @@ const routes: RouteRecordRaw[] = [
     },
     meta: {
       title: "통계 - ANI",
+      requiresAuth: true,
     },
   },
   {
@@ -59,6 +61,7 @@ const routes: RouteRecordRaw[] = [
     },
     meta: {
       title: "프로필 - ANI",
+      requiresAuth: true,
     },
   },
   {
@@ -71,6 +74,7 @@ const routes: RouteRecordRaw[] = [
     },
     meta: {
       title: "설정 - ANI",
+      requiresAuth: true,
     },
   },
   {
@@ -113,6 +117,8 @@ router.beforeEach((to) => {
     const profileStore = useProfileStore();
 
     if (!authStore.isAuthenticated) {
+      // 로그인 모달을 띄우고 홈으로 리다이렉트
+      authStore.openLoginModal();
       return { path: "/" };
     }
 
