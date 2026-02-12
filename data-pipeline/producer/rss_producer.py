@@ -318,20 +318,36 @@ class ArticleCrawler:
             
         return ""
 
+    def _is_valid_image(self, url: str) -> bool:
+        """이미지 URL의 유효성을 검사한다 (제외 키워드 포함)."""
+        if not url or url.startswith("data:"):
+            return False
+            
+        lower_url = url.lower()
+        # 제외 대상 키워드
+        exclude_keywords = [
+            "logo", "icon", "banner", "button", "ad", "tracking", 
+            "placeholder", "no_image", "default_thumb", "profile"
+        ]
+        if any(x in lower_url for x in exclude_keywords):
+            return False
+            
+        return True
+
     def _extract_image_url(self, soup) -> str:
         """HTML에서 기사 대표 이미지(썸네일) URL을 추출한다."""
         # 1. Open Graph Image (가장 정확함)
         og_image = soup.find("meta", property="og:image")
         if og_image:
             image_url = og_image.get("content", "").strip()
-            if image_url:
+            if self._is_valid_image(image_url):
                 return image_url
 
         # 2. Twitter Image
-        twitter_image = soup.find("meta", name="twitter:image")
+        twitter_image = soup.find("meta", attrs={"name": "twitter:image"})
         if twitter_image:
             image_url = twitter_image.get("content", "").strip()
-            if image_url:
+            if self._is_valid_image(image_url):
                 return image_url
 
         # 3. 본문 내 첫 번째 큰 이미지 (Fallback)
@@ -340,14 +356,7 @@ class ArticleCrawler:
             images = soup.find_all("img")
             for img in images:
                 src = img.get("src", "")
-                if not src or src.startswith("data:"):
-                    continue
-                
-                # 제외 대상 키워드
-                if any(x in src.lower() for x in [
-                    "logo", "icon", "banner", "button", "ad", "tracking", 
-                    "placeholder", "no_image", "default_thumb", "profile"
-                ]):
+                if not self._is_valid_image(src):
                     continue
                     
                 # 너비/높이 속성이 있으면 확인 (작은 이미지는 제외)
@@ -355,6 +364,7 @@ class ArticleCrawler:
                 height = img.get("height")
                 if width and width.isdigit() and int(width) < 200:
                     continue
+                # height and height.isdigit() and int(height) < 200:
                 if height and height.isdigit() and int(height) < 200:
                     continue
                 
