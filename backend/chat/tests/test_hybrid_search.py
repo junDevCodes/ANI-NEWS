@@ -270,16 +270,44 @@ class HybridSearchIntegrationTest(TestCase):
         mock_text.assert_called_once()
 
     @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
     @patch.object(HybridSearchService, "_search_text")
-    def test_ES_실패_시_빈_결과_반환(self, mock_text, mock_embed):
-        """ES 검색 실패 시 빈 리스트를 반환해야 한다 (예외 전파 안 됨)"""
+    def test_ES_텍스트_실패_시_벡터_fallback_반환(self, mock_text, mock_knn, mock_embed):
+        """텍스트 검색 실패 시에도 벡터 결과가 있으면 fallback 결과를 반환해야 한다."""
         mock_embed.return_value = [0.1] * 1536
         mock_text.side_effect = Exception("ES 연결 실패")
+        mock_knn.return_value = [
+            _make_es_hit("v1", "유사 기사", 0.91),
+        ]
 
         results = self.service.search(keywords=["테스트"])
 
-        # 예외 없이 빈 결과 반환
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].id, "v1")
+        meta = self.service.get_last_search_meta()
+        self.assertTrue(meta["text_failed"])
+        self.assertTrue(meta["used_vector_fallback"])
+        self.assertEqual(
+            meta["notice_message"],
+            HybridSearchService.VECTOR_FALLBACK_NOTICE,
+        )
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_벡터_모두_실패_시_빈_결과_반환(self, mock_text, mock_knn, mock_embed):
+        """텍스트/벡터 검색이 모두 실패하면 빈 리스트를 반환해야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.side_effect = Exception("ES 연결 실패")
+        mock_knn.side_effect = Exception("ES 벡터 연결 실패")
+
+        results = self.service.search(keywords=["테스트"])
+
         self.assertEqual(results, [])
+        meta = self.service.get_last_search_meta()
+        self.assertTrue(meta["text_failed"])
+        self.assertTrue(meta["vector_failed"])
+        self.assertFalse(meta["used_vector_fallback"])
 
     def test_빈_키워드_빈_결과(self):
         """키워드가 없으면 빈 리스트를 반환해야 한다"""

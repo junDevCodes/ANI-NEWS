@@ -228,12 +228,19 @@ class ChatMessageView(APIView):
                         time_range=intent.time_range,
                         limit=20,
                     )
+                    search_meta = search_service.get_last_search_meta()
+                    fallback_notice = ""
+                    if search_meta.get("used_vector_fallback"):
+                        fallback_notice = str(search_meta.get("notice_message") or "")
 
                     if search_results:
-                        yield _sse_event("status", {
+                        status_payload = {
                             "step": "articles_found",
                             "count": len(search_results),
-                        })
+                        }
+                        if fallback_notice:
+                            status_payload["notice"] = fallback_notice
+                        yield _sse_event("status", status_payload)
 
                         # 3단계: 기사 랭킹
                         ranker = ArticleRanker()
