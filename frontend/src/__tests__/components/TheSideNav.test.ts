@@ -1,4 +1,5 @@
-﻿import { useAuthStore } from "@/entities/auth/model/store";
+﻿import { useAuthStore } from "@/entities/auth/model/authStore";
+import { useProfileStore } from "@/features/profile";
 import { TheSideNav } from "@/shared/ui";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
@@ -19,11 +20,24 @@ describe("TheSideNav", () => {
     const authStore = useAuthStore();
     authStore.$patch({
       accessToken: "test-token",
-      user: {
-        id: 1,
-        email: "test@test.com",
-        username: "testuser",
-        createdAt: "2026-01-01",
+    });
+
+    const profileStore = useProfileStore();
+    profileStore.$patch({
+      profile: {
+        success: true,
+        data: {
+          id: 1,
+          email: "test@test.com",
+          nickname: "testuser",
+          role: "user" as const,
+          date_joined: "2026-01-01",
+        },
+        meta: {
+          request_id: "test-id",
+          timestamp: "2026-01-01",
+        },
+        message: "ok",
       },
     });
   });

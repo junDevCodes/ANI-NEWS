@@ -122,10 +122,28 @@ class SyncElasticsearchCommandTest(TestCase):
 
         self.assertEqual(doc["id"], article.id)
         self.assertEqual(doc["title"], "ES 동기화 테스트")
-        self.assertEqual(doc["category_name"], "기술")
+        self.assertEqual(doc["category_name"], "sync_tech")
+        self.assertEqual(doc["category_label"], "기술")
         self.assertEqual(doc["view_count"], 10)
         self.assertEqual(doc["like_count"], 5)
         self.assertEqual(doc["url"], "https://sync.test/doc")
+
+    @patch("common.management.commands.sync_elasticsearch._get_es_client")
+    def test_article_to_es_doc_임베딩_포함(self, mock_get_es):
+        article = ArticleFactory(
+            title="임베딩 문서",
+            url="https://sync.test/embedding",
+            embedding=[0.1] * 1536,
+        )
+        cmd = __import__(
+            "common.management.commands.sync_elasticsearch", fromlist=["Command"]
+        ).Command()
+
+        doc = cmd._article_to_es_doc(article)
+
+        self.assertIn("embedding", doc)
+        self.assertEqual(len(doc["embedding"]), 1536)
+        self.assertEqual(doc["embedding"][0], 0.1)
 
     @patch("common.management.commands.sync_elasticsearch._get_es_client")
     def test_batch_size_옵션(self, mock_get_es):

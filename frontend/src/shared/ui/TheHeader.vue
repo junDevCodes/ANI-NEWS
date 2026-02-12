@@ -4,10 +4,11 @@
  * 고정 상단 헤더 (로고, 알림, 설정, 프로필/로그인)
  * 비로그인 시 로그인 모달을 열고, 로그인 시 프로필+로그아웃 표시
  */
-import { useAuthStore } from "@/entities/auth/model/store";
-import { computed } from "vue";
+import { useAuthStore } from "@/entities/auth/model/authStore";
+import { useProfileStore } from "@/features/profile";
+import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
-import { IconButton } from ".";
+import { IconButton, Tooltip } from ".";
 import Avatar from "./Avatar.vue";
 
 // ============================================
@@ -16,16 +17,21 @@ import Avatar from "./Avatar.vue";
 
 const router = useRouter();
 const authStore = useAuthStore();
+const profileStore = useProfileStore();
+
+onMounted(() => {
+  profileStore.loadProfile();
+});
 
 // ============================================
 // Computed
 // ============================================
 
 /** 사용자 프로필 이미지 */
-const profileImageUrl = computed(() => authStore.profileImageUrl);
+const profileImageUrl = computed(() => profileStore.profileImageUrl);
 
 /** 사용자 이름 */
-const displayName = computed(() => authStore.displayName);
+const displayName = computed(() => profileStore.displayName);
 
 /** 인증 여부 */
 const isAuthenticated = computed(() => authStore.isAuthenticated);
@@ -88,9 +94,12 @@ async function handleLogout() {
         <!-- 로그인 상태: 프로필 + 로그아웃 -->
         <template v-if="isAuthenticated">
 
-          <button type="button" class="flex items-center gap-2 pl-1 group" aria-label="프로필 메뉴">
-            <Avatar :src="profileImageUrl ?? undefined" :alt="displayName" size="md" />
-          </button>
+          <Tooltip :content="displayName || '사용자'" position="bottom" arrow-align="center">
+            <button type="button" class="flex items-center gap-2 pl-1 group" aria-label="프로필 메뉴"
+              @click="router.push('/profile')">
+              <Avatar :src="profileImageUrl ?? undefined" :alt="displayName || '사용자'" size="md" />
+            </button>
+          </Tooltip>
           <IconButton icon="logout" aria-label="로그아웃" @click="handleLogout" />
         </template>
 

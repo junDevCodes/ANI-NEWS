@@ -177,10 +177,10 @@ function formatDate(dateString: string): string {
                                 ? 'bg-red-50 dark:bg-red-900/20 text-red-500'
                                 : 'bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-red-500'
                                 ">
-                            <Icon name="favorite" class="text-lg" :class="{ 'fill-current': store.attrs.is_liked }" />
-                            <span class="text-sm font-medium">{{
-                                store.attrs.like_count
-                                }}</span>
+                            <Icon name="favorite" class="text-lg" :filled="store.attrs.is_liked" />
+                            <span class="text-sm font-medium">
+                                {{ store.attrs.like_count }}
+                            </span>
                         </button>
                         <button
                             class="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors">

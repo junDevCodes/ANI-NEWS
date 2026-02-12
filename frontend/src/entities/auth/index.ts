@@ -1,1 +1,1 @@
-export { useAuthStore } from "./model/store";
+export { useAuthStore } from "./model/authStore";

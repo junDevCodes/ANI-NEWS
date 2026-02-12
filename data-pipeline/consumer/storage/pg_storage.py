@@ -17,6 +17,7 @@ if _root not in sys.path:
     sys.path.insert(0, _root)
 
 from common.logger import get_logger
+from common.category_mapping import category_code_candidates, normalize_category
 
 logger = get_logger("pg_storage")
 
@@ -56,11 +57,11 @@ class PostgreSQLStorage:
             content = (message.get("content") or summary)[:20000]
             mapped_code = self._map_to_broad_category(message.get("category", ""))
             category_id = self._resolve_category_id(cursor, mapped_code)
-            
+
             # 메시지 객체 업데이트 (ES 등 후속 저장소에서 사용 가능하도록)
             message["category_id"] = category_id
             message["category"] = mapped_code # 원본 대신 매핑된 한글 이름 전달
-            
+
             source_id = self._resolve_source_id(
                 cursor,
                 source_name=message.get("source_name", ""),
@@ -112,6 +113,18 @@ class PostgreSQLStorage:
                 existing = cursor.fetchone()
                 if existing:
                     db_id = int(existing[0])
+                    if category_id is not None or source_id is not None:
+                        cursor.execute(
+                            """
+                            UPDATE mynews_article
+                            SET
+                                category_id = COALESCE(category_id, %s),
+                                source_id = COALESCE(source_id, %s),
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (category_id, source_id, db_id),
+                        )
                     logger.debug("중복 URL, 기존 ID 반환(id=%d): %s", db_id, url[:60])
                     return db_id
                 return None
@@ -152,118 +165,50 @@ class PostgreSQLStorage:
             logger.warning("발행일 파싱 실패, 현재 시각으로 대체: %s", value)
             return datetime.now(timezone.utc)
 
-    # 데이터셋 분석 기반 18개 대분류 카테고리
-    _DATASET_CATEGORIES = {
-        "사회", "정치", "산업", "국제", "증권", "경제", "경제·금융", "사회일반", "경제일반",
-        "문화·스포츠", "부동산", "교육", "스포츠", "오피니언", "문화일반", "IT·과학", "생활문화", "연예"
-    }
-
-    _BROAD_CATEGORY_RULES = [
-        # IT·과학
-        (["IT", "과학", "테크", "AI", "모바일", "소프트웨어", "핀테크", "통신"], "IT·과학"),
-        # 증권
-        (["증권", "종목", "공시", "시황", "특징주", "IB", "가상화폐", "암호화폐", "비트코인"], "증권"),
-        # 부동산
-        (["부동산", "분양", "개발"], "부동산"),
-        # 산업
-        (["산업", "기업", "제약", "바이오", "자동차", "유통", "ESG", "기업in", "취업", "창업"], "산업"),
-        # 생활문화 -> 생활문화 (기존 생활문화, 생활/문화 등 포함)
-        (["생활문화", "생활·문화", "생활/문화", "라이프", "여행", "레저",
-          "COOKING", "리빙", "뷰티", "패션", "음식", "생활/건강", "생활·건강", "건강", "의료"], "생활문화"),
-        # 연예
-        (["연예", "연예일반", "TV.방송", "TV·방송", "가요", "영화", "K엔터",
-          "대중문화", "해외연예", "방송", "연예·스타", "연예스타", "서경스타"], "연예"),
-        # 스포츠
-        (["스포츠", "야구", "축구", "골프", "농구", "배구", "올림픽", "아시안게임",
-          "K리그", "PGA", "LPGA", "NBA", "메이저리그", "프로야구", "프로축구",
-          "프로농구", "서경골프"], "스포츠"),
-        # 문화·스포츠
-        (["문화·스포츠"], "문화·스포츠"),
-        # 정치
-        (["정치", "국회", "정당", "대통령", "대선", "선거", "탄핵", "국정감사",
-          "대통령실"], "정치"),
-        # 경제·금융
-        (["경제·금융", "금융"], "경제·금융"),
-        # 경제일반
-        (["경제일반"], "경제일반"),
-        # 경제
-        (["경제", "재테크", "자본시장", "보험", "경제콘서트"], "경제"),
-        # 국제
-        (["국제", "세계", "미국", "중국", "일본", "유럽", "아태", "중동", "러시아",
-          "월드24", "글로벌", "트럼프"], "국제"),
-        # 오피니언
-        (["오피니언", "사설", "칼럼", "기고", "논설"], "오피니언"),
-        # 교육
-        (["교육"], "교육"),
-        # 문화일반
-        (["문화일반"], "문화일반"),
-        # 문화
-        (["문화", "환경", "책", "공연", "미술", "음악", "도서", "BOOK"], "문화"),
-        # 사회일반
-        (["사회일반"], "사회일반"),
-        # 사회 (가장 포괄적이므로 마지막에)
-        (["사회", "사건", "사고", "검찰", "법원", "법조", "국방", "외교", "복지",
-          "인권", "교통", "재난", "날씨", "지역", "전국", "영남", "호남",
-          "충청", "수도권", "강원", "부산", "대구", "광주", "대전", "전북", "제주",
-          "인천", "서울", "뉴스"], "사회"),
-    ]
-
-    # 캐시: category_code → 데이터셋 카테고리 code
-    _category_cache: Dict[str, str] = {}
-
-    @classmethod
-    def _map_to_broad_category(cls, raw_category: str) -> str:
-        """세부 카테고리를 데이터셋 17개 카테고리로 매핑한다."""
-        if not raw_category:
-            return "사회"
-
-        # 캐시 확인
-        if raw_category in cls._category_cache:
-            return cls._category_cache[raw_category]
-
-        # 정확히 데이터셋 카테고리와 일치하면 바로 반환
-        if raw_category in cls._DATASET_CATEGORIES:
-            cls._category_cache[raw_category] = raw_category
-            return raw_category
-
-        # 키워드 매칭
-        for keywords, cat_code in cls._BROAD_CATEGORY_RULES:
-            for kw in keywords:
-                if kw in raw_category:
-                    cls._category_cache[raw_category] = cat_code
-                    return cat_code
-
-        # 매칭 실패 → 사회 (가장 일반적인 카테고리)
-        cls._category_cache[raw_category] = "사회"
-        return "사회"
-
     def _resolve_category_id(self, cursor, category_code: str) -> Optional[int]:
-        if not category_code:
+        normalized = normalize_category(category_code)
+        canonical_code = (normalized.get("code") or "").strip()
+        canonical_label = (normalized.get("label") or canonical_code).strip()
+
+        candidates = category_code_candidates(category_code)
+        if not candidates:
             return None
 
-        # 데이터셋 카테고리로 매핑
-        mapped_code = self._map_to_broad_category(category_code)
-
-        cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (mapped_code,))
-        row = cursor.fetchone()
-        if row:
-            return int(row[0])
-
-        # DB에 없으면 '사회'로 폴백
-        if mapped_code != "사회":
-            logger.warning("카테고리 '%s' (원본: '%s')가 DB에 없음, '사회'로 폴백", mapped_code, category_code)
-            cursor.execute("SELECT id FROM mynews_category WHERE code = '사회' LIMIT 1")
+        for candidate in candidates:
+            cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (candidate,))
             row = cursor.fetchone()
             if row:
                 return int(row[0])
 
-        logger.warning("카테고리 해결 실패: %s -> %s", category_code, mapped_code)
-        return None
+        if not canonical_code:
+            return None
 
+        # 카테고리 마스터가 비어 있는 환경에서도 적재가 끊기지 않도록 자동 생성한다.
+        code_value = canonical_code[:20]
+        name_value = (canonical_label or code_value)[:50]
+        cursor.execute(
+            """
+            INSERT INTO mynews_category (code, name, display_order, is_active, created_at)
+            VALUES (%s, %s, 999, TRUE, NOW())
+            ON CONFLICT (code) DO UPDATE
+            SET name = EXCLUDED.name
+            RETURNING id
+            """,
+            (code_value, name_value),
+        )
+        row = cursor.fetchone()
+        if row:
+            return int(row[0])
+
+        cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (code_value,))
+        row = cursor.fetchone()
+        if row:
+            return int(row[0])
+        return None
 
     def _resolve_source_id(self, cursor, source_name: str, link: str) -> Optional[int]:
         domain = self._extract_domain(link)
-        source_name = (source_name or "").strip()
+        source_name = self._normalize_source_name(source_name)
 
         if source_name:
             cursor.execute("SELECT id FROM mynews_source WHERE name = %s LIMIT 1", (source_name,))
@@ -272,7 +217,10 @@ class PostgreSQLStorage:
                 return int(row[0])
 
         if domain:
-            cursor.execute("SELECT id FROM mynews_source WHERE domain = %s LIMIT 1", (domain,))
+            cursor.execute(
+                "SELECT id FROM mynews_source WHERE REPLACE(LOWER(domain), 'www.', '') = %s LIMIT 1",
+                (domain,),
+            )
             row = cursor.fetchone()
             if row:
                 return int(row[0])
@@ -297,6 +245,14 @@ class PostgreSQLStorage:
         except Exception:
             if source_name:
                 cursor.execute("SELECT id FROM mynews_source WHERE name = %s LIMIT 1", (source_name,))
+                row = cursor.fetchone()
+                if row:
+                    return int(row[0])
+            if domain:
+                cursor.execute(
+                    "SELECT id FROM mynews_source WHERE REPLACE(LOWER(domain), 'www.', '') = %s LIMIT 1",
+                    (domain,),
+                )
                 row = cursor.fetchone()
                 if row:
                     return int(row[0])
@@ -359,10 +315,17 @@ class PostgreSQLStorage:
         if not link:
             return ""
         parsed = urlparse(link)
-        domain = parsed.netloc.lower().strip()
-        if domain.startswith("www."):
-            domain = domain[4:]
-        return domain
+        return self._normalize_domain(parsed.netloc)
+
+    def _normalize_source_name(self, source_name: str) -> str:
+        name = (source_name or "").strip()
+        return SOURCE_NAME_ALIASES.get(name, name)
+
+    def _normalize_domain(self, domain: str) -> str:
+        normalized = (domain or "").lower().strip()
+        if normalized.startswith("www."):
+            normalized = normalized[4:]
+        return normalized
 
     def close(self):
         if self._conn and not self._conn.closed:

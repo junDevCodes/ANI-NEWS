@@ -1,4 +1,5 @@
-import { useAuthStore } from "@/entities/auth/model/store";
+import { useAuthStore } from "@/entities/auth/model/authStore";
+import { useProfileStore } from "@/features/profile";
 import { createRouter, createWebHistory } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 
@@ -48,8 +49,16 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: "/history",
-    redirect: "/analytics",
+    path: "/profile",
+    name: "Profile",
+    component: () => import("@/pages/profile"),
+    props: {
+      title: "프로필",
+      description: "사용자 프로필을 확인하는 화면입니다.",
+    },
+    meta: {
+      title: "프로필 - ANI",
+    },
   },
   {
     path: "/settings",
@@ -100,13 +109,14 @@ router.beforeEach((to) => {
   // 인증 필요 라우트 가드
   if (to.meta.requiresAuth) {
     const authStore = useAuthStore();
+    const profileStore = useProfileStore();
 
     if (!authStore.isAuthenticated) {
       return { path: "/" };
     }
 
     // 관리자 필요 라우트 가드
-    if (to.meta.requiresAdmin && !authStore.isAdmin) {
+    if (to.meta.requiresAdmin && !profileStore.isAdmin) {
       return { path: "/" };
     }
   }

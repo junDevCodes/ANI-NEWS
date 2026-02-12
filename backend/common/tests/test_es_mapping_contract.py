@@ -33,6 +33,7 @@ REQUIRED_FIELDS = {
 OPTIONAL_FIELDS = {
     "image_url": "keyword",
     "writer": "keyword",
+    "category_label": "keyword",
     "view_count": "integer",
     "like_count": "integer",
 }
@@ -50,7 +51,12 @@ VALID_TIME_RANGES = ["today", "week", "month"]
 EMBEDDING_DIMS = 1536
 
 # 날짜 형식
-DATE_FORMATS = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "epoch_millis"]
+DATE_FORMATS = [
+    "strict_date_optional_time",
+    "yyyy-MM-dd HH:mm:ss",
+    "yyyy-MM-dd",
+    "epoch_millis",
+]
 
 
 # ============================================================
@@ -168,10 +174,14 @@ class ESMappingVerificationTest(TestCase):
                         "url": {"type": "keyword"},
                         "keywords": {"type": "keyword"},
                         "category_name": {"type": "keyword"},
+                        "category_label": {"type": "keyword"},
                         "source_name": {"type": "keyword"},
                         "write_date": {
                             "type": "date",
-                            "format": "yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis",
+                            "format": (
+                                "strict_date_optional_time||"
+                                "yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis"
+                            ),
                         },
                         "embedding": {
                             "type": "dense_vector",

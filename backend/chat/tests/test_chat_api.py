@@ -23,7 +23,10 @@ class ChatApiSecurityTests(TestCase):
             password="Abcd!1234",
         )
         self.session_a = ChatSession.objects.create(user=self.user_a, title="사용자A 세션")
-        self.category = Category.objects.create(code="economy", name="경제")
+        self.category, _ = Category.objects.get_or_create(
+            code="economy",
+            defaults={"name": "경제"},
+        )
         self.article = Article.objects.create(
             category=self.category,
             title="테스트 기사",
@@ -63,3 +66,12 @@ class ChatApiSecurityTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.data["success"])
         self.assertEqual(response.data["error"]["code"], "VALIDATION_ERROR")
+
+    def test_seeded_category_is_reused_without_integrity_error(self):
+        """시드된 카테고리와 충돌하지 않고 기존 레코드를 재사용해야 한다."""
+        category, created = Category.objects.get_or_create(
+            code="economy",
+            defaults={"name": "경제"},
+        )
+        self.assertFalse(created)
+        self.assertEqual(category.id, self.category.id)

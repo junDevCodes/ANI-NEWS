@@ -386,10 +386,15 @@ class EmbeddingGenerationTest(TestCase):
         """테스트 초기화"""
         self.service = HybridSearchService()
 
-    @override_settings(OPENAI_API_KEY="test-key")
+    @override_settings(
+        GMS_KEY="test-key",
+        GMS_OPENAI_BASE_URL="https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+        GMS_EMBEDDING_MODEL="text-embedding-3-small",
+        GMS_EMBEDDING_DIMENSIONS=1536,
+    )
     @patch("openai.OpenAI")
-    def test_OpenAI_임베딩_생성_성공(self, mock_openai_cls):
-        """OpenAI API로 임베딩을 정상 생성해야 한다"""
+    def test_GMS_임베딩_생성_성공(self, mock_openai_cls):
+        """GMS(OpenAI-compatible) API로 임베딩을 정상 생성해야 한다"""
         # mock 설정
         mock_client = MagicMock()
         mock_openai_cls.return_value = mock_client
@@ -404,16 +409,26 @@ class EmbeddingGenerationTest(TestCase):
 
         self.assertIsNotNone(result)
         self.assertEqual(len(result), 1536)
+        mock_openai_cls.assert_called_once_with(
+            api_key="test-key",
+            base_url="https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+            timeout=5,
+        )
+        mock_client.embeddings.create.assert_called_once_with(
+            model="text-embedding-3-small",
+            input="삼성전자 실적",
+            dimensions=1536,
+        )
 
     def test_API_키_없으면_None_반환(self):
         """API 키가 없으면 None을 반환해야 한다"""
         service = HybridSearchService()
-        # settings에 OPENAI_API_KEY가 없는 상태
-        with self.settings(OPENAI_API_KEY=""):
+        # settings에 GMS_KEY가 없는 상태
+        with self.settings(GMS_KEY=""):
             result = service._generate_query_embedding("테스트")
             self.assertIsNone(result)
 
-    @override_settings(OPENAI_API_KEY="test-key")
+    @override_settings(GMS_KEY="test-key")
     @patch("openai.OpenAI")
     def test_임베딩_API_실패_시_None_반환(self, mock_openai_cls):
         """임베딩 API 호출 실패 시 None을 반환해야 한다 (예외 전파 안 됨)"""
