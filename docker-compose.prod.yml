@@ -2,29 +2,24 @@
 # ANI News Intelligence - 프로덕션 환경 오버라이드
 # 사용법: docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile core up -d
 # ============================================================
-# 특징:
+# 개발 환경(docker-compose.yml)과의 차이점:
+#   - nginx: SSL/TLS + Let's Encrypt 인증서
 #   - backend: gunicorn (프로덕션 WSGI 서버)
-#   - frontend: nginx 정적 파일 서빙 (빌드된 dist/)
-#   - nginx: SSL/TLS + Let's Encrypt + 보안헤더
-#   - 포트: nginx(80/443)만 외부 노출, 나머지 내부 네트워크
-#   - 로그 드라이버: json-file (로테이션)
-#   - restart: unless-stopped
+#   - frontend: 빌드된 정적 파일 서빙
+#   - 전 서비스: restart: unless-stopped
+#   - 주요 서비스: 로그 로테이션 설정
 # ============================================================
 
 services:
-  # === Proxy (프로덕션) ===
+  # === Proxy (프로덕션: SSL 적용) ===
   nginx:
     ports:
-      - "80:80"
       - "443:443"
     volumes:
       - ./docker/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
       - certbot_webroot:/var/www/certbot:ro
       - certbot_certs:/etc/letsencrypt:ro
       - backend_static:/app/staticfiles:ro
-    depends_on:
-      - frontend
-      - backend
     restart: unless-stopped
     logging:
       driver: json-file
@@ -48,11 +43,6 @@ services:
 
   # === Core (프로덕션) ===
   postgres:
-    deploy:
-      resources:
-        limits:
-          cpus: "2.0"
-          memory: 2048M
     restart: unless-stopped
     logging:
       driver: json-file

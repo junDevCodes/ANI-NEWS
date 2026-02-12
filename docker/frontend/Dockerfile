@@ -4,7 +4,7 @@
 # ============================================================
 
 # === 의존성 설치 (공통) ===
-FROM node:20-alpine AS base
+FROM i14m104.p.ssafy.io:8088/ani-news/node:20-alpine AS base
 
 # pnpm 설치 및 환경 설정
 ENV PNPM_HOME="/pnpm"
@@ -34,7 +34,7 @@ COPY frontend/ .
 RUN pnpm run build
 
 # === 프로덕션 타겟 (nginx로 정적 파일 서빙) ===
-FROM nginx:1.27-alpine AS prod
+FROM i14m104.p.ssafy.io:8088/ani-news/nginx:1.27-alpine AS prod
 
 # 빌드된 정적 파일 복사
 COPY --from=build /app/dist /usr/share/nginx/html
