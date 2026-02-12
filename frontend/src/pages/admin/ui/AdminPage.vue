@@ -9,6 +9,7 @@
 import { onMounted, computed } from "vue";
 import { useAdminStatsStore } from "@/features/admin-stats";
 import Icon from "@/shared/ui/Icon.vue";
+import AdminDashboard from "@/widgets/admin-dashboard/ui/AdminDashboard.vue";
 
 // ============================================================
 // 스토어 & 데이터
@@ -419,6 +420,16 @@ const categoryColors = [
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 뉴스 통계 대시보드 -->
+      <!-- ============================================================ -->
+      <section class="mt-12 border-t border-slate-200 dark:border-slate-700 pt-8">
+        <h2 class="text-xl font-bold text-slate-900 dark:text-white mb-6">
+          뉴스 데이터 분석
+        </h2>
+        <AdminDashboard />
       </section>
     </template>
   </div>
