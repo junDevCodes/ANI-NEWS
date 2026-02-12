@@ -4,6 +4,7 @@
  * 소형 기사 카드 (glass-card 스타일)
  */
 import type { ExploreArticle } from '@/entities/explore'
+import Icon from '@/shared/ui/Icon.vue'
 
 // ============================================
 // Props 정의
@@ -59,12 +60,11 @@ defineEmits<{
           {{ article.likeCount }}
         </span>
       </div>
-      <span
-        class="material-symbols-outlined text-lg text-slate-300 hover:text-red-400 transition-colors"
+      <Icon
+        name="favorite"
+        class="text-lg text-slate-300 hover:text-red-400 transition-colors"
         @click.stop="$emit('likeClick', article.id)"
-      >
-        favorite
-      </span>
+      />
     </div>
   </div>
 </template>

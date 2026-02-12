@@ -61,7 +61,8 @@ def _sse_event(event_type: str, data: dict) -> str:
     return f"event: {event_type}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-MAX_HISTORY_MESSAGES = 100  # 메모리 로드 상한 (DB 쿼리 최적화)
+# DB에서 로드할 최대 메시지 수 (성능 보호)
+MAX_HISTORY_MESSAGES = 100
 
 
 def _load_chat_history(session, exclude_system: bool = True) -> list:
@@ -524,7 +525,10 @@ class ChatSessionDeleteView(APIView):
 
 
 def _coerce_to_list(value) -> list:
-    """다양한 타입의 선호 데이터를 리스트로 안전하게 변환한다."""
+    """다양한 타입을 안전하게 리스트로 변환한다.
+
+    dict → keys 리스트, list/tuple → list, None/기타 → 빈 리스트.
+    """
     if isinstance(value, dict):
         return list(value.keys())
     if isinstance(value, (list, tuple)):

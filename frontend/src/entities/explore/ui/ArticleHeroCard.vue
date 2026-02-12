@@ -4,6 +4,7 @@
  * 대형 히어로 기사 카드 (피처드 뉴스)
  */
 import type { ExploreArticle } from '@/entities/explore'
+import Icon from '@/shared/ui/Icon.vue'
 
 // ============================================
 // Props 정의
@@ -59,7 +60,7 @@ defineEmits<{
           class="flex items-center gap-2 text-xs text-slate-400"
           :class="{ 'justify-end': reversed }"
         >
-          <span class="material-symbols-outlined text-xs">schedule</span>
+          <Icon name="schedule" class="text-xs" />
           <span>게시됨 {{ article.publishedAt }}</span>
         </div>
 
@@ -80,15 +81,15 @@ defineEmits<{
           <!-- 역방향: 액션 먼저 -->
           <template v-if="reversed">
             <div class="flex items-center gap-4 text-slate-400">
-              <span
-                class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
+              <Icon
+                name="favorite"
+                class="text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
                 @click.stop="$emit('likeClick', article.id)"
-              >
-                favorite
-              </span>
-              <span class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors">
-                more_horiz
-              </span>
+              />
+              <Icon
+                name="more_horiz"
+                class="text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
+              />
             </div>
             <div class="flex items-center gap-2">
               <span class="text-xs font-semibold text-slate-500">
@@ -117,15 +118,15 @@ defineEmits<{
               </span>
             </div>
             <div class="flex items-center gap-4 text-slate-400">
-              <span
-                class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
+              <Icon
+                name="favorite"
+                class="text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
                 @click.stop="$emit('likeClick', article.id)"
-              >
-                favorite
-              </span>
-              <span class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors">
-                more_horiz
-              </span>
+              />
+              <Icon
+                name="more_horiz"
+                class="text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
+              />
             </div>
           </template>
         </div>

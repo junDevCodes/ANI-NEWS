@@ -4,6 +4,7 @@
  * 날씨 정보 글래스 카드
  */
 import type { WeatherInfo } from '@/entities/explore'
+import Icon from '@/shared/ui/Icon.vue'
 
 // ============================================
 // Props 정의
@@ -25,7 +26,7 @@ defineProps<Props>()
     <!-- 좌측: 위치 및 온도 -->
     <div>
       <div class="flex items-center gap-2">
-        <span class="material-symbols-outlined text-slate-400">location_on</span>
+        <Icon name="location_on" class="text-slate-400" />
         <span class="text-sm font-medium">{{ weather.location }}</span>
       </div>
       <div class="mt-4 flex items-end gap-2">
@@ -39,9 +40,7 @@ defineProps<Props>()
 
     <!-- 우측: 날씨 아이콘 -->
     <div class="text-right">
-      <span class="material-symbols-outlined text-4xl text-slate-300">
-        {{ weather.conditionIcon }}
-      </span>
+      <Icon :name="weather.conditionIcon" class="text-4xl text-slate-300" />
     </div>
   </div>
 
