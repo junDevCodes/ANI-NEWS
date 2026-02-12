@@ -64,6 +64,8 @@ x-airflow-common: &airflow-common
     GMS_OPENAI_BASE_URL: "${GMS_OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}"
     GMS_EMBEDDING_MODEL: "${GMS_EMBEDDING_MODEL:-text-embedding-3-small}"
     GMS_EMBEDDING_DIMENSIONS: "${GMS_EMBEDDING_DIMENSIONS:-1536}"
+    REPORT_KEYWORD_TOKENIZER: "${REPORT_KEYWORD_TOKENIZER:-auto}"
+    REPORT_KEYWORD_MIN_LEN: "${REPORT_KEYWORD_MIN_LEN:-2}"
   volumes: &airflow-volumes
     - airflow_logs:/opt/airflow/logs
     - airflow_plugins:/opt/airflow/plugins
@@ -140,6 +142,7 @@ services:
       LLM_TIMEOUT_SECONDS: "${LLM_TIMEOUT_SECONDS:-20}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      GOOGLE_ADMIN_EMAILS: "${GOOGLE_ADMIN_EMAILS:-}"
       GMS_KEY: "${GMS_KEY:-}"
       GMS_OPENAI_BASE_URL: "${GMS_OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}"
       GMS_EMBEDDING_MODEL: "${GMS_EMBEDDING_MODEL:-text-embedding-3-small}"
