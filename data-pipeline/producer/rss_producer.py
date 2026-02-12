@@ -178,7 +178,8 @@ class ArticleCrawler:
                 soup = BeautifulSoup(response.text, "html.parser")
                 content = self._extract_content(soup)
                 category = self._extract_category(soup)
-                return {"content": content, "category": category}
+                image_url = self._extract_image_url(soup)
+                return {"content": content, "category": category, "image_url": image_url}
 
             except Exception as e:
                 logger.warning(
@@ -315,6 +316,64 @@ class ArticleCrawler:
         if categories:
             return categories[0]
             
+        return ""
+
+    def _is_valid_image(self, url: str) -> bool:
+        """이미지 URL의 유효성을 검사한다 (제외 키워드 포함)."""
+        if not url or url.startswith("data:"):
+            return False
+            
+        lower_url = url.lower()
+        # 제외 대상 키워드
+        exclude_keywords = [
+            "logo", "icon", "banner", "button", "ad", "tracking", 
+            "placeholder", "no_image", "default_thumb", "profile"
+        ]
+        if any(x in lower_url for x in exclude_keywords):
+            return False
+            
+        return True
+
+    def _extract_image_url(self, soup) -> str:
+        """HTML에서 기사 대표 이미지(썸네일) URL을 추출한다."""
+        # 1. Open Graph Image (가장 정확함)
+        og_image = soup.find("meta", property="og:image")
+        if og_image:
+            image_url = og_image.get("content", "").strip()
+            if self._is_valid_image(image_url):
+                return image_url
+
+        # 2. Twitter Image
+        twitter_image = soup.find("meta", attrs={"name": "twitter:image"})
+        if twitter_image:
+            image_url = twitter_image.get("content", "").strip()
+            if self._is_valid_image(image_url):
+                return image_url
+
+        # 3. 본문 내 첫 번째 큰 이미지 (Fallback)
+        # 아이콘, 배너 광고 등을 피하기 위해 크기 속성이 있거나 본문 영역 내에 있는 것을 선호
+        try:
+            images = soup.find_all("img")
+            for img in images:
+                src = img.get("src", "")
+                if not self._is_valid_image(src):
+                    continue
+                    
+                # 너비/높이 속성이 있으면 확인 (작은 이미지는 제외)
+                width = img.get("width")
+                height = img.get("height")
+                if width and width.isdigit() and int(width) < 200:
+                    continue
+                # height and height.isdigit() and int(height) < 200:
+                if height and height.isdigit() and int(height) < 200:
+                    continue
+                
+                # URL이 절대 경로인지 확인 (상대 경로일 경우 처리가 복잡해질 수 있음)
+                if src.startswith("http"):
+                    return src
+        except Exception:
+            pass
+
         return ""
 
     def _extract_content(self, soup) -> str:
@@ -839,7 +898,7 @@ class RSSNewsProducer:
 
     # 카테고리 매핑 (RSS Key -> 데이터셋 카테고리)
     CATEGORY_MAP = {
-        "top_stories": "사회",
+        "top_stories": "others",
         "IT_science": "IT·과학",
         "economy": "경제",
         "society": "사회",
@@ -975,6 +1034,8 @@ class RSSNewsProducer:
                     cat_stats["skipped"] += 1
                     cat_stats["skipped_old"] += 1
                     continue
+                
+                valid_published = pub_date.isoformat()
             except Exception as e:
                 # 날짜 파싱 실패 시 안전하게 스킵
                 logger.debug("날짜 파싱 실패(스킵): %s - %s", published_str, e)
@@ -989,27 +1050,70 @@ class RSSNewsProducer:
 
             cat_stats["new"] += 1
 
+            link = item["link"]
+            
             # 기사 본문 크롤링 (옵션)
+            message = {}
             if self.crawl_content:
-                crawled_result = self.crawler.crawl(item["link"])
-                item["content"] = crawled_result.get("content", "")
+                # 3. 기사 본문 및 이미지 크롤링
+                crawled_data = self.crawler.crawl(link)
+                content = crawled_data.get("content", "")
+                image_url = crawled_data.get("image_url", "")
+                
+                # 디버깅용 로그 추가
+                if image_url:
+                    logger.info("  [DEBUG] 이미지 추출 성공: %s", image_url)
+                else:
+                    logger.debug("  [DEBUG] 이미지 추출 실패(empty): %s", link)
+                
                 # 상세 카테고리 (Breadcrumb) 저장 -> category_str 필드에 매핑
-                item["category_str"] = crawled_result.get("category", "")
+                category_str = crawled_data.get("category", "")
 
-            # 카테고리 코드 추가
-            item["category"] = dataset_category
-            item["collected_at"] = datetime.now().isoformat()
+                if not content:
+                    logger.warning("본문 추출 실패 (건너뜀): %s", link)
+                    cat_stats["skipped"] += 1 # 본문 없으면 스킵
+                    continue
+
+                # 4. 메시지 생성
+                message = {
+                    "title": item["title"],
+                    "link": link,
+                    "summary": item["summary"],
+                    "content": content,
+                    "published": valid_published or datetime.now().isoformat(),
+                    "author": item["author"],
+                    "source_name": item["source_name"],
+                    "category": dataset_category, # RSS 피드에서 얻은 대분류 카테고리
+                    "category_str": category_str, # 크롤링으로 얻은 상세 카테고리
+                    "image_url": image_url,
+                    "collected_at": datetime.now().isoformat(),
+                }
+            else:
+                # 본문 크롤링을 하지 않는 경우, RSS 피드 정보만으로 메시지 생성
+                message = {
+                    "title": item["title"],
+                    "link": link,
+                    "summary": item["summary"],
+                    "content": item.get("description", ""), # RSS description을 content로 사용
+                    "published": valid_published or datetime.now().isoformat(),
+                    "author": item["author"],
+                    "source_name": item["source_name"],
+                    "category": dataset_category,
+                    "category_str": "", # 본문 크롤링 안하면 상세 카테고리 없음
+                    "image_url": "", # 본문 크롤링 안하면 이미지 URL 없음
+                    "collected_at": datetime.now().isoformat(),
+                }
 
             if dry_run:
                 logger.info(
                     "  [DRY-RUN] %s - %s (Cat: %s)", 
-                    item["title"][:30], 
-                    item["link"][:50],
-                    item.get("category_str", "N/A")
+                    message["title"][:30], 
+                    message["link"][:50],
+                    message.get("category_str", "N/A")
                 )
                 cat_stats["sent"] += 1
             else:
-                if self.kafka_producer.send(item):
+                if self.kafka_producer.send(message):
                     cat_stats["sent"] += 1
                 else:
                     cat_stats["failed"] += 1
@@ -1090,9 +1194,9 @@ def main():
         help="1회 수집 후 종료 (기본: 루프 실행)",
     )
     parser.add_argument(
-        "--crawl",
+        "--skip-crawl",
         action="store_true",
-        help="기사 본문 크롤링 활성화",
+        help="본문 및 이미지 크롤링을 건너뜁니다. (기본값: 크롤링 수행)",
     )
     parser.add_argument(
         "--interval",
@@ -1117,7 +1221,7 @@ def main():
         kafka_bootstrap_servers=config.KAFKA_BOOTSTRAP_SERVERS,
         kafka_topic=config.KAFKA_TOPIC_NEWS,
         db_config=db_config,
-        crawl_content=args.crawl,
+        crawl_content=not args.skip_crawl,
         user_agent=config.HTTP_USER_AGENT,
         http_timeout=config.HTTP_TIMEOUT,
         http_max_retries=config.HTTP_MAX_RETRIES,

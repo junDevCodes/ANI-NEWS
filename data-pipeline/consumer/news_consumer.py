@@ -78,6 +78,10 @@ class NewsConsumer:
         skip_es: bool = False,
         skip_hdfs: bool = False,
         dlq_topic: str = "",
+        gms_key: str = "",
+        gms_model: str = "",
+        gms_dimensions: int = 0,
+        gms_base_url: str = "",
     ):
         self._bootstrap_servers = bootstrap_servers
         self._topic = topic
@@ -89,6 +93,7 @@ class NewsConsumer:
         self._pg_storage = None
         self._es_storage = None
         self._hdfs_storage = None
+        self._embedding_service = None
 
         if not skip_pg and db_config:
             from consumer.storage.pg_storage import PostgreSQLStorage
@@ -105,11 +110,30 @@ class NewsConsumer:
 
             self._hdfs_storage = HDFSStorage(hdfs_url, hdfs_user, hdfs_base_path)
 
+        # 임베딩 인리치먼트: GMS_KEY가 있으면 적재 시점에 임베딩 생성
+        if gms_key:
+            try:
+                from batch.embedding_service import EmbeddingService
+
+                self._embedding_service = EmbeddingService(
+                    api_key=gms_key,
+                    model=gms_model or "",
+                    dimensions=gms_dimensions or 0,
+                    base_url=gms_base_url or "",
+                    db_config=db_config or {},
+                )
+                logger.info("임베딩 인리치먼트 활성화 (모델=%s)", gms_model or "default")
+            except Exception:
+                logger.warning("임베딩 서비스 초기화 실패, 임베딩 없이 진행", exc_info=True)
+
         self.stats = {
             "total_consumed": 0,
             "pg_success": 0,
             "pg_failed": 0,
             "pg_skipped": 0,
+            "embedding_success": 0,
+            "embedding_failed": 0,
+            "embedding_skipped": 0,
             "es_success": 0,
             "es_failed": 0,
             "es_skipped": 0,
@@ -207,9 +231,33 @@ class NewsConsumer:
         else:
             self.stats["pg_skipped"] += 1
 
+        # 임베딩 인리치먼트: PG 저장 성공 후 임베딩 생성 → PG UPDATE + ES 전달
+        embedding = None
+        if self._embedding_service and result.pg_id:
+            try:
+                text = self._embedding_service._prepare_text(
+                    message.get("title", ""),
+                    message.get("content", "") or message.get("summary", ""),
+                )
+                embedding = self._embedding_service.generate_embedding(text)
+                if embedding:
+                    self._embedding_service.save_embedding(result.pg_id, embedding)
+                    self.stats["embedding_success"] += 1
+                    logger.debug("임베딩 생성 성공 (id=%d)", result.pg_id)
+                else:
+                    self.stats["embedding_failed"] += 1
+            except Exception as exc:
+                result.errors.append(f"EMBEDDING: {exc}")
+                self.stats["embedding_failed"] += 1
+                logger.warning("임베딩 생성 실패 (id=%s): %s", result.pg_id, exc)
+        else:
+            self.stats["embedding_skipped"] += 1
+
         if self._es_storage:
             try:
-                es_ok = self._es_storage.save(message, db_id=result.pg_id)
+                es_ok = self._es_storage.save(
+                    message, db_id=result.pg_id, embedding=embedding,
+                )
                 result.es_success = bool(es_ok)
                 if es_ok:
                     self.stats["es_success"] += 1
@@ -365,6 +413,7 @@ class NewsConsumer:
         logger.info("=" * 50)
         logger.info("  전체 소비:      %d건", s["total_consumed"])
         logger.info("  PG 성공/실패:   %d / %d (스킵: %d)", s["pg_success"], s["pg_failed"], s["pg_skipped"])
+        logger.info("  임베딩 성공/실패: %d / %d (스킵: %d)", s["embedding_success"], s["embedding_failed"], s["embedding_skipped"])
         logger.info("  ES 성공/실패:   %d / %d (스킵: %d)", s["es_success"], s["es_failed"], s["es_skipped"])
         logger.info("  HDFS 성공/실패: %d / %d (스킵: %d)", s["hdfs_success"], s["hdfs_failed"], s["hdfs_skipped"])
         logger.info("  HDFS 충돌회피:   %d건", s["hdfs_collision_resolved"])
@@ -386,6 +435,8 @@ class NewsConsumer:
             self._es_storage.close()
         if self._hdfs_storage:
             self._hdfs_storage.close()
+        if self._embedding_service:
+            self._embedding_service.close()
         logger.info("Consumer 종료")
 
 
@@ -423,6 +474,10 @@ def main() -> None:
         skip_es=args.skip_es,
         skip_hdfs=args.skip_hdfs,
         dlq_topic=config.KAFKA_TOPIC_DLQ,
+        gms_key=getattr(config, "GMS_KEY", ""),
+        gms_model=getattr(config, "GMS_EMBEDDING_MODEL", ""),
+        gms_dimensions=getattr(config, "GMS_EMBEDDING_DIMENSIONS", 0),
+        gms_base_url=getattr(config, "GMS_OPENAI_BASE_URL", ""),
     )
 
     try:

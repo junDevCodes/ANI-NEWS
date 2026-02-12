@@ -1,7 +1,7 @@
 import logging
 
-from django.db import models, transaction
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from django.db import DatabaseError, IntegrityError, models, transaction
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
@@ -78,7 +78,7 @@ class ArticleListView(APIView):
 
     def get(self, request):
         Article = _get_article_model()
-        category = request.query_params.get("category", "?꾩껜")
+        category = request.query_params.get("category", "")
         sort_by = request.query_params.get("sort", "latest")
         page_size = max(1, min(_safe_int(request.query_params.get("page_size"), 10), 50))
         page = max(1, _safe_int(request.query_params.get("page"), 1))
@@ -149,7 +149,7 @@ class ArticleDetailView(APIView):
         if request.user.is_authenticated:
             try:
                 _get_interaction_model().create_read(request.user, article)
-            except Exception:
+            except (IntegrityError, DatabaseError):
                 logger.warning("읽음 상호작용 기록 실패", exc_info=True)
 
         return success_response(
@@ -159,7 +159,17 @@ class ArticleDetailView(APIView):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=["articles"], summary="기사 검색", parameters=[OpenApiParameter("q", str)])
+    get=extend_schema(
+        tags=["articles"],
+        summary="기사 검색",
+        description='키워드로 기사를 검색합니다. ES Nori 한국어 형태소 분석 + 하이라이트를 지원합니다.',
+        parameters=[
+            OpenApiParameter("q", str, description="검색어 (최소 2자)"),
+            OpenApiParameter("page", int, description="페이지 번호 (기본 1)"),
+            OpenApiParameter("limit", int, description="페이지당 결과 수 (기본 10, 최대 50)"),
+            OpenApiParameter("category", str, description="카테고리 코드 필터 (선택)"),
+        ],
+    )
 )
 class ArticleSearchView(APIView):
     permission_classes = [AllowAny]
@@ -194,7 +204,7 @@ class ArticleCuratedView(APIView):
 
     def get(self, request):
         algorithm = request.query_params.get("algorithm", "cosine")
-        category = request.query_params.get("category", "?꾩껜")
+        category = request.query_params.get("category", "")
         page = max(1, _safe_int(request.query_params.get("page"), 1))
         limit = max(1, min(_safe_int(request.query_params.get("limit"), 10), 50))
         rows, total_count = RecommendationService().get_recommendations(
@@ -275,9 +285,23 @@ class ArticleCreateView(APIView):
 
 
 @extend_schema_view(
-    post=extend_schema(tags=["articles"], summary="좋아요"),
-    delete=extend_schema(tags=["articles"], summary="좋아요 취소"),
-    get=extend_schema(tags=["articles"], summary="좋아요 상태 조회"),
+    post=extend_schema(
+        tags=["articles"],
+        summary="기사 좋아요",
+        description='기사에 좋아요를 추가합니다 (토글이 아닌 생성 전용).',
+        responses={200: ArticleLikeResponseSerializer},
+    ),
+    delete=extend_schema(
+        tags=["articles"],
+        summary="기사 좋아요 취소",
+        description='기사의 좋아요를 취소합니다.',
+        responses={200: ArticleLikeResponseSerializer},
+    ),
+    get=extend_schema(
+        tags=["articles"],
+        summary="좋아요 상태 조회",
+        description='사용자가 해당 기사에 좋아요를 눌렀는지 확인합니다.',
+    ),
 )
 class ArticleLikeView(APIView):
     permission_classes = [IsAuthenticated]

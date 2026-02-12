@@ -46,7 +46,7 @@ export async function fetchAdminSystemStatus(): Promise<AdminSystemStatus> {
 
 // TODO: 백엔드 API 구현되면 사용하기
 /** 뉴스 데이터 대시보드 (Spark 분석 결과) */
-export async function fetchAdminDashboard(): Promise<AdminDashboardData> {
+export async function fetchDailyAdminDashboard(): Promise<AdminDashboardData> {
   const today = new Date().toISOString().split("T")[0];
   const response = await apiClient.get(`/dashboard/admin/daily?date=${today}`);
   return (response.data?.data ?? response.data) as AdminDashboardData;

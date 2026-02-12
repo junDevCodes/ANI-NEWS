@@ -42,8 +42,11 @@ DEFAULT_ARGS = {
 }
 
 REPORT_DATE_TEMPLATE = (
-    '{{ (execution_date.in_timezone("Asia/Seoul") '
-    '- macros.timedelta(days=1)).strftime("%Y-%m-%d") }}'
+    '{{ dag_run.conf.get("report_date") if dag_run and dag_run.conf and dag_run.conf.get("report_date") '
+    'else (execution_date.in_timezone("Asia/Seoul") - macros.timedelta(days=1)).strftime("%Y-%m-%d") }}'
+)
+USE_DB_OPTION_TEMPLATE = (
+    '{{ "--use-db" if dag_run and dag_run.conf and dag_run.conf.get("use_db", false) else "" }}'
 )
 
 
@@ -98,6 +101,7 @@ if HAS_AIRFLOW:
                 'echo "일간 리포트 생성 시작" && '
                 f"python {BATCH_DIR}/spark_daily_report.py "
                 f"--date {REPORT_DATE_TEMPLATE} "
+                f"{USE_DB_OPTION_TEMPLATE} "
                 f"--output-dir {REPORT_OUTPUT_DIR} "
                 "--use-spark && "
                 'echo "일간 리포트 생성 완료"'

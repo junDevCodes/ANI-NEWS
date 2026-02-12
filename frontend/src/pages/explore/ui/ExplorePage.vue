@@ -10,8 +10,11 @@ import { useExploreStore } from "@/features/explore/model/exploreStore";
 import { logInfo } from "@/shared/lib/logger";
 import { TheHeader, TheSideNav } from "@/shared/ui";
 import { onMounted } from "vue";
+import { useRouter } from "vue-router";
 
 const exploreStore = useExploreStore();
+
+const router = useRouter();
 
 onMounted(() => {
   void exploreStore.initializeExplore();
@@ -23,10 +26,12 @@ function handleNotificationClick(): void {
 
 function handleArticleClick(articleId: number): void {
   logInfo("기사 상세 이동 요청", { articleId });
+  router.push({ name: "News", params: { id: articleId } });
 }
 
 function handleLikeClick(articleId: number): void {
   logInfo("탐색 페이지 좋아요 토글 요청", { articleId });
+  exploreStore.toggleLike(articleId);
 }
 
 function handleStockClick(symbol: string): void {

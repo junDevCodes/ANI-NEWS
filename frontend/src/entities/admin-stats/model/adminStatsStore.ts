@@ -9,7 +9,7 @@ import {
   fetchAdminUserStats,
   fetchAdminContentStats,
   fetchAdminSystemStatus,
-  // fetchAdminDashboard,
+  fetchDailyAdminDashboard,
 } from "../api/adminStatsApi";
 import type {
   AdminOverview,
@@ -169,8 +169,8 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
     error.value = null;
 
     try {
-      // const data = await fetchAdminDashboard();
-      dashboardData.value = mockDashboardData;
+      const data = await fetchDailyAdminDashboard();
+      dashboardData.value = data;
     } catch (err) {
       error.value = err instanceof Error ? err.message : "데이터 로드 실패";
       console.error(err);

@@ -328,6 +328,20 @@ PASSWORD_HISTORY_COUNT = int(os.getenv("PASSWORD_HISTORY_COUNT", "5"))
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_ADMIN_EMAILS = [
+    email.strip().lower()
+    for email in os.getenv("GOOGLE_ADMIN_EMAILS", "").split(",")
+    if email.strip()
+]
+
+# ============================================================
+# Airflow API 설정
+# ============================================================
+
+AIRFLOW_API_URL = os.getenv("AIRFLOW_API_URL", "http://airflow-webserver:8080")
+AIRFLOW_API_USERNAME = os.getenv("AIRFLOW_API_USERNAME", "admin")
+AIRFLOW_API_PASSWORD = os.getenv("AIRFLOW_API_PASSWORD", "admin")
+AIRFLOW_DAG_DAILY_REPORT_ID = os.getenv("AIRFLOW_DAG_DAILY_REPORT_ID", "daily_report_dag")
 
 # ============================================================
 # LLM/Embedding 설정

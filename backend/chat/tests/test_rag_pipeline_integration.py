@@ -339,6 +339,46 @@ class SSEEventSequenceTest(TestCase):
 
     @patch("chat.views.LLMService.generate_stream")
     @patch("chat.views.LLMService.get_user_preferences")
+    @patch.object(HybridSearchService, "get_last_search_meta")
+    @patch.object(HybridSearchService, "search")
+    def test_뉴스_검색_벡터_fallback_notice_이벤트(
+        self, mock_search, mock_meta, mock_pref, mock_llm
+    ):
+        """텍스트 실패 + 벡터 fallback 상황에서 status notice가 포함되어야 한다."""
+        from django.urls import reverse
+
+        mock_search.return_value = [
+            SearchResult(
+                id="1", title="유사 기사", summary="요약",
+                content="본문", url="https://example.com/1",
+                category="economy", source="뉴스", write_date="2026-02-11",
+                keywords=["유사"], rrf_score=0.03,
+            ),
+        ]
+        mock_meta.return_value = {
+            "text_failed": True,
+            "vector_failed": False,
+            "used_vector_fallback": True,
+            "notice_message": "일치하는 항목이 없습니다. 검색 결과와 비슷한 항목을 보여드리겠습니다.",
+        }
+        mock_pref.return_value = "선호=없음"
+        mock_llm.return_value = iter(["유사 기사 안내 응답"])
+
+        response = self.client.post(
+            reverse("chat:chat-messages"),
+            data={"message": "경제 뉴스 알려줘"},
+            format="json",
+        )
+
+        payload = b"".join(response.streaming_content).decode("utf-8")
+        self.assertIn('"step": "articles_found"', payload)
+        self.assertIn(
+            "일치하는 항목이 없습니다. 검색 결과와 비슷한 항목을 보여드리겠습니다.",
+            payload,
+        )
+
+    @patch("chat.views.LLMService.generate_stream")
+    @patch("chat.views.LLMService.get_user_preferences")
     def test_일반_대화_SSE_status_이벤트(self, mock_pref, mock_llm):
         """일반 대화 시에도 status 이벤트가 발생해야 한다"""
         from django.urls import reverse
