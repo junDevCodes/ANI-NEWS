@@ -14,21 +14,47 @@ const store = useNewsDetailStore();
 // Lifecycle
 // ============================================
 
+/** visibilitychange 핸들러: 탭 전환 시 읽기 타이머 일시정지/재개 */
+function handleVisibilityChange(): void {
+    if (document.hidden) {
+        store.pauseReadingTimer();
+    } else {
+        store.startReadingTimer();
+    }
+}
+
 onMounted(() => {
     const articleId = Number(route.params.id);
     if (!isNaN(articleId)) {
         void store.loadArticle(articleId);
     }
+    // 읽기 타이머 시작
+    store.startReadingTimer();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 });
 
-onUnmounted(() => {
+onUnmounted(async () => {
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
+    // 읽기 시간 보고 완료 후 스토어 초기화 (순서 보장)
+    const articleId = Number(route.params.id);
+    if (!isNaN(articleId)) {
+        await store.sendReadingTime(articleId);
+    }
     store.reset();
 });
 
-watch(() => route.params.id, () => {
-    const articleId = Number(route.params.id);
+watch(() => route.params.id, (newId, oldId) => {
+    // 이전 기사 읽기 시간 보고 (기사 간 이동 시)
+    const oldArticleId = Number(oldId);
+    if (!isNaN(oldArticleId)) {
+        void store.sendReadingTime(oldArticleId);
+    }
+    // 타이머 초기화 후 새 기사 로드
+    store.pauseReadingTimer();
+    const articleId = Number(newId);
     if (!isNaN(articleId)) {
         void store.loadArticle(articleId);
+        store.startReadingTimer();
     }
 });
 

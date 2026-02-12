@@ -3,13 +3,18 @@ import type { InterestDistributionItem, KeywordCloudItem } from "@/entities/anal
 import { useAnalyticsStore } from "@/features/analytics";
 import { logInfo } from "@/shared/lib/logger";
 import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 
 interface DistributionSegment extends InterestDistributionItem {
   percentage: number;
 }
 
 const analyticsStore = useAnalyticsStore();
+const router = useRouter();
+
+/** 타임라인 전체 보기 토글 */
+const showAllTimeline = ref(false);
 
 const timelinePlaceholderGradients = [
   "from-amber-100 to-amber-300",
@@ -51,10 +56,17 @@ const summaryCards = computed(() => {
     },
     {
       id: "reading-time",
-      label: "총 독서 시간",
+      label: "총 접속 시간",
       value: formatReadingTime(summary.totalReadingMinutes),
       icon: "schedule",
       gradient: "from-indigo-500 via-violet-500 to-blue-600",
+    },
+    {
+      id: "reading-streak",
+      label: "연속 방문",
+      value: summary.readingStreak > 0 ? `${summary.readingStreak}일` : "시작 전",
+      icon: "local_fire_department",
+      gradient: "from-orange-400 via-red-500 to-rose-600",
     },
   ];
 });
@@ -91,7 +103,14 @@ const pieChartStyle = computed(() => {
   };
 });
 
-const timelineItems = computed(() => analyticsStore.sortedTimeline.slice(0, 6));
+const timelineItems = computed(() =>
+  showAllTimeline.value
+    ? analyticsStore.sortedTimeline
+    : analyticsStore.sortedTimeline.slice(0, 6),
+);
+
+/** 타임라인에 6개 초과 데이터가 있는지 */
+const hasMoreTimeline = computed(() => analyticsStore.sortedTimeline.length > 6);
 
 function handleNotificationClick(): void {
   logInfo("통계 페이지 알림 확인 요청");
@@ -99,6 +118,14 @@ function handleNotificationClick(): void {
 
 function handleRefresh(): void {
   void analyticsStore.fetchOverview();
+}
+
+function handleTimelineToggle(): void {
+  showAllTimeline.value = !showAllTimeline.value;
+}
+
+function handleTimelineArticleClick(articleId: number): void {
+  router.push(`/news/${articleId}`);
 }
 
 function formatReadingTime(totalMinutes: number): string {
@@ -206,21 +233,21 @@ function categoryBadgeClass(category: string): string {
           API 연결에 실패해 샘플 통계를 표시 중입니다. ({{ analyticsStore.error }})
         </div>
 
-        <!-- 빈 데이터 안내 (신규 사용자) -->
+        <!-- 빈 데이터 안내 배너 (신규 사용자) — 통계 본문과 함께 표시 -->
         <div
-          v-else-if="analyticsStore.isEmpty"
-          class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200 px-6 py-10 text-center"
+          v-if="!analyticsStore.isLoading && analyticsStore.isEmpty"
+          class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200 px-5 py-4 text-sm flex items-center gap-3"
         >
-          <Icon name="auto_stories" class="text-5xl mb-3" />
-          <p class="text-lg font-bold">아직 읽은 기사가 없어요</p>
-          <p class="mt-1 text-sm opacity-80">
-            기사를 읽으면 나만의 뉴스 인사이트가 여기에 표시됩니다.
-          </p>
+          <Icon name="auto_stories" class="text-2xl shrink-0" />
+          <div>
+            <p class="font-bold">아직 읽은 기사가 없어요</p>
+            <p class="mt-0.5 opacity-80">기사를 읽으면 나만의 뉴스 인사이트가 여기에 표시됩니다.</p>
+          </div>
         </div>
 
-        <!-- 통계 본문 (로딩·빈 상태가 아닐 때만) -->
-        <template v-if="!analyticsStore.isLoading && !analyticsStore.isEmpty">
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <!-- 통계 본문 (로딩이 아닐 때 항상 표시) -->
+        <template v-if="!analyticsStore.isLoading">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           <article
             v-for="card in summaryCards"
             :key="card.id"
@@ -309,10 +336,12 @@ function categoryBadgeClass(category: string): string {
           >
             <h3 class="text-xl font-bold text-slate-900 dark:text-white">나의 뉴스 타임라인</h3>
             <button
+              v-if="hasMoreTimeline"
               type="button"
               class="text-sm text-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
+              @click="handleTimelineToggle"
             >
-              전체 보기
+              {{ showAllTimeline ? '접기' : '전체 보기' }}
             </button>
           </div>
 
@@ -321,7 +350,8 @@ function categoryBadgeClass(category: string): string {
             <li
               v-for="(item, index) in timelineItems"
               :key="item.id"
-              class="px-6 py-5 flex items-center gap-4 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0"
+              class="px-6 py-5 flex items-center gap-4 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+              @click="handleTimelineArticleClick(item.id)"
             >
               <div
                 class="hidden sm:flex w-24 text-xs text-slate-500 dark:text-slate-400 shrink-0"

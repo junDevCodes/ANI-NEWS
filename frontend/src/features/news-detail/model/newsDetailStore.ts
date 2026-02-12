@@ -2,12 +2,13 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import {
   fetchArticleDetail,
+  reportReadingTime,
   summarizeArticle,
   toggleArticleLike,
 } from "@/entities/article/api/articleApi";
 import type {
-  ArticleDetailApiResponse,
   AiSummaryStructured,
+  ArticleDetailApiResponse,
 } from "@/entities/article/model/types";
 import { logWarn } from "@/shared/lib/logger";
 import { getApiErrorMessage } from "@/shared/lib/normalization";
@@ -33,6 +34,10 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
   const isSummarizing = ref(false);
   const summarizeError = ref(false);
 
+  /** 읽기 시간 추적 */
+  let readingStartTime: number | null = null;
+  const totalReadingSeconds = ref(0);
+
   // ============================================
   // Computed (편의 접근자)
   // ============================================
@@ -51,7 +56,11 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
     if (!aiSummaryRaw.value) return null;
     try {
       const parsed = JSON.parse(aiSummaryRaw.value);
-      if (parsed && typeof parsed.headline === "string" && typeof parsed.summary === "string") {
+      if (
+        parsed &&
+        typeof parsed.headline === "string" &&
+        typeof parsed.summary === "string"
+      ) {
         return parsed as AiSummaryStructured;
       }
       return null;
@@ -152,6 +161,44 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
   }
 
   /**
+   * 읽기 타이머 시작
+   * 기사 상세 진입 시 호출
+   */
+  function startReadingTimer(): void {
+    readingStartTime = Date.now();
+  }
+
+  /**
+   * 읽기 타이머 일시정지
+   * 탭 전환(visibilitychange) 시 호출하여 누적 시간 저장
+   */
+  function pauseReadingTimer(): void {
+    if (readingStartTime !== null) {
+      const elapsed = Math.floor((Date.now() - readingStartTime) / 1000);
+      totalReadingSeconds.value += elapsed;
+      readingStartTime = null;
+    }
+  }
+
+  /**
+   * 읽기 시간 보고
+   * 컴포넌트 언마운트 시 호출. 최소 5초 이상만 서버에 보고합니다.
+   */
+  async function sendReadingTime(articleId: number): Promise<void> {
+    // 진행 중인 타이머 정산
+    pauseReadingTimer();
+
+    const seconds = totalReadingSeconds.value;
+    if (seconds < 5) return;
+
+    try {
+      await reportReadingTime(articleId, seconds);
+    } catch {
+      logWarn("읽기 시간 보고 실패", { articleId, seconds });
+    }
+  }
+
+  /**
    * 스토어 초기화
    * 컴포넌트 언마운트 시 호출하여 메모리 정리
    */
@@ -162,6 +209,8 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
     aiSummaryRaw.value = null;
     isSummarizing.value = false;
     summarizeError.value = false;
+    readingStartTime = null;
+    totalReadingSeconds.value = 0;
   }
 
   // ============================================
@@ -188,9 +237,15 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
     isSummarizing,
     summarizeError,
 
+    // 읽기 시간 추적
+    totalReadingSeconds,
+
     // 액션
     loadArticle,
     toggleLike,
+    startReadingTimer,
+    pauseReadingTimer,
+    sendReadingTime,
     reset,
   };
 });
