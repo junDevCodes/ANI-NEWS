@@ -6,6 +6,7 @@
  */
 import { ChatSessionItem } from "@/entities/chat";
 import type { ChatSession } from "@/entities/chat";
+import Icon from "@/shared/ui/Icon.vue";
 
 // ============================================
 // Props 정의
@@ -53,7 +54,7 @@ const emit = defineEmits<{
         class="w-full glass-pill px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2"
         @click="emit('new-chat')"
       >
-        <span class="material-symbols-outlined text-lg">add</span>
+        <Icon name="add" class="text-lg" />
         새 대화
       </button>
     </div>
@@ -112,7 +113,7 @@ const emit = defineEmits<{
                 class="flex-1 glass-pill px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2"
                 @click="emit('new-chat')"
               >
-                <span class="material-symbols-outlined text-lg">add</span>
+                <Icon name="add" class="text-lg" />
                 새 대화
               </button>
               <button
@@ -121,9 +122,7 @@ const emit = defineEmits<{
                 aria-label="사이드바 닫기"
                 @click="emit('close')"
               >
-                <span class="material-symbols-outlined text-lg text-slate-500"
-                  >close</span
-                >
+                <Icon name="close" class="text-lg text-slate-500" />
               </button>
             </div>
 

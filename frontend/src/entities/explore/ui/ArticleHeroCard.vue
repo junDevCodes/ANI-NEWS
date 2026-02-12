@@ -60,7 +60,7 @@ defineEmits<{
           class="flex items-center gap-2 text-xs text-slate-400"
           :class="{ 'justify-end': reversed }"
         >
-          <span class="material-symbols-outlined text-xs">schedule</span>
+          <Icon name="schedule" class="text-xs" />
           <span>게시됨 {{ article.publishedAt }}</span>
         </div>
 

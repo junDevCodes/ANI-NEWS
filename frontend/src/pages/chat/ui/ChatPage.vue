@@ -9,7 +9,7 @@ import {
   useChatSessions,
   useChatUI,
 } from "@/features/chat";
-import { TheHeader, TheSideNav } from "@/shared/ui";
+import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
 import { ChatInput } from "@/widgets/chat-input";
 import { ChatMessageList } from "@/widgets/chat-message-list";
 import { ChatSessionSidebar } from "@/widgets/chat-session-sidebar";
@@ -66,7 +66,7 @@ function handleNotificationClick(): void {
     <TheHeader @notification-click="handleNotificationClick" />
 
     <!-- 메인 영역 -->
-    <main class="flex-1 flex overflow-y-auto">
+    <main class="flex-1 flex overflow-y-auto lg:pl-20">
       <!-- 세션 사이드바 (데스크톱: 좌측 고정, 모바일: 드로어) -->
       <ChatSessionSidebar
         :sessions="sessions"
@@ -91,11 +91,7 @@ function handleNotificationClick(): void {
             aria-label="대화 목록 열기"
             @click="toggleMobileSidebar"
           >
-            <span
-              class="material-symbols-outlined text-xl text-slate-600 dark:text-slate-400"
-            >
-              menu
-            </span>
+            <Icon name="menu" class="text-xl text-slate-600 dark:text-slate-400" />
           </button>
 
           <span class="text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -108,11 +104,10 @@ function handleNotificationClick(): void {
             aria-label="새 대화 시작"
             @click="handleNewChat"
           >
-            <span
-              class="material-symbols-outlined text-xl text-slate-600 dark:text-slate-400"
-            >
-              edit_square
-            </span>
+            <Icon
+              name="edit_square"
+              class="text-xl text-slate-600 dark:text-slate-400"
+            />
           </button>
         </div>
 
@@ -121,7 +116,7 @@ function handleNotificationClick(): void {
           v-if="error"
           class="mx-4 mt-2 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-600 dark:text-red-400 flex items-center gap-2"
         >
-          <span class="material-symbols-outlined text-lg">error</span>
+          <Icon name="error" class="text-lg" />
           {{ error }}
         </div>
 

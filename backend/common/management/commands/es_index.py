@@ -62,6 +62,7 @@ INDEX_SETTINGS = {
                 "format": "strict_date_optional_time||yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis",
             },
             "category_id": {"type": "integer"},
+            "category_code": {"type": "keyword"},
             "category_name": {"type": "keyword"},
             "category_label": {"type": "keyword"},
             "source_id": {"type": "integer"},

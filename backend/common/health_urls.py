@@ -16,16 +16,58 @@
 """
 
 import time
-from datetime import datetime
 
 from django.conf import settings
 from django.db import connection
 from django.urls import path
+from django.utils import timezone
+from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 
+@extend_schema(
+    tags=['health'],
+    summary='전체 서비스 상태 확인',
+    description='PostgreSQL, Elasticsearch 연결 상태와 응답 시간을 확인합니다.',
+    responses={
+        200: OpenApiResponse(
+            description='모든 서비스 정상',
+            examples=[
+                OpenApiExample(
+                    '정상 응답',
+                    value={
+                        'status': 'healthy',
+                        'version': '1.0.0',
+                        'timestamp': '2026-02-12T10:30:00',
+                        'services': {
+                            'database': {'status': 'up', 'latency_ms': 5},
+                            'elasticsearch': {'status': 'up', 'latency_ms': 12},
+                        },
+                    },
+                ),
+            ],
+        ),
+        503: OpenApiResponse(
+            description='일부 서비스 장애',
+            examples=[
+                OpenApiExample(
+                    '장애 응답',
+                    value={
+                        'status': 'unhealthy',
+                        'version': '1.0.0',
+                        'timestamp': '2026-02-12T10:30:00',
+                        'services': {
+                            'database': {'status': 'up', 'latency_ms': 5},
+                            'elasticsearch': {'status': 'down', 'error': 'Connection refused'},
+                        },
+                    },
+                ),
+            ],
+        ),
+    },
+)
 class HealthCheckView(APIView):
     """
     전체 서비스 상태 확인 뷰
@@ -71,7 +113,7 @@ class HealthCheckView(APIView):
         response_data = {
             'status': 'healthy' if overall_healthy else 'unhealthy',
             'version': '1.0.0',
-            'timestamp': datetime.now().isoformat(),
+            'timestamp': timezone.now().isoformat(),
             'services': services,
         }
 
@@ -151,6 +193,35 @@ class HealthCheckView(APIView):
             }
 
 
+@extend_schema(
+    tags=['health'],
+    summary='서비스 준비 상태 확인 (Readiness Probe)',
+    description='DB 연결이 정상일 때만 ready 상태를 반환합니다. K8s readinessProbe 용도.',
+    responses={
+        200: OpenApiResponse(
+            description='서비스 준비 완료',
+            examples=[
+                OpenApiExample(
+                    '준비 완료',
+                    value={'status': 'ready', 'timestamp': '2026-02-12T10:30:00'},
+                ),
+            ],
+        ),
+        503: OpenApiResponse(
+            description='서비스 미준비 (DB 연결 실패 등)',
+            examples=[
+                OpenApiExample(
+                    '미준비',
+                    value={
+                        'status': 'not_ready',
+                        'timestamp': '2026-02-12T10:30:00',
+                        'error': 'could not connect to server',
+                    },
+                ),
+            ],
+        ),
+    },
+)
 class ReadinessCheckView(APIView):
     """
     서비스 준비 상태 확인 뷰 (Readiness Probe)
@@ -173,7 +244,7 @@ class ReadinessCheckView(APIView):
             return Response(
                 {
                     'status': 'ready',
-                    'timestamp': datetime.now().isoformat(),
+                    'timestamp': timezone.now().isoformat(),
                 },
                 status=200,
             )
@@ -182,13 +253,29 @@ class ReadinessCheckView(APIView):
             return Response(
                 {
                     'status': 'not_ready',
-                    'timestamp': datetime.now().isoformat(),
+                    'timestamp': timezone.now().isoformat(),
                     'error': str(e),
                 },
                 status=503,
             )
 
 
+@extend_schema(
+    tags=['health'],
+    summary='서비스 생존 상태 확인 (Liveness Probe)',
+    description='애플리케이션 프로세스가 살아있으면 항상 200을 반환합니다. K8s livenessProbe 용도.',
+    responses={
+        200: OpenApiResponse(
+            description='서비스 생존 확인',
+            examples=[
+                OpenApiExample(
+                    '생존 확인',
+                    value={'status': 'alive', 'timestamp': '2026-02-12T10:30:00'},
+                ),
+            ],
+        ),
+    },
+)
 class LivenessCheckView(APIView):
     """
     서비스 생존 상태 확인 뷰 (Liveness Probe)
@@ -206,7 +293,7 @@ class LivenessCheckView(APIView):
         return Response(
             {
                 'status': 'alive',
-                'timestamp': datetime.now().isoformat(),
+                'timestamp': timezone.now().isoformat(),
             },
             status=200,
         )

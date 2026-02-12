@@ -3,13 +3,14 @@
  * 관리자 대시보드 스켈레톤 페이지
  * 실제 기능은 프론트엔드 팀이 구현 예정
  */
+import Icon from "@/shared/ui/Icon.vue";
 </script>
 
 <template>
   <div class="min-h-screen p-6">
     <header class="mb-8">
       <h1 class="text-2xl font-bold text-slate-900 dark:text-white">
-        <span class="material-symbols-outlined align-middle mr-2">admin_panel_settings</span>
+        <Icon name="admin_panel_settings" class="align-middle mr-2" />
         관리자 대시보드
       </h1>
       <p class="mt-2 text-slate-500 dark:text-slate-400">

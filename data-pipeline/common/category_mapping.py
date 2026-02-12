@@ -24,6 +24,7 @@ CANONICAL_CATEGORY_LABELS: Dict[str, str] = {
     "travel_leisure": "여행레저",
     "local": "지역",
     "hobby": "취미",
+    "others": "기타",
 }
 
 # 표준 코드 -> 허용 alias (legacy 코드 포함)
@@ -46,6 +47,7 @@ CANONICAL_CATEGORY_ALIASES: Dict[str, List[str]] = {
     "travel_leisure": ["travel_leisure", "여행레저"],
     "local": ["local", "지역"],
     "hobby": ["hobby", "취미"],
+    "others": ["others", "기타", "etc", "미분류"],
 }
 
 

@@ -6,7 +6,7 @@ import argparse
 import pandas as pd
 from datetime import datetime, timedelta
 
-# 프로젝트 루트 경로 설정 (모듈 import 위함)
+# 프로젝트 루트 경로 설정 (모듈 import 위함).
 # dataset_loader.py 위치: data-pipeline/producer/
 # common 모듈 위치:       data-pipeline/common/
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +22,7 @@ if sys.platform.startswith('win'):
 
 from common.logger import get_logger
 from common.message_schema import normalize_message
+from producer.rss_producer import ArticleCrawler
 
 try:
     from confluent_kafka import Producer
@@ -85,7 +86,7 @@ class KafkaLoader:
     def flush(self):
         self.producer.flush()
 
-def load_dataset(file_path, max_age_days=None):
+def load_dataset(file_path, max_age_days=None, crawl_images=False):
     # 파일 확인
     if not os.path.exists(file_path):
         logger.error(f"파일을 찾을 수 없습니다: {file_path}")
@@ -93,6 +94,11 @@ def load_dataset(file_path, max_age_days=None):
 
     loader = KafkaLoader(KAFKA_BOOTSTRAP_SERVERS, KAFKA_TOPIC_NEWS)
     logger.info(f"데이터셋 로딩 시작: {file_path}")
+    
+    crawler = None
+    if crawl_images:
+        logger.info("이미지 크롤링 활성화됨 (속도가 느려질 수 있음)")
+        crawler = ArticleCrawler()
     
     cutoff_date = None
     if max_age_days:
@@ -155,6 +161,13 @@ def load_dataset(file_path, max_age_days=None):
                         "keywords": str(row['category_str']).split(">") if pd.notna(row['category_str']) else []
                     }
                     
+                    if crawler:
+                        try:
+                            crawled = crawler.crawl(raw_msg["link"])
+                            raw_msg["image_url"] = crawled.get("image_url", "")
+                        except Exception:
+                            pass
+                    
                     # 스키마 정규화 (필수 필드 체크 등)
                     normalized = normalize_message(raw_msg)
                     
@@ -178,6 +191,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Dataset CSV를 Kafka로 로드합니다.")
     parser.add_argument("files", nargs="*", help="로드할 CSV 파일 경로들 (지정하지 않으면 datasets 폴더 자동 탐색)")
     parser.add_argument("--max-age-days", type=int, help="최근 N일 이내의 기사만 전송 (예: 90)")
+    parser.add_argument("--crawl-images", action="store_true", help="기사 링크에서 이미지 URL을 크롤링합니다.")
     
     args = parser.parse_args()
 
@@ -207,4 +221,4 @@ if __name__ == "__main__":
         if args.max_age_days:
             print(f"옵션: 최근 {args.max_age_days}일 데이터만 필터링")
         print(f"{'='*50}")
-        load_dataset(fpath, max_age_days=args.max_age_days)
+        load_dataset(fpath, max_age_days=args.max_age_days, crawl_images=args.crawl_images)
