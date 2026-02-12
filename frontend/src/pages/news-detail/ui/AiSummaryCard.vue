@@ -91,7 +91,7 @@ function changeIcon(change: string): string {
         <!-- Summary + Thumbnail -->
         <div
           class="flex gap-4 mb-4"
-          :class="{ 'flex-col sm:flex-row': imageUrl && showImage }"
+          :class="{ 'flex-col': imageUrl && showImage }"
         >
           <div
             v-if="imageUrl && showImage"
@@ -100,7 +100,7 @@ function changeIcon(change: string): string {
             <img
               :src="imageUrl"
               :alt="title"
-              class="w-full sm:w-40 h-28 object-cover rounded-lg"
+              class="w-full object-cover rounded-lg"
               @load="handleImageLoad"
               @error="handleImageError"
             />
@@ -166,7 +166,7 @@ function changeIcon(change: string): string {
       <template v-else-if="legacyText">
         <div
           class="flex gap-4"
-          :class="{ 'flex-col sm:flex-row': imageUrl && showImage }"
+          :class="{ 'flex-col': imageUrl && showImage }"
         >
           <div
             v-if="imageUrl && showImage"
@@ -175,7 +175,7 @@ function changeIcon(change: string): string {
             <img
               :src="imageUrl"
               :alt="title"
-              class="w-full sm:w-40 h-28 object-cover rounded-lg"
+              class="w-full object-cover rounded-lg"
               @load="handleImageLoad"
               @error="handleImageError"
             />

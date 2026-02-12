@@ -121,4 +121,7 @@ export interface ArticleDetailApiResponse {
     request_id: string;
     timestamp: string;
   };
+  attributes: {
+    ai_summary: string | null;
+  }
 }

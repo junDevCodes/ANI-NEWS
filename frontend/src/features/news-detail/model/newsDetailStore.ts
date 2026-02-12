@@ -101,7 +101,7 @@ export const useNewsDetailStore = defineStore("newsDetail", () => {
       articleResponse.value = response as ArticleDetailApiResponse;
 
       // ai_summary가 이미 있으면 즉시 사용
-      const existing = response.data?.attributes?.ai_summary;
+      const existing = articleResponse.value?.attributes?.ai_summary;
       if (existing) {
         aiSummaryRaw.value = existing;
       } else {
