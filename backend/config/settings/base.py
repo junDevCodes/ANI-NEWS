@@ -244,6 +244,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "chat", "description": "AI 챗봇 API"},
         {"name": "market", "description": "시장 정보 API"},
         {"name": "dashboard", "description": "대시보드 API"},
+        {"name": "admin-stats", "description": "관리자 통계 API"},
         {"name": "health", "description": "헬스체크 API"},
     ],
     "COMPONENT_SPLIT_REQUEST": True,
