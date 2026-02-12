@@ -210,6 +210,14 @@ class DagSourceCodeTest(unittest.TestCase):
         """daily_report는 --use-spark 옵션을 전달한다"""
         self.assertIn("--use-spark", self.daily_src)
 
+    def test_daily_report_수동_conf_날짜를_우선한다(self):
+        """수동 실행 시 dag_run.conf.report_date를 우선 사용한다"""
+        self.assertIn('dag_run.conf.get("report_date")', self.daily_src)
+
+    def test_daily_report_use_db_conf를_수용한다(self):
+        """수동 실행 시 dag_run.conf.use_db를 전달할 수 있다"""
+        self.assertIn('dag_run.conf.get("use_db"', self.daily_src)
+
     def test_daily_report_ES_동기화_태스크(self):
         """sync_elasticsearch 태스크가 정의되어 있다"""
         self.assertIn('task_id="sync_elasticsearch"', self.daily_src)
