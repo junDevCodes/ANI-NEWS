@@ -6,6 +6,7 @@ from dashboard.views import (
     AdminDailyReportGenerateView,
     AdminDailyReportView,
     AdminPeriodicReportView,
+    AdminReportGenerateView,
     DashboardStatsView,
     DashboardView,
 )
@@ -21,5 +22,10 @@ urlpatterns = [
         "admin/daily/generate",
         AdminDailyReportGenerateView.as_view(),
         name="dashboard-admin-daily-generate",
+    ),
+    path(
+        "admin/report/generate",
+        AdminReportGenerateView.as_view(),
+        name="dashboard-admin-report-generate",
     ),
 ]

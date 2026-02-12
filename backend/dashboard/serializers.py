@@ -1,14 +1,14 @@
-"""
-dashboard 앱 직렬화 모듈.
+﻿"""
+dashboard ??吏곷젹??紐⑤뱢.
 
-대시보드/분석 API 응답 직렬화 클래스를 정의한다.
+??쒕낫??遺꾩꽍 API ?묐떟 吏곷젹???대옒?ㅻ? ?뺤쓽?쒕떎.
 """
 
 from rest_framework import serializers
 
 
 class DashboardSerializer(serializers.Serializer):
-    """대시보드 종합 데이터 직렬화."""
+    """??쒕낫??醫낇빀 ?곗씠??吏곷젹??"""
 
     category_preferences = serializers.DictField(
         child=serializers.IntegerField(),
@@ -37,7 +37,7 @@ class DashboardSerializer(serializers.Serializer):
 
 
 class AnalyticsSummarySerializer(serializers.Serializer):
-    """분석 요약 섹션 직렬화."""
+    """遺꾩꽍 ?붿빟 ?뱀뀡 吏곷젹??"""
 
     monthlyArticleCount = serializers.IntegerField()
     topCategory = serializers.CharField(allow_null=True)
@@ -45,7 +45,7 @@ class AnalyticsSummarySerializer(serializers.Serializer):
 
 
 class InterestDistributionItemSerializer(serializers.Serializer):
-    """관심 분포 항목 직렬화."""
+    """愿??遺꾪룷 ??ぉ 吏곷젹??"""
 
     category = serializers.CharField()
     ratio = serializers.IntegerField()
@@ -53,7 +53,7 @@ class InterestDistributionItemSerializer(serializers.Serializer):
 
 
 class TimelineItemSerializer(serializers.Serializer):
-    """타임라인 항목 직렬화."""
+    """??꾨씪????ぉ 吏곷젹??"""
 
     id = serializers.IntegerField()
     title = serializers.CharField()
@@ -64,7 +64,7 @@ class TimelineItemSerializer(serializers.Serializer):
 
 
 class KeywordCloudItemSerializer(serializers.Serializer):
-    """키워드 클라우드 항목 직렬화."""
+    """?ㅼ썙???대씪?곕뱶 ??ぉ 吏곷젹??"""
 
     keyword = serializers.CharField()
     weight = serializers.IntegerField()
@@ -72,7 +72,7 @@ class KeywordCloudItemSerializer(serializers.Serializer):
 
 
 class AnalyticsOverviewSerializer(serializers.Serializer):
-    """분석 개요 통합 직렬화."""
+    """遺꾩꽍 媛쒖슂 ?듯빀 吏곷젹??"""
 
     summary = AnalyticsSummarySerializer()
     interestDistribution = InterestDistributionItemSerializer(many=True)
@@ -81,7 +81,7 @@ class AnalyticsOverviewSerializer(serializers.Serializer):
 
 
 class DailyReportSnapshotSerializer(serializers.Serializer):
-    """일일 리포트 단건 응답 직렬화."""
+    """?쇱씪 由ы룷???④굔 ?묐떟 吏곷젹??"""
 
     date = serializers.DateField()
     exists = serializers.BooleanField()
@@ -90,7 +90,7 @@ class DailyReportSnapshotSerializer(serializers.Serializer):
 
 
 class PeriodicReportSnapshotSerializer(serializers.Serializer):
-    """기간 리포트 단건 응답 직렬화."""
+    """湲곌컙 由ы룷???④굔 ?묐떟 吏곷젹??"""
 
     period = serializers.ChoiceField(choices=["week", "month", "year"])
     period_start = serializers.DateField()
@@ -101,15 +101,36 @@ class PeriodicReportSnapshotSerializer(serializers.Serializer):
 
 
 class AdminDailyReportGenerateRequestSerializer(serializers.Serializer):
-    """일일 리포트 비동기 생성 요청 직렬화."""
+    """?쇱씪 由ы룷??鍮꾨룞湲??앹꽦 ?붿껌 吏곷젹??"""
 
     date = serializers.DateField(required=True)
     use_db = serializers.BooleanField(required=False, default=True)
 
 
 class AdminDailyReportGenerateResponseSerializer(serializers.Serializer):
-    """일일 리포트 비동기 생성 응답 직렬화."""
+    """?쇱씪 由ы룷??鍮꾨룞湲??앹꽦 ?묐떟 吏곷젹??"""
 
+    date = serializers.DateField()
+    dag_run_id = serializers.CharField()
+    status = serializers.CharField()
+
+class AdminReportGenerateRequestSerializer(serializers.Serializer):
+    """리포트 비동기 생성 요청 직렬화."""
+
+    period = serializers.ChoiceField(
+        choices=["daily", "week", "month", "year"],
+        required=False,
+        default="daily",
+    )
+    date = serializers.DateField(required=True)
+    use_db = serializers.BooleanField(required=False, default=True)
+    use_spark = serializers.BooleanField(required=False, default=True)
+
+
+class AdminReportGenerateResponseSerializer(serializers.Serializer):
+    """리포트 비동기 생성 응답 직렬화."""
+
+    period = serializers.ChoiceField(choices=["daily", "week", "month", "year"])
     date = serializers.DateField()
     dag_run_id = serializers.CharField()
     status = serializers.CharField()
