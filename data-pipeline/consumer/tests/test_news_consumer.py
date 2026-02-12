@@ -116,6 +116,37 @@ class NewsConsumerTest(unittest.TestCase):
         self.assertEqual(consumer.stats["es_failed"], 1)
         self.assertEqual(consumer.stats["hdfs_success"], 1)
 
+    def test_카테고리_정규화_코드가_ES로_전달됨(self):
+        consumer = NewsConsumer(skip_pg=True, skip_es=False, skip_hdfs=True)
+        consumer._es_storage.save = MagicMock(return_value=True)
+
+        msg = self._make_message()
+        msg["category"] = "증권"
+        result = consumer.process_message(msg)
+
+        self.assertTrue(result.es_success)
+        saved_msg = consumer._es_storage.save.call_args[0][0]
+        self.assertEqual(saved_msg["category"], "economy")
+        self.assertEqual(saved_msg["category_label"], "경제")
+
+    def test_HDFS_충돌회피_카운트_증가(self):
+        consumer = NewsConsumer(skip_pg=True, skip_es=True, skip_hdfs=False)
+        consumer._hdfs_storage.save = MagicMock(
+            return_value={
+                "ok": True,
+                "collision_resolved": True,
+                "path": "/user/news/realtime/file.json",
+                "file_id": "abc12345",
+            }
+        )
+
+        result = consumer.process_message(self._make_message())
+
+        self.assertTrue(result.hdfs_success)
+        self.assertTrue(result.hdfs_collision_resolved)
+        self.assertEqual(consumer.stats["hdfs_success"], 1)
+        self.assertEqual(consumer.stats["hdfs_collision_resolved"], 1)
+
     def test_전체_저장소_성공(self):
         consumer = NewsConsumer(skip_pg=False, skip_es=False, skip_hdfs=False, db_config={"host": "localhost"})
         consumer._pg_storage.save = MagicMock(return_value=1)

@@ -210,6 +210,7 @@ class Command(BaseCommand):
                 "writer": message.get("author", ""),
                 "write_date": message.get("published"),
                 "category_name": message.get("category", ""),
+                "category_label": message.get("category_label", "") or message.get("category", ""),
                 "source_name": message.get("source_name", ""),
                 "url": message.get("link", ""),
                 "view_count": 0,

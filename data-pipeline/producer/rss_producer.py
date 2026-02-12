@@ -839,7 +839,7 @@ class RSSNewsProducer:
 
     # 카테고리 매핑 (RSS Key -> 데이터셋 카테고리)
     CATEGORY_MAP = {
-        "top_stories": "사회",
+        "top_stories": "others",
         "IT_science": "IT·과학",
         "economy": "경제",
         "society": "사회",

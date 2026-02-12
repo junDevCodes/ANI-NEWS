@@ -24,9 +24,9 @@ User = get_user_model()
 
 DEMO_CATEGORIES = [
     ("economy", "경제"),
-    ("IT_science", "IT_과학"),
+    ("IT_science", "IT/과학"),
     ("politics", "정치"),
-    ("society", "사회일반"),
+    ("society", "사회"),
     ("sports", "스포츠"),
     ("culture", "문화"),
     ("world", "국제"),

@@ -63,6 +63,7 @@ INDEX_SETTINGS = {
             },
             "category_id": {"type": "integer"},
             "category_name": {"type": "keyword"},
+            "category_label": {"type": "keyword"},
             "source_id": {"type": "integer"},
             "source_name": {"type": "keyword"},
             "keywords": {"type": "keyword"},
@@ -71,6 +72,12 @@ INDEX_SETTINGS = {
             "view_count": {"type": "integer"},
             "like_count": {"type": "integer"},
             "created_at": {"type": "date"},
+            "embedding": {
+                "type": "dense_vector",
+                "dims": 1536,
+                "index": True,
+                "similarity": "cosine",
+            },
         }
     },
 }
