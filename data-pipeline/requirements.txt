@@ -14,3 +14,6 @@ pyspark==3.5.3
 great-expectations==1.3.0
 
 prometheus-client==0.21.0
+
+# Google News URL Decoder
+googlenewsdecoder==0.1.7

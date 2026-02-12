@@ -1,20 +1,211 @@
 [
-  {"model": "articles.category", "pk": 1, "fields": {"code": "all", "name": "전체", "display_order": 0, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 2, "fields": {"code": "IT_science", "name": "IT/과학", "display_order": 1, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 3, "fields": {"code": "health", "name": "건강", "display_order": 2, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 4, "fields": {"code": "economy", "name": "경제", "display_order": 3, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 5, "fields": {"code": "education", "name": "교육", "display_order": 4, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 6, "fields": {"code": "world", "name": "국제", "display_order": 5, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 7, "fields": {"code": "lifestyle", "name": "생활문화", "display_order": 6, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 8, "fields": {"code": "culture", "name": "문화", "display_order": 7, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 9, "fields": {"code": "incident", "name": "사건사고", "display_order": 8, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 10, "fields": {"code": "society", "name": "사회", "display_order": 9, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 11, "fields": {"code": "industry", "name": "산업", "display_order": 10, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 12, "fields": {"code": "sports", "name": "스포츠", "display_order": 11, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 13, "fields": {"code": "welfare", "name": "여성복지", "display_order": 12, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 14, "fields": {"code": "travel_leisure", "name": "여행레저", "display_order": 13, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 15, "fields": {"code": "entertainment", "name": "연예", "display_order": 14, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 16, "fields": {"code": "politics", "name": "정치", "display_order": 15, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 17, "fields": {"code": "local", "name": "지역", "display_order": 16, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}},
-  {"model": "articles.category", "pk": 18, "fields": {"code": "hobby", "name": "취미", "display_order": 17, "is_active": true, "created_at": "2026-01-01T00:00:00+09:00"}}
+  {
+    "model": "articles.category",
+    "pk": 1,
+    "fields": {
+      "code": "사회",
+      "name": "사회",
+      "display_order": 1,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 2,
+    "fields": {
+      "code": "정치",
+      "name": "정치",
+      "display_order": 2,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 3,
+    "fields": {
+      "code": "산업",
+      "name": "산업",
+      "display_order": 3,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 4,
+    "fields": {
+      "code": "국제",
+      "name": "국제",
+      "display_order": 4,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 5,
+    "fields": {
+      "code": "증권",
+      "name": "증권",
+      "display_order": 5,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 6,
+    "fields": {
+      "code": "경제",
+      "name": "경제",
+      "display_order": 6,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 7,
+    "fields": {
+      "code": "경제·금융",
+      "name": "경제·금융",
+      "display_order": 7,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 8,
+    "fields": {
+      "code": "사회일반",
+      "name": "사회일반",
+      "display_order": 8,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 9,
+    "fields": {
+      "code": "경제일반",
+      "name": "경제일반",
+      "display_order": 9,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 10,
+    "fields": {
+      "code": "문화·스포츠",
+      "name": "문화·스포츠",
+      "display_order": 10,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 11,
+    "fields": {
+      "code": "부동산",
+      "name": "부동산",
+      "display_order": 11,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 12,
+    "fields": {
+      "code": "교육",
+      "name": "교육",
+      "display_order": 12,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 13,
+    "fields": {
+      "code": "스포츠",
+      "name": "스포츠",
+      "display_order": 13,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 14,
+    "fields": {
+      "code": "오피니언",
+      "name": "오피니언",
+      "display_order": 14,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 15,
+    "fields": {
+      "code": "문화일반",
+      "name": "문화일반",
+      "display_order": 15,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 16,
+    "fields": {
+      "code": "IT·과학",
+      "name": "IT·과학",
+      "display_order": 16,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 17,
+    "fields": {
+      "code": "생활문화",
+      "name": "생활문화",
+      "display_order": 17,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 18,
+    "fields": {
+      "code": "연예",
+      "name": "연예",
+      "display_order": 18,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  },
+  {
+    "model": "articles.category",
+    "pk": 19,
+    "fields": {
+      "code": "others",
+      "name": "기타",
+      "display_order": 99,
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00+09:00"
+    }
+  }
 ]
