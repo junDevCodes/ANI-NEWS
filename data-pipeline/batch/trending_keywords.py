@@ -1,6 +1,7 @@
 """일일 리포트 키워드 추출 유틸."""
 
 import math
+import logging
 import re
 from collections import Counter
 from typing import Callable, Dict, List, Sequence, Tuple
@@ -12,6 +13,8 @@ TOKENIZER_AUTO = "auto"
 TOKENIZER_KONLPY = "konlpy"
 TOKENIZER_RULE = "rule"
 VALID_TOKENIZER_MODES = {TOKENIZER_AUTO, TOKENIZER_KONLPY, TOKENIZER_RULE}
+
+logger = logging.getLogger("spark_daily_report")
 
 DEFAULT_STOPWORDS = {
     "뉴스",
@@ -46,6 +49,11 @@ DEFAULT_SYNONYMS: Dict[str, str] = {
     "코스닥": "코스닥",
     "kosdaq": "코스닥",
 }
+
+TITLE_SYNONYM_REPLACEMENTS: Tuple[Tuple[str, str], ...] = (
+    ("인공지능", "AI"),
+    ("a.i", "AI"),
+)
 
 PARTICLE_SUFFIXES = (
     "으로",
@@ -121,11 +129,23 @@ def _normalize_token(token: str, min_token_len: int = 2) -> str:
     return mapped
 
 
+def _pre_normalize_title_text(title: str) -> str:
+    """토크나이즈 전 제목 문자열을 1차 정규화한다."""
+    normalized = title
+    for source, target in TITLE_SYNONYM_REPLACEMENTS:
+        if source.lower() == source:
+            normalized = re.sub(re.escape(source), target, normalized, flags=re.IGNORECASE)
+        else:
+            normalized = normalized.replace(source, target)
+    return normalized
+
+
 def _is_valid_token(token: str, min_token_len: int = 2) -> bool:
     """유효 키워드 여부를 검사한다."""
     if not token:
         return False
-    if len(token) < min_token_len:
+    # 대문자 약어(AI/IT 등)는 최소 길이 제한에서 예외로 처리한다.
+    if len(token) < min_token_len and not re.fullmatch(r"[A-Z]{2,}", token):
         return False
     if token.lower() in DEFAULT_STOPWORDS:
         return False
@@ -165,16 +185,20 @@ def _extract_title_tokens(title: str, tokenizer_mode: str = TOKENIZER_AUTO) -> L
 
     if mode == TOKENIZER_KONLPY:
         try:
+            logger.debug("키워드 토크나이저: konlpy")
             return _extract_title_tokens_konlpy(title)
         except Exception:
+            logger.warning("koNLPy 토크나이즈 실패, 규칙 기반으로 fallback합니다.")
             return _extract_title_tokens_rule(title)
 
     try:
         tokens = _extract_title_tokens_konlpy(title)
         if tokens:
+            logger.debug("키워드 토크나이저: konlpy(auto)")
             return tokens
     except Exception:
         pass
+    logger.debug("키워드 토크나이저: rule(auto fallback)")
     return _extract_title_tokens_rule(title)
 
 
@@ -189,7 +213,7 @@ def build_keyword_doc_freq(
     for article in articles:
         seen: set[str] = set()
 
-        title = str(article.get("title") or "").strip()
+        title = _pre_normalize_title_text(str(article.get("title") or "").strip())
         for token in _extract_title_tokens(title, tokenizer_mode=tokenizer_mode):
             normalized = _normalize_token(token, min_token_len=min_token_len)
             if _is_valid_token(normalized, min_token_len=min_token_len):

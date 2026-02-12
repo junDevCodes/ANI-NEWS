@@ -28,6 +28,41 @@ class TrendingKeywordsTest(unittest.TestCase):
         tokens = [keyword for keyword, _count in result]
         self.assertIn("AI", tokens)
 
+    def test_AI와_코스피가_최소문서빈도_기준으로_함께_집계된다(self):
+        articles = [
+            {"title": "AI 코스피 급등"},
+            {"title": "인공지능 정책 발표 코스피 상승"},
+            {"title": "속보 뉴스 정치"},
+        ]
+        result = extract_top_keywords(
+            articles,
+            top_n=10,
+            min_df=2,
+            tokenizer_mode="rule",
+            min_token_len=2,
+        )
+        keyword_map = dict(result)
+        self.assertIn("AI", keyword_map)
+        self.assertIn("코스피", keyword_map)
+        self.assertEqual(keyword_map["AI"], 2)
+        self.assertEqual(keyword_map["코스피"], 2)
+
+    def test_한글_토큰_정규식이_깨지지_않고_동작한다(self):
+        articles = [
+            {"title": "노벨평화상 수상"},
+            {"title": "이스라엘군 휴전 발효"},
+        ]
+        result = extract_top_keywords(
+            articles,
+            top_n=10,
+            min_df=1,
+            tokenizer_mode="rule",
+            min_token_len=2,
+        )
+        tokens = [keyword for keyword, _count in result]
+        self.assertIn("노벨평화상", tokens)
+        self.assertIn("이스라엘군", tokens)
+
     def test_최소_문서빈도_이하_토큰은_제외한다(self):
         articles = [
             {"title": "AI 코스피 반등"},

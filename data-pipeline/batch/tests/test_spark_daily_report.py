@@ -108,6 +108,10 @@ class AnalyzeTest(unittest.TestCase):
             {"category": "economy", "title": "인공지능 정책 발표 코스피 상승"},
             {"category": "society", "title": "속보 뉴스 정치"},
         ]
+        # 토크나이저 환경 의존성을 제거하기 위해 규칙 기반 모드로 고정한다.
+        self.generator._keyword_tokenizer_mode = "rule"
+        # 테스트 의도를 명시적으로 유지한다.
+        self.generator._keyword_min_df = 2
         self.generator._collect_baseline_articles = MagicMock(return_value=[])
         report = self.generator.analyze(articles, "2025-10-10")
         top_tokens = [keyword for keyword, _count in report.top_keywords]
