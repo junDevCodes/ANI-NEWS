@@ -688,9 +688,9 @@ pipeline {
                     }
 
                     if (env.BUILD_AIRFLOW == 'true' || env.RESTART_ALL == 'true') {
-                        echo '=== Airflow 헬스체크 ==='
-                        retry(10) {
-                            sleep(time: 5, unit: 'SECONDS')
+                        echo '=== Airflow 헬스체크 (시작까지 최대 4분 대기) ==='
+                        retry(24) {
+                            sleep(time: 10, unit: 'SECONDS')
                             sh 'curl -sf http://ani-airflow-webserver:8080/airflow/health || exit 1'
                         }
                         echo '✅ Airflow 정상'
