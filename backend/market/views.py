@@ -116,9 +116,8 @@ class MarketIndicesView(APIView):
                 }
                 for idx in indices_qs
             ]
-        except (LookupError, Exception) as e:
+        except Exception as e:
             logger.warning(f"시장 지수 조회 실패: {e}")
-            # 모델이 아직 없는 경우 빈 리스트 반환
             return []
 
 
@@ -171,7 +170,6 @@ class TrendingStocksView(APIView):
     def _get_trending_stocks(self, limit: int) -> list:
         """트렌딩 종목 데이터 조회 (N+1 쿼리 방지)"""
         from django.db.models import Count, OuterRef, Subquery
-        from django.db.models.functions import Coalesce
 
         Stock = _get_stock_model()
         StockPrice = _get_stock_price_model()
