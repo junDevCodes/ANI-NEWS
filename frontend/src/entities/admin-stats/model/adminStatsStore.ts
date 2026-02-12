@@ -9,19 +9,21 @@ import {
   fetchAdminUserStats,
   fetchAdminContentStats,
   fetchAdminSystemStatus,
-  fetchDailyAdminDashboard,
+  fetchAdminDashboard,
 } from "../api/adminStatsApi";
 import type {
   AdminOverview,
   AdminUserStats,
   AdminContentStats,
   AdminSystemStatus,
+  AdminDashboardPeriod,
   AdminDashboardData,
 } from "./types";
 
 // 초기값 / Fallback Mock Data
 const defaultDashboardData: AdminDashboardData = {
   report_date: new Date().toISOString().split("T")[0],
+  period_type: "daily",
   total_articles: 0,
   analysis_engine: "spark",
   category_counts: {},
@@ -41,11 +43,18 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
   const systemStatus = ref<AdminSystemStatus | null>(null);
   const dashboardData = ref<AdminDashboardData>(defaultDashboardData);
 
-  const isLoading = ref(false);
+  const _loadingCount = ref(0);
+  const isLoading = computed(() => _loadingCount.value > 0);
+
+  /** 로딩 카운터 감소 (음수 방어) */
+  function _decLoading(): void {
+    _loadingCount.value = Math.max(0, _loadingCount.value - 1);
+  }
   const error = ref<string | null>(null);
 
   // 현재 선택된 기간
   const selectedPeriod = ref("7d");
+  const selectedDashboardPeriod = ref<AdminDashboardPeriod>("daily");
 
   // ── 계산된 속성 ──
 
@@ -77,7 +86,7 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
 
   /** 모든 관리자 통계를 병렬 로드 */
   async function fetchAll() {
-    isLoading.value = true;
+    _loadingCount.value++;
     error.value = null;
 
     try {
@@ -96,14 +105,14 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
       const msg = e instanceof Error ? e.message : "관리자 통계 로드 실패";
       error.value = msg;
     } finally {
-      isLoading.value = false;
+      _decLoading();
     }
   }
 
   /** 기간 변경 시 사용자/콘텐츠 통계만 재로드 */
   async function changePeriod(period: string) {
     selectedPeriod.value = period;
-    isLoading.value = true;
+    _loadingCount.value++;
 
     try {
       const [us, cs] = await Promise.all([
@@ -116,27 +125,28 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
       const msg = e instanceof Error ? e.message : "통계 기간 변경 실패";
       error.value = msg;
     } finally {
-      isLoading.value = false;
+      _decLoading();
     }
   }
 
   /** 대시보드 데이터 로드 */
-  async function fetchDashboard() {
-    isLoading.value = true;
+  async function fetchDashboard(period: AdminDashboardPeriod = selectedDashboardPeriod.value) {
+    _loadingCount.value++;
     error.value = null;
 
     try {
-      const data = await fetchDailyAdminDashboard();
+      selectedDashboardPeriod.value = period;
+      const data = await fetchAdminDashboard(period);
       dashboardData.value = data;
-      console.log(dashboardData)
     } catch (err) {
       error.value = err instanceof Error ? err.message : "데이터 로드 실패";
-      console.error(err);
-      // Fallback to mock data on error (optional, but good for dev if API is not ready)
-      // dashboardData.value = mockDashboardData; 
     } finally {
-      isLoading.value = false;
+      _decLoading();
     }
+  }
+
+  async function changeDashboardPeriod(period: AdminDashboardPeriod) {
+    await fetchDashboard(period);
   }
 
   return {
@@ -149,6 +159,7 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
     isLoading,
     error,
     selectedPeriod,
+    selectedDashboardPeriod,
 
     // 계산된 속성
     kpiCards,
@@ -158,5 +169,6 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
     fetchAll,
     changePeriod,
     fetchDashboard,
+    changeDashboardPeriod,
   };
 });

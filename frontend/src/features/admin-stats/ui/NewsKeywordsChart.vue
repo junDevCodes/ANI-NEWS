@@ -12,8 +12,10 @@ use([CanvasRenderer, TooltipComponent]);
 const props = defineProps<{
   keywords: TopKeyword[];
   title: string;
-  colorClass: string; // e.g., "bg-indigo-500"
+  colorClass: string; // 예: "bg-indigo-500"
 }>();
+
+const hasData = computed(() => props.keywords.length > 0);
 
 const option = computed(() => {
   return {
@@ -65,7 +67,13 @@ const option = computed(() => {
       {{ title }}
     </h2>
     <div class="w-full h-[320px]">
-      <v-chart class="chart" :option="option" autoresize />
+      <v-chart v-if="hasData" class="chart" :option="option" autoresize />
+      <div
+        v-else
+        class="h-full flex items-center justify-center text-sm text-gray-400"
+      >
+        키워드 데이터가 아직 없습니다.
+      </div>
     </div>
   </div>
 </template>

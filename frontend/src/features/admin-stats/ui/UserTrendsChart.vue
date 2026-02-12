@@ -39,7 +39,7 @@ const option = computed(() => {
     },
     xAxis: {
       type: "category",
-      data: data.map((d) => d.date.slice(5)), // MM-DD
+      data: data.map((d) => d.label ?? d.date.slice(5)),
       boundaryGap: false,
     },
     yAxis: {

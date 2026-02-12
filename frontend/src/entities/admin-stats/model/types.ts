@@ -38,6 +38,8 @@ export interface AdminOverview {
 
 export interface DailyUserStatsItem {
   date: string;
+  /** 시간별 모드에서 "0시"~"23시" 라벨 */
+  label?: string;
   dau: number;
   new_users: number;
   active_readers: number;
@@ -53,6 +55,8 @@ export interface UserStatsSummary {
 }
 
 export interface AdminUserStats {
+  /** 데이터 단위: "daily" (일별) 또는 "hourly" (시간별) */
+  granularity?: "daily" | "hourly";
   daily: DailyUserStatsItem[];
   summary: UserStatsSummary;
 }
@@ -61,6 +65,8 @@ export interface AdminUserStats {
 
 export interface DailyContentItem {
   date: string;
+  /** 시간별 모드에서 "0시"~"23시" 라벨 */
+  label?: string;
   articles_collected: number;
   articles_read: number;
   articles_liked: number;
@@ -81,6 +87,8 @@ export interface TopArticle {
 }
 
 export interface AdminContentStats {
+  /** 데이터 단위: "daily" (일별) 또는 "hourly" (시간별) */
+  granularity?: "daily" | "hourly";
   daily: DailyContentItem[];
   category_distribution: CategoryDistribution[];
   top_articles: TopArticle[];
@@ -113,8 +121,13 @@ export interface TopKeyword {
   count: number;
 }
 
+export type AdminDashboardPeriod = "daily" | "week" | "month" | "year";
+
 export interface AdminDashboardData {
   report_date: string;
+  period_type?: "daily" | "week" | "month" | "year";
+  period_start?: string;
+  period_end?: string;
   total_articles: number;
   analysis_engine: string;
   category_counts: Record<string, number>;

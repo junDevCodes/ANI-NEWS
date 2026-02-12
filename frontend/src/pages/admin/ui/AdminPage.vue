@@ -6,7 +6,7 @@
  * 시스템 상태, 그리고 뉴스 데이터 분석 리포트를 표시한다.
  */
 
-import { onMounted } from "vue";
+import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useAdminStatsStore } from "@/entities/admin-stats";
 import Icon from "@/shared/ui/Icon.vue";
@@ -31,7 +31,7 @@ const store = useAdminStatsStore();
 
 onMounted(() => {
   store.fetchAll();
-  store.fetchDashboard(); // 대시보드 데이터도 함께 로드
+  store.fetchDashboard("week");
 });
 
 // ── 뒤로 가기 ──
@@ -41,13 +41,18 @@ function handleBackClick() {
 
 // ── 기간 탭 ──
 const periods = [
-  { label: "7일", value: "7d" },
-  { label: "30일", value: "30d" },
-  { label: "90일", value: "90d" },
-];
+  { label: "1일", value: "1d", dashboardPeriod: "daily" },
+  { label: "7일", value: "7d", dashboardPeriod: "week" },
+  { label: "30일", value: "30d", dashboardPeriod: "month" },
+  { label: "90일", value: "90d", dashboardPeriod: "month" },
+  { label: "1년", value: "365d", dashboardPeriod: "year" },
+] as const;
 
-function selectPeriod(value: string) {
-  store.changePeriod(value);
+function selectPeriod(period: (typeof periods)[number]) {
+  void Promise.all([
+    store.changePeriod(period.value),
+    store.changeDashboardPeriod(period.dashboardPeriod),
+  ]);
 }
 
 // ── 숫자 포맷 ──
@@ -68,6 +73,28 @@ const formatDate = (dateStr: string) => {
     weekday: "long",
   });
 };
+
+const reportTitlePrefix = computed(() => {
+  if (store.selectedDashboardPeriod === "week") return "주간";
+  if (store.selectedDashboardPeriod === "month") return "월간";
+  if (store.selectedDashboardPeriod === "year") return "연간";
+  return "일간";
+});
+
+const dashboardUpdatedText = computed(() => {
+  const { period_start: periodStart, period_end: periodEnd, report_date: reportDate } =
+    store.dashboardData;
+
+  if (
+    store.selectedDashboardPeriod !== "daily" &&
+    periodStart &&
+    periodEnd
+  ) {
+    return `${formatDate(periodStart)} ~ ${formatDate(periodEnd)}`;
+  }
+
+  return formatDate(reportDate);
+});
 </script>
 
 <template>
@@ -104,7 +131,7 @@ const formatDate = (dateStr: string) => {
               ? 'bg-blue-50 text-blue-600 shadow-sm'
               : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50',
           ]"
-          @click="selectPeriod(p.value)"
+          @click="selectPeriod(p)"
         >
           {{ p.label }}
         </button>
@@ -201,7 +228,7 @@ const formatDate = (dateStr: string) => {
         />
         
         <NewsKeywordsChart
-          title="Daily Top Keywords"
+          :title="`${reportTitlePrefix} 상위 키워드`"
           colorClass="bg-indigo-500"
           :keywords="store.dashboardData.top_keywords"
         />
@@ -210,7 +237,7 @@ const formatDate = (dateStr: string) => {
       <!-- 5. Secondary Charts Row: Trend Keywords, Hourly, Source -->
       <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
         <NewsKeywordsChart
-          title="Weekly Trend Keywords"
+          :title="`${reportTitlePrefix} 추세 키워드`"
           colorClass="bg-purple-500"
           :keywords="store.dashboardData.trend_keywords"
         />
@@ -228,7 +255,7 @@ const formatDate = (dateStr: string) => {
       
       <!-- Last Updated Info Footer -->
       <div class="text-center text-xs text-gray-400 pb-8">
-        News Data Updated: {{ formatDate(store.dashboardData.report_date) }}
+        {{ reportTitlePrefix }} 리포트 기준: {{ dashboardUpdatedText }}
       </div>
     </template>
   </div>
