@@ -200,8 +200,8 @@ class ArticleSearchView(APIView):
 
         page = max(1, _safe_int(request.query_params.get("page"), 1))
         limit = max(1, min(_safe_int(request.query_params.get("limit"), 10), 50))
-        category = request.query_params.get("category")
-        rows, total_count = SearchService().search(query=query, page=page, limit=limit, category=category)
+        # category = request.query_params.get("category")
+        rows, total_count = SearchService().search(query=query, page=page, limit=limit)
         total_pages = (total_count + limit - 1) // limit if total_count else 0
         return paginated_response(
             data=ArticleSearchResultSerializer(rows, many=True).data,

@@ -75,12 +75,6 @@ class SearchService:
             ],
             "filter": [],
         }
-        if category:
-            # 숫자면 category_id로, 문자열이면 category_code로 직접 필터링 (DB 조회 제거)
-            if str(category).isdigit():
-                bool_query["filter"].append({"term": {"category_id": int(category)}})
-            else:
-                bool_query["filter"].append({"term": {"category_code": category}})
 
         result = es.search(
             index=self.es_index,
@@ -133,13 +127,13 @@ class SearchService:
             deleted_at__isnull=True,
         )
 
-        if category:
-            # 숫자 ID 또는 카테고리 코드 모두 대응
-            try:
-                cat_id = int(category)
-                queryset = queryset.filter(category_id=cat_id)
-            except (TypeError, ValueError):
-                queryset = queryset.filter(category__code=category)
+        # if category:
+        #     # 숫자 ID 또는 카테고리 코드 모두 대응
+        #     try:
+        #         cat_id = int(category)
+        #         queryset = queryset.filter(category_id=cat_id)
+        #     except (TypeError, ValueError):
+        #         queryset = queryset.filter(category__code=category)
 
         total = queryset.count()
         rows = []
