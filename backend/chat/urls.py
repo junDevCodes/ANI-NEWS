@@ -12,6 +12,7 @@ from chat.views import (
     ChatSessionDeleteView,
     ChatSessionDetailView,
     ChatSessionListView,
+    MultimodalChatView,
 )
 
 app_name = 'chat'
@@ -19,6 +20,8 @@ app_name = 'chat'
 urlpatterns = [
     # 글로벌 챗봇 메시지 (SSE 스트리밍)
     path('messages', ChatMessageView.as_view(), name='chat-messages'),
+    # 멀티모달 챗봇 메시지 (첨부파일 분석, SSE 스트리밍)
+    path('messages/multimodal', MultimodalChatView.as_view(), name='chat-messages-multimodal'),
     # 기사별 챗봇 메시지 (SSE 스트리밍, RAG)
     path(
         'articles/<int:article_id>/messages',

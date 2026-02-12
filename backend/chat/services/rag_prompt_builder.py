@@ -40,6 +40,7 @@ class RAGPromptBuilder:
         intent: ClassifiedIntent,
         user_preferences: str = "",
         context_summary: str = "",
+        custom_instructions: str = "",
     ) -> str:
         """RAG 시스템 프롬프트를 빌드한다.
 
@@ -49,6 +50,7 @@ class RAGPromptBuilder:
             intent: IntentClassifier의 분류 결과
             user_preferences: 사용자 선호 정보 문자열
             context_summary: 이전 대화 요약
+            custom_instructions: 사용자 맞춤 지시사항
 
         Returns:
             LLM system prompt 문자열
@@ -57,6 +59,7 @@ class RAGPromptBuilder:
         if not ranked_articles:
             return self._build_no_results_prompt(
                 intent, user_preferences, context_summary,
+                custom_instructions=custom_instructions,
             )
 
         # 1. 기사 컨텍스트 포맷팅
@@ -68,8 +71,10 @@ class RAGPromptBuilder:
         # 3. 인용 규칙
         citation_rules = self._build_citation_rules(len(ranked_articles))
 
-        # 4. 사용자 컨텍스트
-        user_context = self._build_user_context(user_preferences, context_summary)
+        # 4. 사용자 컨텍스트 (맞춤 지시사항 포함)
+        user_context = self._build_user_context(
+            user_preferences, context_summary, custom_instructions,
+        )
 
         # 5. 조립
         parts = [
@@ -198,10 +203,21 @@ class RAGPromptBuilder:
     # ============================================================
 
     def _build_user_context(
-        self, user_preferences: str, context_summary: str
+        self,
+        user_preferences: str,
+        context_summary: str,
+        custom_instructions: str = "",
     ) -> str:
         """사용자 맥락 정보를 반환한다."""
         parts = []
+
+        if custom_instructions:
+            parts.append(
+                f"=== 사용자 맞춤 지시사항 ===\n"
+                f"아래는 사용자가 직접 설정한 맞춤 지시사항이다. "
+                f"반드시 이 지시사항을 준수하여 답변하라.\n"
+                f"{custom_instructions}"
+            )
 
         if context_summary:
             parts.append(f"=== 이전 대화 요약 ===\n{context_summary}")
@@ -220,6 +236,7 @@ class RAGPromptBuilder:
         intent: ClassifiedIntent,
         user_preferences: str,
         context_summary: str,
+        custom_instructions: str = "",
     ) -> str:
         """검색 결과가 없을 때 사용하는 프롬프트.
 
@@ -254,6 +271,14 @@ class RAGPromptBuilder:
                 "사용자의 질문에 친절하고 정확하게 답변하라. "
                 "모르는 것은 모른다고 답하라.",
             ]
+
+        if custom_instructions:
+            parts.append(
+                f"\n=== 사용자 맞춤 지시사항 ===\n"
+                f"아래는 사용자가 직접 설정한 맞춤 지시사항이다. "
+                f"반드시 이 지시사항을 준수하여 답변하라.\n"
+                f"{custom_instructions}"
+            )
 
         if context_summary:
             parts.append(f"\n=== 이전 대화 요약 ===\n{context_summary}")
