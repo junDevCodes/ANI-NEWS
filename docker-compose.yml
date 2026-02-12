@@ -50,6 +50,7 @@ x-airflow-common: &airflow-common
     ES_URL: "http://elasticsearch:9200"
     # Kafka
     KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+    KAFKA_TOPIC_HDFS_SYNC: "${KAFKA_TOPIC_HDFS_SYNC:-news.hdfs-sync}"
     # Java/Spark
     JAVA_HOME: "/usr/lib/jvm/java-17-openjdk-amd64"
     SPARK_HOME: "/opt/spark"
@@ -66,6 +67,9 @@ x-airflow-common: &airflow-common
     GMS_EMBEDDING_DIMENSIONS: "${GMS_EMBEDDING_DIMENSIONS:-1536}"
     REPORT_KEYWORD_TOKENIZER: "${REPORT_KEYWORD_TOKENIZER:-auto}"
     REPORT_KEYWORD_MIN_LEN: "${REPORT_KEYWORD_MIN_LEN:-2}"
+    REPORT_MISSING_SCAN_DAYS: "${REPORT_MISSING_SCAN_DAYS:-30}"
+    AIRFLOW_DAG_REPORT_GENERATE_ID: "${AIRFLOW_DAG_REPORT_GENERATE_ID:-report_generate_dag}"
+    AIRFLOW_DAG_REPORT_MISSING_SCAN_ID: "${AIRFLOW_DAG_REPORT_MISSING_SCAN_ID:-report_missing_scan_dag}"
   volumes: &airflow-volumes
     - airflow_logs:/opt/airflow/logs
     - airflow_plugins:/opt/airflow/plugins
@@ -147,6 +151,9 @@ services:
       AIRFLOW_API_USERNAME: "${AIRFLOW_API_USERNAME:-admin}"
       AIRFLOW_API_PASSWORD: "${AIRFLOW_API_PASSWORD:-admin}"
       AIRFLOW_DAG_DAILY_REPORT_ID: "${AIRFLOW_DAG_DAILY_REPORT_ID:-daily_report_dag}"
+      AIRFLOW_DAG_REPORT_GENERATE_ID: "${AIRFLOW_DAG_REPORT_GENERATE_ID:-report_generate_dag}"
+      AIRFLOW_DAG_REPORT_MISSING_SCAN_ID: "${AIRFLOW_DAG_REPORT_MISSING_SCAN_ID:-report_missing_scan_dag}"
+      REPORT_MISSING_SCAN_DAYS: "${REPORT_MISSING_SCAN_DAYS:-30}"
       GMS_KEY: "${GMS_KEY:-}"
       GMS_OPENAI_BASE_URL: "${GMS_OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}"
       GMS_EMBEDDING_MODEL: "${GMS_EMBEDDING_MODEL:-text-embedding-3-small}"

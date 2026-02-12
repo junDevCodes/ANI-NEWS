@@ -18,6 +18,7 @@ if _root not in sys.path:
 
 from common.logger import get_logger
 from common.category_mapping import category_code_candidates, normalize_category
+from common.url_utils import canonicalize_url
 
 logger = get_logger("pg_storage")
 
@@ -55,8 +56,12 @@ class PostgreSQLStorage:
             write_date = self._parse_write_date(message.get("published"))
             summary = (message.get("summary") or "")[:500]
             content = (message.get("content") or summary)[:20000]
-            content = (message.get("content") or summary)[:20000]
-            
+            link = (message.get("link") or "")[:500]
+            canonical_url = (message.get("canonical_url") or "").strip()
+            if not canonical_url:
+                canonical_url = canonicalize_url(link) or link
+            message["canonical_url"] = canonical_url
+
             # 카테고리 ID 해결 (없으면 others로 fallback)
             raw_category = message.get("category", "").strip()
             if not raw_category:
@@ -86,14 +91,15 @@ class PostgreSQLStorage:
                         write_date,
                         content,
                         url,
+                        canonical_url,
                         image_url,
                         view_count,
                         like_count,
                         created_at,
                         updated_at
                     )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
-                ON CONFLICT (url) DO NOTHING
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
+                ON CONFLICT (canonical_url) DO NOTHING
                 RETURNING id;
                 """,
                 (
@@ -104,17 +110,17 @@ class PostgreSQLStorage:
                     (message.get("author") or "")[:255],
                     write_date,
                     content,
-                    (message.get("link") or "")[:500],
+                    link,
+                    canonical_url[:700],
                     (message.get("image_url") or "")[:500],
                 ),
             )
             result = cursor.fetchone()
             if not result:
-                # 중복 URL → 기존 article ID 조회 (ES/HDFS upsert용)
-                url = (message.get("link") or "")[:500]
+                # 중복 canonical URL → 기존 article ID 조회 (ES/HDFS upsert용)
                 cursor.execute(
-                    "SELECT id FROM mynews_article WHERE url = %s",
-                    (url,),
+                    "SELECT id FROM mynews_article WHERE canonical_url = %s",
+                    (canonical_url[:700],),
                 )
                 existing = cursor.fetchone()
                 if existing:
@@ -126,13 +132,20 @@ class PostgreSQLStorage:
                             SET
                                 category_id = COALESCE(category_id, %s),
                                 source_id = COALESCE(source_id, %s),
+                                url = COALESCE(NULLIF(%s, ''), url),
                                 image_url = COALESCE(NULLIF(%s, ''), image_url),
                                 updated_at = NOW()
                             WHERE id = %s
                             """,
-                            (category_id, source_id, (message.get("image_url") or "")[:500], db_id),
+                            (
+                                category_id,
+                                source_id,
+                                link,
+                                (message.get("image_url") or "")[:500],
+                                db_id,
+                            ),
                         )
-                    logger.debug("중복 URL, 기존 ID 반환(id=%d): %s", db_id, url[:60])
+                    logger.debug("중복 canonical URL, 기존 ID 반환(id=%d): %s", db_id, canonical_url[:60])
                     return db_id
                 return None
 
@@ -171,6 +184,13 @@ class PostgreSQLStorage:
         except (TypeError, ValueError):
             logger.warning("발행일 파싱 실패, 현재 시각으로 대체: %s", value)
             return datetime.now(timezone.utc)
+
+    def save_batch(self, messages: List[Dict[str, Any]]) -> List[Optional[int]]:
+        """메시지 리스트를 순차 저장하고 ID 목록을 반환한다.
+
+        배치 호출부와의 인터페이스 통일을 위해 제공한다.
+        """
+        return [self.save(message) for message in messages]
 
     def _resolve_category_id(self, cursor, category_code: str) -> Optional[int]:
         normalized = normalize_category(category_code)

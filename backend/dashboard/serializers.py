@@ -1,7 +1,7 @@
-"""
-dashboard 앱 직렬화 모듈.
+﻿"""
+대시보드 직렬화 모듈.
 
-대시보드/분석 API 응답 직렬화 클래스를 정의한다.
+대시보드 분석 API 응답 직렬화 클래스를 정의한다.
 """
 
 from rest_framework import serializers
@@ -81,9 +81,20 @@ class AnalyticsOverviewSerializer(serializers.Serializer):
 
 
 class DailyReportSnapshotSerializer(serializers.Serializer):
-    """일일 리포트 단건 응답 직렬화."""
+    """일일 리포트 조회 응답 직렬화."""
 
     date = serializers.DateField()
+    exists = serializers.BooleanField()
+    report = serializers.JSONField(allow_null=True)
+    updated_at = serializers.DateTimeField(allow_null=True)
+
+
+class PeriodicReportSnapshotSerializer(serializers.Serializer):
+    """기간 리포트 조회 응답 직렬화."""
+
+    period = serializers.ChoiceField(choices=["week", "month", "year"])
+    period_start = serializers.DateField()
+    period_end = serializers.DateField()
     exists = serializers.BooleanField()
     report = serializers.JSONField(allow_null=True)
     updated_at = serializers.DateTimeField(allow_null=True)
@@ -99,6 +110,28 @@ class AdminDailyReportGenerateRequestSerializer(serializers.Serializer):
 class AdminDailyReportGenerateResponseSerializer(serializers.Serializer):
     """일일 리포트 비동기 생성 응답 직렬화."""
 
+    date = serializers.DateField()
+    dag_run_id = serializers.CharField()
+    status = serializers.CharField()
+
+
+class AdminReportGenerateRequestSerializer(serializers.Serializer):
+    """리포트 비동기 생성 요청 직렬화."""
+
+    period = serializers.ChoiceField(
+        choices=["daily", "week", "month", "year"],
+        required=False,
+        default="daily",
+    )
+    date = serializers.DateField(required=True)
+    use_db = serializers.BooleanField(required=False, default=True)
+    use_spark = serializers.BooleanField(required=False, default=True)
+
+
+class AdminReportGenerateResponseSerializer(serializers.Serializer):
+    """리포트 비동기 생성 응답 직렬화."""
+
+    period = serializers.ChoiceField(choices=["daily", "week", "month", "year"])
     date = serializers.DateField()
     dag_run_id = serializers.CharField()
     status = serializers.CharField()
