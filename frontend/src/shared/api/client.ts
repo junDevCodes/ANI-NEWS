@@ -196,8 +196,10 @@ apiClient.interceptors.response.use(
         url: requestUrl,
         reason: getApiErrorMessage(error),
       });
-      if (typeof window !== "undefined" && window.location.pathname !== "/") {
-        window.location.assign("/");
+      // Pinia 스토어에 인증 만료를 알려 reactive 상태를 동기화한다.
+      // (client ↔ authStore 순환 의존 방지를 위해 커스텀 이벤트 사용)
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("auth:token-expired"));
       }
       return Promise.reject(error);
     }
