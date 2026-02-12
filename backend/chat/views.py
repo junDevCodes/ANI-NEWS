@@ -232,9 +232,16 @@ class ChatMessageView(APIView):
                 classifier = IntentClassifier()
                 intent = classifier.classify(message, chat_history=chat_history)
 
-                # 2단계: 뉴스 검색 (NEWS_SEARCH 또는 FOLLOW_UP일 때만)
+                # 2단계: 뉴스 검색 (NEWS_SEARCH일 때만)
+                # FOLLOW_UP은 검색하지 않음 — chat_history에 이전 응답이 포함되어 있으므로
+                # LLM이 이전 대화 맥락만으로 후속 질문에 답변할 수 있다.
                 ranked_articles = []
-                if intent.intent in (IntentType.NEWS_SEARCH, IntentType.FOLLOW_UP):
+                if intent.intent == IntentType.NEWS_SEARCH:
+                    # 키워드/카테고리/시간 필터 모두 없으면 최신 1주일 기사 반환
+                    search_time_range = intent.time_range
+                    if not intent.keywords and not intent.category and not search_time_range:
+                        search_time_range = "week"
+
                     yield _sse_event("status", {
                         "step": "searching",
                         "keywords": intent.keywords,
@@ -244,9 +251,24 @@ class ChatMessageView(APIView):
                     search_results = search_service.search(
                         keywords=intent.keywords,
                         category=intent.category,
-                        time_range=intent.time_range,
+                        time_range=search_time_range,
                         limit=20,
+                        pg_fallback=True,
                     )
+
+                    # 첫 검색 결과 없으면 필터 완화하여 재검색
+                    if not search_results and intent.keywords:
+                        logger.info(
+                            "첫 검색 결과 없음 — 필터 완화 재검색 (keywords=%s)",
+                            intent.keywords,
+                        )
+                        search_results = search_service.search(
+                            keywords=intent.keywords,
+                            category=None,
+                            time_range=None,
+                            limit=20,
+                            pg_fallback=True,
+                        )
 
                     if search_results:
                         yield _sse_event("status", {
@@ -268,11 +290,17 @@ class ChatMessageView(APIView):
                             yield _sse_event("reference", {
                                 "title": item.article.title,
                                 "url": ref_url,
-                                "article_id": int(article_id) if article_id else None,
+                                "article_id": _safe_int(article_id, None),
                                 "category": item.article.category,
                                 "source": item.article.source,
                                 "rank": item.rank,
                             })
+                    else:
+                        # 검색 결과 없음 → 프론트에 no_results 알림
+                        yield _sse_event("status", {
+                            "step": "no_results",
+                            "keywords": intent.keywords,
+                        })
 
                 # 4단계: RAG 프롬프트 빌드
                 builder = RAGPromptBuilder()

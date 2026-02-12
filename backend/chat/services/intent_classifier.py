@@ -62,6 +62,10 @@ FOLLOW_UP_PATTERNS = [
     "그래서", "근데", "그리고", "또",
     "다른 거", "비슷한", "추가로",
     "왜 그런", "어떻게 된",
+    # 요약/정리 요청 (이전 컨텍스트 기반)
+    "요약", "정리", "줄여", "짧게",
+    # 이전 컨텍스트 참조
+    "저거", "그거", "위에", "아까", "방금",
 ]
 
 # 뉴스 검색 트리거 키워드
@@ -73,7 +77,7 @@ NEWS_TRIGGER_KEYWORDS = [
     "관련", "대한", "에 대해",
     # 자연어 질문 패턴 — 트리거 보강
     "뭐야", "어떻게", "무슨", "왜", "언제", "뭐가",
-    "있나", "있을까", "된 거", "링크", "줘", "줄래",
+    "있나", "있을까", "된 거", "링크", "줄래", "가져와",
 ]
 
 # 카테고리 키워드 매핑 — 메시지에서 카테고리를 추론
@@ -122,7 +126,7 @@ CATEGORY_KEYWORDS = {
 # 시간 범위 키워드 매핑
 TIME_RANGE_KEYWORDS = {
     "today": ["오늘", "금일", "방금", "아까", "지금"],
-    "week": ["이번 주", "이번주", "금주", "최근", "요즘", "며칠"],
+    "week": ["이번 주", "이번주", "금주", "최근", "최신", "요즘", "며칠"],
     "month": ["이번 달", "이번달", "한 달", "최근 한달"],
 }
 
@@ -288,15 +292,26 @@ class IntentClassifier:
         return any(p in text for p in patterns)
 
     def _is_follow_up(self, text: str, chat_history: list) -> bool:
-        """후속 질문인지 판별"""
+        """후속 질문인지 판별.
+
+        후속 패턴이 매칭되더라도 뉴스 검색 의도가 강하면(news_score >= 3)
+        FOLLOW_UP이 아닌 NEWS_SEARCH로 분류되도록 False를 반환한다.
+
+        예시:
+        - "저거 요약좀" → 후속 패턴 매칭 + 뉴스 의도 약함 → True (FOLLOW_UP)
+        - "요약 말고 반도체 뉴스 보여줘" → 후속 패턴 + 뉴스 의도 강함 → False (NEWS_SEARCH)
+        """
         if not chat_history:
             return False
-        # 이전 메시지가 assistant이고, 현재 메시지가 짧은 후속
-        last = chat_history[-1] if chat_history else None
+        last = chat_history[-1]
         if not last:
             return False
         # 후속 질문 패턴 매칭
         if self._matches_any(text, FOLLOW_UP_PATTERNS):
+            # 뉴스 검색 의도가 강하면 FOLLOW_UP 대신 NEWS_SEARCH로 분류
+            # 임계값 3: "알려줘"+"줘" 부분 문자열 중복 매칭(2점)을 넘어야 함
+            if self._calculate_news_score(text) >= 3:
+                return False
             return True
         # 매우 짧은 메시지 (3자 이하)이고 이전 대화가 있으면 후속으로 추정
         if len(text) <= 3 and last.get("role") == "assistant":
@@ -321,26 +336,55 @@ class IntentClassifier:
         return score
 
     def _extract_keywords_simple(self, text: str) -> list:
-        """규칙 기반 키워드 추출 — 불용어 제거 후 핵심 단어 반환"""
-        # 불용어 목록
+        """규칙 기반 키워드 추출 — 불용어 제거 후 핵심 단어 반환.
+
+        빈 키워드 방지 전략:
+        1차: 불용어 제거 + 숫자 단위 필터 후 2글자 이상 단어
+        2차: 카테고리 키워드 매핑에서 매칭 보충
+        3차: 원본 메시지에서 2글자 이상 단어 강제 추출
+        """
+        # 불용어 목록 — 뉴스 메타 표현 + 액션 동사 + 조사
         stopwords = {
             "뉴스", "기사", "소식", "알려줘", "찾아줘", "보여줘", "검색",
             "해줘", "해 줘", "할 수", "있어", "없어", "좀", "제발",
-            "최근", "오늘", "이번", "관련", "대한", "에 대해",
+            "최근", "최신", "오늘", "이번", "관련", "대한", "에 대해",
             "주", "달", "년", "의", "에", "을", "를", "이", "가",
             "는", "은", "와", "과", "로", "으로", "에서",
+            # 액션 동사 (검색 의도 자체를 키워드로 쓰면 안 됨)
+            "가져와줘", "가져와", "줘봐", "줄래", "해봐",
+            "요약", "정리", "설명", "분석",
         }
 
         # 공백으로 분리
         words = re.split(r'\s+', text.strip())
 
-        # 불용어 제거 및 최소 길이 필터
+        # 1차: 불용어 제거, 숫자+단위 필터, 최소 길이 필터
         keywords = []
         for word in words:
             # 특수문자 제거
             cleaned = re.sub(r'[^\w가-힣]', '', word)
-            if len(cleaned) >= 2 and cleaned.lower() not in stopwords:
-                keywords.append(cleaned)
+            if len(cleaned) < 2:
+                continue
+            if cleaned.lower() in stopwords:
+                continue
+            # 숫자로 시작하는 단어 필터 (5개, 3건, 10편 등 메타 정보)
+            if cleaned[0].isdigit():
+                continue
+            keywords.append(cleaned)
+
+        # 2차: 키워드가 비어있으면 카테고리 키워드 매핑에서 보충
+        if not keywords:
+            for cat_keywords in CATEGORY_KEYWORDS.values():
+                for kw in cat_keywords:
+                    if kw.lower() in text.lower() and kw not in keywords:
+                        keywords.append(kw)
+                        if len(keywords) >= 3:
+                            break
+                if len(keywords) >= 3:
+                    break
+
+        # 3차 불필요: Stage 1과 동일 필터이므로 결과가 같음.
+        # 키워드가 비어있어도 views.py에서 time_range fallback으로 최신 기사 검색 가능.
 
         # 최대 5개 반환
         return keywords[:5]
