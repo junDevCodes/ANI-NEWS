@@ -147,6 +147,59 @@ class NewsConsumerTest(unittest.TestCase):
         self.assertEqual(consumer.stats["hdfs_success"], 1)
         self.assertEqual(consumer.stats["hdfs_collision_resolved"], 1)
 
+    def test_HDFS_비활성화시_동기화_토픽으로_전달(self):
+        consumer = NewsConsumer(
+            skip_pg=False,
+            skip_es=True,
+            skip_hdfs=True,
+            db_config={"host": "localhost"},
+            hdfs_sync_topic="news.hdfs-sync",
+        )
+        consumer._pg_storage.save = MagicMock(return_value=7)
+        consumer._hdfs_sync_producer = MagicMock()
+
+        result = consumer.process_message(self._make_message())
+
+        self.assertTrue(result.pg_success)
+        consumer._hdfs_sync_producer.produce.assert_called_once()
+        consumer._hdfs_sync_producer.flush.assert_called_once()
+        self.assertEqual(consumer.stats["hdfs_sync_enqueued"], 1)
+        self.assertEqual(consumer.stats["hdfs_sync_failed"], 0)
+
+    def test_HDFS_활성화시_동기화_토픽_전달하지_않음(self):
+        consumer = NewsConsumer(
+            skip_pg=False,
+            skip_es=True,
+            skip_hdfs=False,
+            db_config={"host": "localhost"},
+            hdfs_sync_topic="news.hdfs-sync",
+        )
+        consumer._pg_storage.save = MagicMock(return_value=8)
+        consumer._hdfs_storage.save = MagicMock(return_value=True)
+        consumer._hdfs_sync_producer = MagicMock()
+
+        result = consumer.process_message(self._make_message())
+
+        self.assertTrue(result.pg_success)
+        self.assertTrue(result.hdfs_success)
+        consumer._hdfs_sync_producer.produce.assert_not_called()
+        self.assertEqual(consumer.stats["hdfs_sync_enqueued"], 0)
+
+    def test_저장_성공이_없으면_동기화_토픽_전달하지_않음(self):
+        consumer = NewsConsumer(
+            skip_pg=True,
+            skip_es=True,
+            skip_hdfs=True,
+            hdfs_sync_topic="news.hdfs-sync",
+        )
+        consumer._hdfs_sync_producer = MagicMock()
+
+        result = consumer.process_message(self._make_message())
+
+        self.assertFalse(result.any_success)
+        consumer._hdfs_sync_producer.produce.assert_not_called()
+        self.assertEqual(consumer.stats["hdfs_sync_enqueued"], 0)
+
     def test_전체_저장소_성공(self):
         consumer = NewsConsumer(skip_pg=False, skip_es=False, skip_hdfs=False, db_config={"host": "localhost"})
         consumer._pg_storage.save = MagicMock(return_value=1)
@@ -215,6 +268,27 @@ class NewsConsumerTest(unittest.TestCase):
 
         mock_consumer.commit.assert_not_called()
         self.assertEqual(consumer.stats["pg_failed"], 1)
+
+    def test_run_배치크기만큼_묶어서_flush한다(self):
+        consumer = NewsConsumer(
+            skip_pg=False,
+            skip_es=True,
+            skip_hdfs=True,
+            db_config={"host": "localhost"},
+            batch_size=2,
+        )
+        consumer._pg_storage.save = MagicMock(return_value=1)
+
+        mock_consumer = MagicMock()
+        msg1 = self._make_kafka_msg(self._make_message(title="테스트1", link="https://test.com/1"))
+        msg2 = self._make_kafka_msg(self._make_message(title="테스트2", link="https://test.com/2"))
+        mock_consumer.poll.side_effect = [msg1, msg2, None]
+        consumer._get_consumer = MagicMock(return_value=mock_consumer)
+
+        consumer.run(max_messages=2)
+
+        self.assertEqual(consumer.stats["batch_flushes"], 1)
+        self.assertEqual(mock_consumer.commit.call_count, 2)
 
     def test_close_호출(self):
         consumer = NewsConsumer(skip_pg=False, skip_es=False, skip_hdfs=False, db_config={"host": "localhost"})

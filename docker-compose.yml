@@ -50,6 +50,7 @@ x-airflow-common: &airflow-common
     ES_URL: "http://elasticsearch:9200"
     # Kafka
     KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+    KAFKA_TOPIC_HDFS_SYNC: "${KAFKA_TOPIC_HDFS_SYNC:-news.hdfs-sync}"
     # Java/Spark
     JAVA_HOME: "/usr/lib/jvm/java-17-openjdk-amd64"
     SPARK_HOME: "/opt/spark"

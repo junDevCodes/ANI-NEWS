@@ -161,7 +161,7 @@ class DagConstantsTest(unittest.TestCase):
 
     def test_daily_report_배치_디렉토리(self):
         """배치 디렉토리 기본값이 /opt/airflow/batch이다"""
-        self.assertEqual(self.daily_report.BATCH_DIR, "/opt/airflow/batch")
+        self.assertEqual(self.daily_report.BATCH_DIR, "/opt/airflow/data-pipeline/batch")
 
     def test_daily_report_HAS_AIRFLOW_플래그(self):
         """Airflow 모킹 시 HAS_AIRFLOW가 True이다"""
@@ -217,6 +217,10 @@ class DagSourceCodeTest(unittest.TestCase):
     def test_daily_report_use_db_conf를_수용한다(self):
         """수동 실행 시 dag_run.conf.use_db를 전달할 수 있다"""
         self.assertIn('dag_run.conf.get("use_db"', self.daily_src)
+
+    def test_daily_report_use_db_기본값_true(self):
+        """use_db 미지정 시 기본적으로 DB 경로를 사용한다"""
+        self.assertIn('dag_run.conf.get("use_db", true)', self.daily_src)
 
     def test_daily_report_ES_동기화_태스크(self):
         """sync_elasticsearch 태스크가 정의되어 있다"""

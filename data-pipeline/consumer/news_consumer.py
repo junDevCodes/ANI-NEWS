@@ -78,17 +78,22 @@ class NewsConsumer:
         skip_es: bool = False,
         skip_hdfs: bool = False,
         dlq_topic: str = "",
+        hdfs_sync_topic: str = "",
         gms_key: str = "",
         gms_model: str = "",
         gms_dimensions: int = 0,
         gms_base_url: str = "",
+        batch_size: int = 50,
     ):
         self._bootstrap_servers = bootstrap_servers
         self._topic = topic
         self._group_id = group_id
         self._consumer = None
         self._dlq_producer = None
+        self._hdfs_sync_producer = None
         self._dlq_topic = dlq_topic or self.DLQ_TOPIC
+        self._hdfs_sync_topic = (hdfs_sync_topic or "").strip()
+        self._batch_size = max(1, int(batch_size or 1))
 
         self._pg_storage = None
         self._es_storage = None
@@ -128,6 +133,7 @@ class NewsConsumer:
 
         self.stats = {
             "total_consumed": 0,
+            "batch_flushes": 0,
             "pg_success": 0,
             "pg_failed": 0,
             "pg_skipped": 0,
@@ -141,6 +147,8 @@ class NewsConsumer:
             "hdfs_failed": 0,
             "hdfs_skipped": 0,
             "hdfs_collision_resolved": 0,
+            "hdfs_sync_enqueued": 0,
+            "hdfs_sync_failed": 0,
             "parse_errors": 0,
             "committed_offsets": 0,
             "dlq_sent": 0,
@@ -178,6 +186,37 @@ class NewsConsumer:
                 'acks': 'all',
             })
         return self._dlq_producer
+
+    def _get_hdfs_sync_producer(self):
+        if self._hdfs_sync_producer is None:
+            if Producer is None:
+                return None
+            self._hdfs_sync_producer = Producer({
+                'bootstrap.servers': self._bootstrap_servers,
+                'acks': 'all',
+            })
+        return self._hdfs_sync_producer
+
+    def _enqueue_hdfs_sync(self, message: Dict[str, Any]) -> None:
+        if not self._hdfs_sync_topic:
+            return
+
+        producer = self._get_hdfs_sync_producer()
+        if producer is None:
+            self.stats["hdfs_sync_failed"] += 1
+            logger.warning("HDFS 동기화 프로듀서 초기화 실패")
+            return
+
+        try:
+            producer.produce(
+                self._hdfs_sync_topic,
+                value=json.dumps(message, ensure_ascii=False).encode('utf-8'),
+            )
+            producer.flush(timeout=5)
+            self.stats["hdfs_sync_enqueued"] += 1
+        except Exception:
+            self.stats["hdfs_sync_failed"] += 1
+            logger.warning("HDFS 동기화 메시지 전송 실패", exc_info=True)
 
     def _send_to_dlq(self, message: Dict[str, Any], error_reason: str) -> None:
         """처리 실패 메시지를 DLQ로 전송한다."""
@@ -292,11 +331,58 @@ class NewsConsumer:
         else:
             self.stats["hdfs_skipped"] += 1
 
+        if (
+            self._hdfs_storage is None
+            and self._hdfs_sync_topic
+            and (result.pg_success or result.es_success)
+            and not result.drop_message
+        ):
+            self._enqueue_hdfs_sync(message)
+
         # 모든 저장소 실패 + 독성 메시지가 아닌 경우 DLQ 전송
         if not result.any_success and not result.drop_message and result.errors:
             self._send_to_dlq(raw_message, "; ".join(result.errors))
 
         return result
+
+    def _process_polled_batch(self, consumer, items: List[Dict[str, Any]], dry_run: bool) -> None:
+        """폴링된 메시지 배치를 순차 처리한다."""
+        if not items:
+            return
+
+        self.stats["batch_flushes"] += 1
+        for message in items:
+            logger.info(
+                "[%d] 수신: %s",
+                self.stats["total_consumed"],
+                (message.get("title") or "")[:50],
+            )
+
+            should_commit = False
+            if dry_run:
+                logger.info("  [DRY-RUN] %s", json.dumps(message, ensure_ascii=False)[:200])
+                should_commit = True
+            else:
+                result = self.process_message(message)
+                parts: List[str] = []
+                if result.pg_success:
+                    parts.append(f"PG(id={result.pg_id})")
+                if result.es_success:
+                    parts.append("ES")
+                if result.hdfs_success:
+                    if result.hdfs_collision_resolved:
+                        parts.append("HDFS(collision-resolved)")
+                    else:
+                        parts.append("HDFS")
+                if result.errors:
+                    parts.append(f"오류: {', '.join(result.errors)}")
+                logger.info("  결과: %s", " | ".join(parts) or "전체 스킵")
+
+                # 정상 처리 또는 독성 메시지 드롭인 경우에만 커밋한다.
+                should_commit = result.any_success or result.drop_message
+
+            if should_commit:
+                self._commit_offset(consumer)
 
     def run(self, max_messages: int = 0, dry_run: bool = False) -> Dict[str, int]:
         """컨슈머 루프를 실행한다."""
@@ -310,11 +396,15 @@ class NewsConsumer:
         consumer = self._get_consumer()
 
         try:
+            batch_messages: List[Dict[str, Any]] = []
             while True:
                 msg = consumer.poll(timeout=10.0)
 
                 if msg is None:
                     # 타임아웃 — 메시지 없음
+                    if batch_messages:
+                        self._process_polled_batch(consumer, batch_messages, dry_run)
+                        batch_messages = []
                     if max_messages and self.stats["total_consumed"] > 0:
                         logger.info("폴링 타임아웃, 소비 종료")
                         break
@@ -352,46 +442,21 @@ class NewsConsumer:
                         break
                     continue
 
-                logger.info(
-                    "[%d] 수신: %s",
-                    self.stats["total_consumed"],
-                    (message.get("title") or "")[:50],
-                )
-
-                should_commit = False
-                if dry_run:
-                    logger.info(
-                        "  [DRY-RUN] %s",
-                        json.dumps(message, ensure_ascii=False)[:200],
-                    )
-                    should_commit = True
-                else:
-                    result = self.process_message(message)
-                    parts: List[str] = []
-                    if result.pg_success:
-                        parts.append(f"PG(id={result.pg_id})")
-                    if result.es_success:
-                        parts.append("ES")
-                    if result.hdfs_success:
-                        if result.hdfs_collision_resolved:
-                            parts.append("HDFS(collision-resolved)")
-                        else:
-                            parts.append("HDFS")
-                    if result.errors:
-                        parts.append(f"오류: {', '.join(result.errors)}")
-                    logger.info("  결과: %s", " | ".join(parts) or "전체 스킵")
-
-                    # 정상 처리 또는 독성 메시지 드롭인 경우에만 커밋한다.
-                    should_commit = result.any_success or result.drop_message
-
-                if should_commit:
-                    self._commit_offset(consumer)
+                batch_messages.append(message)
+                if len(batch_messages) >= self._batch_size:
+                    self._process_polled_batch(consumer, batch_messages, dry_run)
+                    batch_messages = []
 
                 if max_messages and self.stats["total_consumed"] >= max_messages:
+                    if batch_messages:
+                        self._process_polled_batch(consumer, batch_messages, dry_run)
+                        batch_messages = []
                     logger.info("최대 처리 건수 도달 (%d건)", max_messages)
                     break
 
         except KeyboardInterrupt:
+            if batch_messages:
+                self._process_polled_batch(consumer, batch_messages, dry_run)
             logger.info("사용자 중단(Ctrl+C)")
         finally:
             self._print_stats()
@@ -412,11 +477,13 @@ class NewsConsumer:
         logger.info("Consumer 처리 통계")
         logger.info("=" * 50)
         logger.info("  전체 소비:      %d건", s["total_consumed"])
+        logger.info("  배치 Flush:     %d회", s["batch_flushes"])
         logger.info("  PG 성공/실패:   %d / %d (스킵: %d)", s["pg_success"], s["pg_failed"], s["pg_skipped"])
         logger.info("  임베딩 성공/실패: %d / %d (스킵: %d)", s["embedding_success"], s["embedding_failed"], s["embedding_skipped"])
         logger.info("  ES 성공/실패:   %d / %d (스킵: %d)", s["es_success"], s["es_failed"], s["es_skipped"])
         logger.info("  HDFS 성공/실패: %d / %d (스킵: %d)", s["hdfs_success"], s["hdfs_failed"], s["hdfs_skipped"])
         logger.info("  HDFS 충돌회피:   %d건", s["hdfs_collision_resolved"])
+        logger.info("  HDFS 동기화:    %d / %d", s["hdfs_sync_enqueued"], s["hdfs_sync_failed"])
         logger.info("  파싱 오류:      %d건", s["parse_errors"])
         logger.info("  오프셋 커밋:    %d건", s["committed_offsets"])
         logger.info("  DLQ 전송:       %d건", s["dlq_sent"])
@@ -429,6 +496,9 @@ class NewsConsumer:
         if self._dlq_producer:
             self._dlq_producer.flush()
             self._dlq_producer = None
+        if self._hdfs_sync_producer:
+            self._hdfs_sync_producer.flush()
+            self._hdfs_sync_producer = None
         if self._pg_storage:
             self._pg_storage.close()
         if self._es_storage:
@@ -450,7 +520,9 @@ def main() -> None:
     parser.add_argument("--skip-pg", action="store_true", help="PostgreSQL 저장 비활성화")
     parser.add_argument("--skip-es", action="store_true", help="Elasticsearch 저장 비활성화")
     parser.add_argument("--skip-hdfs", action="store_true", help="HDFS 저장 비활성화")
+    parser.add_argument("--hdfs-sync-topic", type=str, default="", help="HDFS 동기화 전용 토픽")
     parser.add_argument("--group-id", type=str, default="news-processor", help="Consumer 그룹 ID")
+    parser.add_argument("--batch-size", type=int, default=50, help="한 번에 처리할 메시지 배치 크기")
     args = parser.parse_args()
 
     db_config = {
@@ -474,10 +546,12 @@ def main() -> None:
         skip_es=args.skip_es,
         skip_hdfs=args.skip_hdfs,
         dlq_topic=config.KAFKA_TOPIC_DLQ,
+        hdfs_sync_topic=args.hdfs_sync_topic or getattr(config, "KAFKA_TOPIC_HDFS_SYNC", ""),
         gms_key=getattr(config, "GMS_KEY", ""),
         gms_model=getattr(config, "GMS_EMBEDDING_MODEL", ""),
         gms_dimensions=getattr(config, "GMS_EMBEDDING_DIMENSIONS", 0),
         gms_base_url=getattr(config, "GMS_OPENAI_BASE_URL", ""),
+        batch_size=args.batch_size,
     )
 
     try:
