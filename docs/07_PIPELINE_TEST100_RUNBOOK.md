@@ -4,6 +4,7 @@
 - `dataset/test_100.csv` 기준으로 로컬 Docker 파이프라인을 검증한다.
 - 적재 경로를 `PG/ES 동기` + `HDFS 비동기`로 분리해 병목을 줄인다.
 - 리포트는 HDFS 상태와 분리해 `DB 기준`으로 생성/조회한다.
+- 누락 리포트 자동 탐지(`report_missing_scan_dag`)와 수동 비동기 생성 API를 검증한다.
 
 ## 1. 사전 조건
 - OS: Windows + Git Bash
@@ -173,25 +174,56 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"date":"2025-10-11","use_db":true}' \
   "http://localhost:8000/api/v1/dashboard/admin/daily/generate"
+
+# 기간/일자 공용 비동기 생성 요청 (권장)
+curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"period":"week","date":"2025-10-10","use_db":true,"use_spark":true}' \
+  "http://localhost:8000/api/v1/dashboard/admin/report/generate"
 ```
 
-## 9. 트러블슈팅
+참고:
+- `POST /api/v1/dashboard/admin/daily/generate`는 하위호환 경로다.
+- 신규 운영 기준은 `POST /api/v1/dashboard/admin/report/generate`를 사용한다.
 
-### 9-1. `AUTH_REQUIRED`
+## 9. 누락 리포트 자동 탐지 DAG 점검
+```bash
+# DAG 등록 확인
+$COMPOSE exec airflow-webserver airflow dags list | grep report_
+
+# 누락 스캔 DAG 수동 실행
+$COMPOSE exec airflow-webserver airflow dags trigger report_missing_scan_dag
+
+# 최근 실행 결과 확인
+$COMPOSE exec airflow-webserver airflow dags list-runs -d report_missing_scan_dag | head
+$COMPOSE exec airflow-webserver airflow dags list-runs -d report_generate_dag | head
+```
+
+## 10. 트러블슈팅
+
+### 10-1. `AUTH_REQUIRED`
 - 원인: 만료/잘못된 토큰
 - 조치: 재로그인 후 새 access token으로 재시도
 
-### 9-2. `No FileSystem for scheme "C"`
+### 10-2. `No FileSystem for scheme "C"`
 - 원인: Git Bash 경로 변환
 - 조치:
 ```bash
 MSYS_NO_PATHCONV=1 $COMPOSE exec -T hdfs-namenode hdfs dfs -ls /user/news/realtime
 ```
 
-### 9-3. HDFS가 느려 Fast 경로가 지연되는 것처럼 보일 때
+### 10-3. HDFS가 느려 Fast 경로가 지연되는 것처럼 보일 때
 - Fast consumer는 `--skip-hdfs`로 동작하므로 PG/ES 완료가 우선이다.
 - HDFS는 별도 group lag로 수렴 여부를 확인한다.
 
-### 9-4. 리포트가 HDFS 상태에 영향받는 것처럼 보일 때
+### 10-4. 리포트가 HDFS 상태에 영향받는 것처럼 보일 때
 - 리포트 명령에 `--use-db`를 명시해 DB 기준으로 생성한다.
 - DAG 실행은 기본적으로 `use_db=true` 정책을 사용한다.
+
+### 10-5. 누락 자동 생성이 동작하지 않는 경우
+- `report_missing_scan_dag` 실행 로그에서 `trigger_failed` 여부를 확인한다.
+- backend/airflow 환경변수 확인:
+```bash
+$COMPOSE exec backend bash -lc "echo AIRFLOW_DAG_REPORT_GENERATE_ID=\$AIRFLOW_DAG_REPORT_GENERATE_ID && echo REPORT_MISSING_SCAN_DAYS=\$REPORT_MISSING_SCAN_DAYS"
+$COMPOSE exec airflow-webserver bash -lc "echo AIRFLOW_DAG_REPORT_GENERATE_ID=\$AIRFLOW_DAG_REPORT_GENERATE_ID && echo REPORT_MISSING_SCAN_DAYS=\$REPORT_MISSING_SCAN_DAYS"
+```

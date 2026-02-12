@@ -3,7 +3,7 @@
 ## 0. 목적
 - 서버 환경에서 대량 적재를 `PG/ES 동기 + HDFS 비동기`로 분리 운영한다.
 - 일/주/월/년 리포트를 DB 기준으로 생성/조회한다.
-- 관리자 API(`daily`, `periodic`, `daily/generate`)를 운영 관점에서 검증한다.
+- 관리자 API(`daily`, `periodic`, `report/generate`)와 누락 자동 탐지 DAG를 운영 관점에서 검증한다.
 
 ## 1. 기본 변수
 ```bash
@@ -155,9 +155,32 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"date":"2025-10-11","use_db":true}' \
   "http://127.0.0.1:8000/api/v1/dashboard/admin/daily/generate"
+
+# 기간/일자 공용 비동기 생성 요청 (권장)
+curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"period":"month","date":"2025-10-10","use_db":true,"use_spark":true}' \
+  "http://127.0.0.1:8000/api/v1/dashboard/admin/report/generate"
 ```
 
-## 7. 관리자 자동 승격 점검
+운영 기준:
+- `POST /api/v1/dashboard/admin/daily/generate`는 하위호환 경로다.
+- 신규 자동/수동 보정은 `POST /api/v1/dashboard/admin/report/generate`를 사용한다.
+
+## 7. 누락 자동 탐지 DAG 운영
+```bash
+# DAG 등록 확인
+$COMPOSE exec airflow-webserver airflow dags list | grep report_
+
+# 야간 스캔 DAG 수동 실행 (점검용)
+$COMPOSE exec airflow-webserver airflow dags trigger report_missing_scan_dag
+
+# 실행 내역 확인
+$COMPOSE exec airflow-webserver airflow dags list-runs -d report_missing_scan_dag | head
+$COMPOSE exec airflow-webserver airflow dags list-runs -d report_generate_dag | head
+```
+
+## 8. 관리자 자동 승격 점검
 ```bash
 $COMPOSE exec backend bash -lc "echo GOOGLE_ADMIN_EMAILS=\$GOOGLE_ADMIN_EMAILS"
 $COMPOSE up -d --force-recreate backend
@@ -165,27 +188,34 @@ $COMPOSE exec -T postgres bash -lc \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT email, role FROM mynews_user WHERE email='\''ssafyaninews@gmail.com'\'';"'
 ```
 
-## 8. 트러블슈팅
+## 9. 트러블슈팅
 
-### 8-1. Fast는 끝났는데 HDFS만 느린 경우
+### 9-1. Fast는 끝났는데 HDFS만 느린 경우
 - 정상 시나리오일 수 있다.
 - HDFS group lag 추이를 보고 수렴 여부를 판단한다.
 
-### 8-2. HDFS 충돌회피 로그가 많은 경우
+### 9-2. HDFS 충돌회피 로그가 많은 경우
 - 파일명 충돌 회피 동작이 정상 작동 중이다.
 - `HDFS 충돌회피` 카운트와 `HDFS 성공/실패`를 같이 본다.
 
-### 8-3. 리포트가 안 보이는 경우
+### 9-3. 리포트가 안 보이는 경우
 - daily 먼저 생성되어야 week/month/year 롤업이 정확하다.
 - 리포트 생성 시 `--use-db`를 명시한다.
 
-### 8-4. `AUTH_REQUIRED`
+### 9-4. `AUTH_REQUIRED`
 - 토큰 만료 또는 잘못된 토큰이다.
 - 관리자 계정으로 재로그인 후 새 token으로 재호출한다.
 
-### 8-5. Airflow trigger 실패
+### 9-5. Airflow trigger 실패
 ```bash
 $COMPOSE exec backend bash -lc "echo AIRFLOW_API_URL=\$AIRFLOW_API_URL && echo AIRFLOW_DAG_DAILY_REPORT_ID=\$AIRFLOW_DAG_DAILY_REPORT_ID && echo AIRFLOW_API_USERNAME=\$AIRFLOW_API_USERNAME"
 $COMPOSE logs --tail=150 backend
 $COMPOSE logs --tail=150 airflow-webserver
+```
+
+### 9-6. 누락 스캔은 돌았는데 생성이 안 되는 경우
+```bash
+$COMPOSE exec backend bash -lc "echo AIRFLOW_DAG_REPORT_GENERATE_ID=\$AIRFLOW_DAG_REPORT_GENERATE_ID && echo REPORT_MISSING_SCAN_DAYS=\$REPORT_MISSING_SCAN_DAYS"
+$COMPOSE exec airflow-webserver bash -lc "echo AIRFLOW_DAG_REPORT_GENERATE_ID=\$AIRFLOW_DAG_REPORT_GENERATE_ID && echo REPORT_MISSING_SCAN_DAYS=\$REPORT_MISSING_SCAN_DAYS"
+$COMPOSE logs --tail=200 airflow-webserver | grep -E \"report_missing_scan_dag|report_generate_dag|trigger_failed\"
 ```
