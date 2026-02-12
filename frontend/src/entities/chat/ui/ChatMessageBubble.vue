@@ -5,6 +5,7 @@
  */
 import { renderMarkdownLite } from "@/shared/lib/markdownLite";
 import type { ChatMessage, ChatReference } from "@/entities/chat";
+import Icon from "@/shared/ui/Icon.vue";
 import { computed } from "vue";
 import ChatReferenceCard from "./ChatReferenceCard.vue";
 
@@ -64,9 +65,7 @@ function formatTime(timestamp: string): string {
       v-if="!isUser"
       class="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-1"
     >
-      <span class="material-symbols-outlined text-lg text-primary">
-        smart_toy
-      </span>
+      <Icon name="smart_toy" class="text-lg text-primary" />
     </div>
 
     <!-- 메시지 본문 -->

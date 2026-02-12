@@ -16,6 +16,11 @@ describe("TheSideNav", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     mockPush.mockClear();
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
 
     const authStore = useAuthStore();
     authStore.$patch({
@@ -42,14 +47,14 @@ describe("TheSideNav", () => {
     });
   });
 
-  it("renders desktop and mobile navigation containers", () => {
+  it("renders a single navigation container for current viewport", () => {
     const wrapper = mount(TheSideNav);
-    expect(wrapper.findAll("nav")).toHaveLength(2);
+    expect(wrapper.findAll("nav")).toHaveLength(1);
   });
 
-  it("renders 8 buttons for authenticated user (4 per nav)", () => {
+  it("renders 4 buttons for authenticated user", () => {
     const wrapper = mount(TheSideNav);
-    expect(wrapper.findAll("button")).toHaveLength(8);
+    expect(wrapper.findAll("button")).toHaveLength(4);
   });
 
   it("contains home/explore/chat/analytics icons", () => {

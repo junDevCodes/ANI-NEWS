@@ -3,7 +3,7 @@
  * ChatEmptyState 컴포넌트
  * 대화가 없을 때 표시되는 초기 화면 (AI 아이콘 + 추천 태그)
  */
-import { SuggestionTags } from "@/shared/ui";
+import { Icon, SuggestionTags } from "@/shared/ui";
 import type { SuggestionTag } from "@/entities/search";
 
 // ============================================
@@ -36,9 +36,7 @@ const emit = defineEmits<{
     <div
       class="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-6"
     >
-      <span class="material-symbols-outlined text-3xl text-primary">
-        smart_toy
-      </span>
+      <Icon name="smart_toy" class="text-3xl text-primary" />
     </div>
 
     <!-- 제목 -->

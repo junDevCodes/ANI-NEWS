@@ -3,27 +3,14 @@
  * IconButton 컴포넌트
  * Material Symbols 아이콘을 사용하는 버튼 컴포넌트
  */
+import type { IconButtonProps } from '@/shared/model'
+import Icon from './Icon.vue'
 
 // ============================================
 // Props 정의
 // ============================================
 
-interface Props {
-  /** Material Symbols 아이콘 이름 */
-  icon: string
-  /** 버튼 라벨 (선택적) */
-  label?: string
-  /** 버튼 크기 */
-  size?: 'sm' | 'md' | 'lg'
-  /** 버튼 스타일 변형 */
-  variant?: 'ghost' | 'solid' | 'outline'
-  /** 비활성화 여부 */
-  disabled?: boolean
-  /** 접근성 라벨 */
-  ariaLabel?: string
-}
-
-const props = withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<IconButtonProps>(), {
   size: 'md',
   variant: 'ghost',
   disabled: false
@@ -74,13 +61,11 @@ function handleClick(event: MouseEvent): void {
     sizeClasses[size],
     variantClasses[variant]
   ]" :disabled="disabled" :aria-label="ariaLabel ?? label ?? icon" @click="handleClick">
-    <span class="material-symbols-outlined" :class="[
+    <Icon :name="icon" aria-hidden="true" :class="[
       size === 'sm' && 'text-[16px]',
       size === 'md' && 'text-[20px]',
       size === 'lg' && 'text-[24px]'
-    ]">
-      {{ icon }}
-    </span>
+    ]" />
     <span v-if="label" class="text-sm font-medium" :class="size === 'sm' ? 'hidden' : 'hidden sm:inline'">
       {{ label }}
     </span>
