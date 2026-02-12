@@ -335,7 +335,28 @@ class DailyReportGenerator:
             path = self._hdfs_base_path + filename
             try:
                 with client.read(path, encoding="utf-8") as reader:
-                    articles.append(json.loads(reader.read()))
+                    data = json.loads(reader.read())
+                    if isinstance(data, list):
+                        invalid_count = 0
+                        for item in data:
+                            if isinstance(item, dict):
+                                articles.append(item)
+                            else:
+                                invalid_count += 1
+                        if invalid_count:
+                            logger.warning(
+                                "HDFS 파일 구조 경고(%s): 배열 원소 %d건이 JSON 객체가 아닙니다.",
+                                filename,
+                                invalid_count,
+                            )
+                    elif isinstance(data, dict):
+                        articles.append(data)
+                    else:
+                        logger.warning(
+                            "HDFS 파일 구조 경고(%s): JSON 객체/배열이 아닙니다(%s).",
+                            filename,
+                            type(data).__name__,
+                        )
             except Exception as exc:
                 logger.warning("HDFS 파일 읽기 실패(%s): %s", filename, exc)
 

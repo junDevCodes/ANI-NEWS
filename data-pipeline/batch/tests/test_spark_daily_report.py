@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import types
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -42,6 +43,32 @@ class _FakeSparkDataFrame:
 class _FakeSpark:
     def createDataFrame(self, _articles):
         return _FakeSparkDataFrame()
+
+
+class _FakeHdfsReader:
+    def __init__(self, payload: str):
+        self._payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def read(self):
+        return self._payload
+
+
+class _FakeHdfsClient:
+    def __init__(self, files, payloads):
+        self._files = files
+        self._payloads = payloads
+
+    def list(self, _path):
+        return self._files
+
+    def read(self, path, encoding="utf-8"):  # pylint: disable=unused-argument
+        return _FakeHdfsReader(self._payloads[path])
 
 
 class DailyReportTest(unittest.TestCase):
@@ -189,6 +216,76 @@ class AnalyzeTest(unittest.TestCase):
         report = self.generator.analyze(articles, "2025-10-10")
         self.assertEqual(report.hourly_distribution[9], 2)
         self.assertEqual(report.hourly_distribution[14], 1)
+
+
+class CollectFromHdfsTest(unittest.TestCase):
+    """HDFS 수집 경로 테스트."""
+
+    def setUp(self):
+        self.generator = DailyReportGenerator(
+            hdfs_url="http://fake-hdfs:9870",
+            hdfs_user="hdfs",
+            hdfs_base_path="/user/news/realtime/",
+        )
+
+    def test_hdfs_단일_json_객체_수집(self):
+        files = ["20251010_single.json"]
+        path = "/user/news/realtime/20251010_single.json"
+        payloads = {
+            path: json.dumps({"title": "단일 기사", "category": "economy"}, ensure_ascii=False),
+        }
+        fake_client = _FakeHdfsClient(files, payloads)
+        fake_module = types.SimpleNamespace(InsecureClient=lambda *_args, **_kwargs: fake_client)
+
+        with patch.dict(sys.modules, {"hdfs": fake_module}):
+            articles = self.generator.collect_from_hdfs("2025-10-10")
+
+        self.assertEqual(len(articles), 1)
+        self.assertEqual(articles[0]["title"], "단일 기사")
+
+    def test_hdfs_json_배열_수집시_평탄화한다(self):
+        files = ["20251010_array.json"]
+        path = "/user/news/realtime/20251010_array.json"
+        payloads = {
+            path: json.dumps(
+                [
+                    {"title": "배열 기사1", "category": "economy"},
+                    {"title": "배열 기사2", "category": "society"},
+                ],
+                ensure_ascii=False,
+            ),
+        }
+        fake_client = _FakeHdfsClient(files, payloads)
+        fake_module = types.SimpleNamespace(InsecureClient=lambda *_args, **_kwargs: fake_client)
+
+        with patch.dict(sys.modules, {"hdfs": fake_module}):
+            articles = self.generator.collect_from_hdfs("2025-10-10")
+
+        self.assertEqual(len(articles), 2)
+        self.assertEqual(articles[0]["title"], "배열 기사1")
+        self.assertEqual(articles[1]["title"], "배열 기사2")
+
+    def test_hdfs_비정상_payload는_건너뛴다(self):
+        files = ["20251010_mixed.json"]
+        path = "/user/news/realtime/20251010_mixed.json"
+        payloads = {
+            path: json.dumps(
+                [
+                    {"title": "정상 기사", "category": "economy"},
+                    "문자열",
+                    1,
+                ],
+                ensure_ascii=False,
+            ),
+        }
+        fake_client = _FakeHdfsClient(files, payloads)
+        fake_module = types.SimpleNamespace(InsecureClient=lambda *_args, **_kwargs: fake_client)
+
+        with patch.dict(sys.modules, {"hdfs": fake_module}):
+            articles = self.generator.collect_from_hdfs("2025-10-10")
+
+        self.assertEqual(len(articles), 1)
+        self.assertEqual(articles[0]["title"], "정상 기사")
 
 
 class AnalyzeWithSparkTest(unittest.TestCase):
