@@ -1,101 +1,112 @@
 <script setup lang="ts">
 /**
  * MarketOverview 컴포넌트
- * 시장 전망 위젯 (지수 미니차트 포함)
+ * 환율 동향 위젯 (Frankfurter API 기반)
  */
-import type { MarketIndex } from '@/entities/market'
+import type { ExchangeRate } from '@/entities/explore'
 
 // ============================================
 // Props 정의
 // ============================================
 
 interface Props {
-  /** 시장 지수 목록 */
-  indices: MarketIndex[]
+  /** 환율 목록 */
+  rates: ExchangeRate[]
 }
 
 defineProps<Props>()
 
 // ============================================
-// 미니 차트 SVG 경로 데이터
-// ============================================
-
-/** 각 지수별 미니 차트 경로 */
-const CHART_PATHS: Record<string, string> = {
-  'S&P Fut...': 'M0 25 Q 25 20, 50 15 T 100 5',
-  'NASDAQ F...': 'M0 28 Q 20 20, 40 25 T 100 10',
-  Bitcoin: 'M0 30 Q 30 15, 60 20 T 100 5',
-  VIX: 'M0 5 Q 30 20, 60 15 T 100 28'
-}
-
-// ============================================
-// Computed
+// 유틸리티
 // ============================================
 
 /**
- * 가격 포맷팅
+ * 환율 값 포맷팅 (통화별 소수점 자리 조정)
  */
-function formatPrice(index: MarketIndex): string {
-  const prefix = index.currency ? `${index.currency}` : ''
-  return `${prefix}${index.price.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  })}`
+function formatRate(rate: ExchangeRate): string {
+  // KRW, JPY 등 큰 숫자 통화는 소수점 2자리
+  if (rate.rate >= 10) {
+    return rate.rate.toLocaleString('ko-KR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  }
+  // EUR, CNY 등 작은 숫자 통화는 소수점 4자리
+  return rate.rate.toLocaleString('ko-KR', {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4,
+  })
 }
 
 /**
  * 변동률이 하락인지 확인
+ * (환율 상승 = 원화 약세 = 빨간색)
  */
-function isDown(index: MarketIndex): boolean {
-  return index.changePercent < 0
-}
-
-/**
- * 차트 경로 가져오기
- */
-function getChartPath(symbol: string): string {
-  return CHART_PATHS[symbol] ?? 'M0 15 Q 25 10, 50 15 T 100 15'
+function isDown(rate: ExchangeRate): boolean {
+  return rate.changePercent < 0
 }
 </script>
 
 <template>
   <div class="glass-card rounded-2xl p-5 space-y-4">
-    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">
-      시장 전망
-    </h3>
-
-    <div class="grid grid-cols-2 gap-4">
-      <div
-        v-for="index in indices"
-        :key="index.symbol"
-        class="space-y-2"
+    <div class="flex items-center justify-between">
+      <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">
+        환율 동향
+      </h3>
+      <span
+        v-if="rates.length > 0 && rates[0].updatedAt"
+        class="text-[10px] text-slate-400"
       >
-        <!-- 심볼 및 변동률 -->
-        <div class="flex justify-between items-center">
-          <span class="text-[10px] font-bold">{{ index.symbol }}</span>
-          <span
-            :class="[
-              'text-[10px] font-bold',
-              isDown(index) ? 'text-red-500' : 'text-emerald-500'
-            ]"
-          >
-            {{ isDown(index) ? '' : '' }}{{ Math.abs(index.changePercent).toFixed(2) }}%
-          </span>
+        {{ rates[0].updatedAt }}
+      </span>
+    </div>
+
+    <div class="space-y-3">
+      <div
+        v-for="rate in rates"
+        :key="rate.currency"
+        class="flex items-center justify-between"
+      >
+        <!-- 좌측: 국기 + 통화 정보 -->
+        <div class="flex items-center gap-2.5">
+          <span class="text-base">{{ rate.flag }}</span>
+          <div>
+            <p class="text-xs font-bold">
+              USD/{{ rate.currency }}
+            </p>
+            <p class="text-[10px] text-slate-400">
+              {{ rate.name }}
+            </p>
+          </div>
         </div>
 
-        <!-- 가격 -->
-        <p class="text-[10px] text-slate-500">
-          {{ formatPrice(index) }}
-        </p>
-
-        <!-- 미니 차트 -->
-        <svg
-          :class="['market-chart', { down: isDown(index) }]"
-          viewBox="0 0 100 30"
-        >
-          <path :d="getChartPath(index.symbol)" />
-        </svg>
+        <!-- 우측: 환율 값 + 변동률 -->
+        <div class="text-right">
+          <p class="text-xs font-bold tabular-nums">
+            {{ formatRate(rate) }}
+          </p>
+          <p
+            v-if="rate.changePercent !== 0"
+            :class="[
+              'text-[10px] font-medium',
+              isDown(rate) ? 'text-emerald-500' : 'text-red-500'
+            ]"
+          >
+            {{ rate.changePercent > 0 ? '+' : '' }}{{ rate.changePercent.toFixed(2) }}%
+          </p>
+          <p
+            v-else
+            class="text-[10px] text-slate-400"
+          >
+            -
+          </p>
+        </div>
       </div>
     </div>
+
+    <!-- 기준 표시 -->
+    <p class="text-[9px] text-slate-400 text-center">
+      1 USD 기준 · ECB 데이터
+    </p>
   </div>
 </template>

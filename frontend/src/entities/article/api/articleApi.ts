@@ -101,3 +101,29 @@ export async function fetchArticleStocks(articleId: number) {
   const response = await apiClient.get(`/articles/${articleId}/stocks`);
   return response.data;
 }
+
+/** 개인화 탐색 피드 요청 파라미터 */
+export interface ExploreParams {
+  tab?: "recommended" | "top" | "tech";
+  category?: string;
+  page?: number;
+  page_size?: number;
+}
+
+/** 개인화 탐색 피드 조회 */
+export async function fetchExploreFeed(params: ExploreParams = {}) {
+  const response = await apiClient.get("/articles/explore", { params });
+  return response.data;
+}
+
+/** 읽기 시간 보고 */
+export async function reportReadingTime(
+  articleId: number,
+  durationSeconds: number,
+) {
+  const response = await apiClient.post(
+    `/articles/${articleId}/reading-time`,
+    { duration_seconds: durationSeconds },
+  );
+  return response.data;
+}
