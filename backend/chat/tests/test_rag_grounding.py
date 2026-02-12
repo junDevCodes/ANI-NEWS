@@ -212,15 +212,15 @@ class URLCitationRulesTest(TestCase):
     def setUp(self):
         self.builder = RAGPromptBuilder()
 
-    def test_URL_원본_유지_지시_포함(self):
-        """인용 규칙에 URL 원본 유지 지시가 포함되어야 한다"""
+    def test_참고기사_URL_나열_금지_지시_포함(self):
+        """인용 규칙에 참고 기사 URL 나열 금지 지시가 포함되어야 한다"""
         articles = [
             _make_ranked_article(rank=1, id="42", title="테스트 기사"),
         ]
         intent = _make_intent(IntentType.NEWS_SEARCH)
         prompt = self.builder.build(articles, "테스트", intent)
 
-        self.assertIn("URL은 위에 제공된 그대로 사용하라", prompt)
+        self.assertIn("참고 기사 목록이나 URL을 절대 나열하지 마라", prompt)
 
     def test_내부_링크_형식_제공(self):
         """기사 컨텍스트에 /news/{id} 형식의 내부 링크가 포함되어야 한다"""
