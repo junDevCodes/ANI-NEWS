@@ -260,12 +260,13 @@ class ChatMessageView(APIView):
                             search_results, top_n=5, user_preferences=user_pref_dict,
                         )
 
-                        # reference 이벤트 전송 (내부 링크 사용)
+                        # reference 이벤트 전송 (내부 링크 사용, ID 없으면 원본 URL)
                         for item in ranked_articles:
                             article_id = item.article.id
+                            ref_url = f"/news/{article_id}" if article_id else item.article.url
                             yield _sse_event("reference", {
                                 "title": item.article.title,
-                                "url": f"/news/{article_id}",
+                                "url": ref_url,
                                 "article_id": int(article_id) if article_id else None,
                                 "category": item.article.category,
                                 "source": item.article.source,
@@ -287,7 +288,10 @@ class ChatMessageView(APIView):
                 # 5단계: LLM 스트리밍 응답 생성
                 yield _sse_event("status", {"step": "generating"})
                 refs = [
-                    {"title": item.article.title, "url": f"/news/{item.article.id}"}
+                    {
+                        "title": item.article.title,
+                        "url": f"/news/{item.article.id}" if item.article.id else item.article.url,
+                    }
                     for item in ranked_articles
                 ]
                 for token in service.generate_stream(

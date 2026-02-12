@@ -258,13 +258,13 @@ class IntentClassifier:
             )
         elif news_score == 1:
             # 트리거 1개 → 카테고리 키워드 매칭 여부로 확신도 분기
-            has_category = self._infer_category(normalized) is not None
+            inferred_category = self._infer_category(normalized)
             return ClassifiedIntent(
                 intent=IntentType.NEWS_SEARCH,
                 keywords=self._extract_keywords_simple(normalized),
-                category=self._infer_category(normalized),
+                category=inferred_category,
                 time_range=self._infer_time_range(normalized),
-                confidence=0.75 if has_category else 0.65,
+                confidence=0.75 if inferred_category is not None else 0.65,
             )
 
         # 5. 짧은 메시지 (5자 이하)는 일반 대화로 추정

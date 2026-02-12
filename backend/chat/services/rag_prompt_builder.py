@@ -114,8 +114,8 @@ class RAGPromptBuilder:
             if len(summary) > self.MAX_ARTICLE_CONTENT_CHARS:
                 summary = summary[:self.MAX_ARTICLE_CONTENT_CHARS] + "..."
 
-            # 내부 링크 생성
-            internal_url = f"/news/{article.id}"
+            # 내부 링크 생성 (ID가 없으면 원본 URL fallback)
+            internal_url = f"/news/{article.id}" if article.id else article.url
 
             # 전체 컨텍스트 길이 제한
             entry = (
