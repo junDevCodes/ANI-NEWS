@@ -358,9 +358,17 @@ pipeline {
                         script {
                             echo '=== Frontend 빌드 & Push ==='
                             sh """
+                                # 서버 .env에서 빌드 변수 로드
+                                set -a
+                                . ${DEPLOY_DIR}/.env
+                                set +a
+
                                 docker build -f ${DEPLOY_DIR}/docker/frontend/Dockerfile \
                                     --target prod \
+                                    --no-cache \
                                     --build-arg BUILDKIT_INLINE_CACHE=1 \
+                                    --build-arg VITE_API_BASE_URL=\${VITE_API_BASE_URL:-/api/v1} \
+                                    --build-arg VITE_GOOGLE_CLIENT_ID=\${VITE_GOOGLE_CLIENT_ID} \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:${BUILD_TAG} \
                                     -t ${HARBOR_URL}/${HARBOR_PROJECT}/frontend:latest \
                                     ${DEPLOY_DIR}
