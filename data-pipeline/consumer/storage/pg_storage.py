@@ -55,12 +55,12 @@ class PostgreSQLStorage:
             write_date = self._parse_write_date(message.get("published"))
             summary = (message.get("summary") or "")[:500]
             content = (message.get("content") or summary)[:20000]
-            mapped_code = self._map_to_broad_category(message.get("category", ""))
-            category_id = self._resolve_category_id(cursor, mapped_code)
+            # 카테고리 ID 해결
+            category_id = self._resolve_category_id(cursor, message.get("category", ""))
 
             # 메시지 객체 업데이트 (ES 등 후속 저장소에서 사용 가능하도록)
             message["category_id"] = category_id
-            message["category"] = mapped_code # 원본 대신 매핑된 한글 이름 전달
+            message["category"] = message.get("category", "") # 원본 카테고리 전달
 
             source_id = self._resolve_source_id(
                 cursor,
@@ -318,8 +318,7 @@ class PostgreSQLStorage:
         return self._normalize_domain(parsed.netloc)
 
     def _normalize_source_name(self, source_name: str) -> str:
-        name = (source_name or "").strip()
-        return SOURCE_NAME_ALIASES.get(name, name)
+        return (source_name or "").strip()
 
     def _normalize_domain(self, domain: str) -> str:
         normalized = (domain or "").lower().strip()
