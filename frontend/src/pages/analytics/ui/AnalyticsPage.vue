@@ -245,8 +245,8 @@ function categoryBadgeClass(category: string): string {
           </div>
         </div>
 
-        <!-- 통계 본문 (로딩이 아닐 때 항상 표시) -->
-        <template v-if="!analyticsStore.isLoading">
+        <!-- 통계 본문 (로딩이 아닐 때, 데이터가 있을 때 표시) -->
+        <template v-if="!analyticsStore.isLoading && !analyticsStore.isEmpty">
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           <article
             v-for="card in summaryCards"

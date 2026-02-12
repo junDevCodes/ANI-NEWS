@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/entities/article/api/articleApi", () => ({
   fetchExploreFeed: mocks.fetchExploreFeed,
   toggleArticleLike: mocks.toggleArticleLike,
+  batchSummarizeArticles: vi.fn(),
 }));
 
 vi.mock("@/entities/explore/api/weatherApi", () => ({

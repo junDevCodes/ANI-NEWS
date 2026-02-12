@@ -191,6 +191,7 @@ class LLMService:
 
         # 멀티모달 파트 구성
         parts = []
+        uploaded_files = []  # 스트리밍 완료 후 정리할 업로드 파일 목록
         for f in files:
             mime = getattr(f, "content_type", "application/octet-stream")
             file_data = f.read()
@@ -208,6 +209,7 @@ class LLMService:
                 try:
                     uploaded = genai.upload_file(tmp_path, mime_type=mime)
                     parts.append(uploaded)
+                    uploaded_files.append(uploaded)
                 finally:
                     import os
                     os.unlink(tmp_path)
@@ -226,23 +228,29 @@ class LLMService:
         # 사용자 질문 추가
         if question:
             parts.append(question)
-        elif not parts:
-            parts.append("첨부된 파일을 분석해 주세요.")
 
         # 대화 이력이 있으면 chat 모드, 없으면 단일 요청
-        if gemini_history:
-            chat = model.start_chat(history=gemini_history)
-            response = chat.send_message(parts, stream=True)
-        else:
-            response = model.generate_content(parts, stream=True)
+        try:
+            if gemini_history:
+                chat = model.start_chat(history=gemini_history)
+                response = chat.send_message(parts, stream=True)
+            else:
+                response = model.generate_content(parts, stream=True)
 
-        for chunk in response:
-            try:
-                if chunk.text:
-                    yield chunk.text
-            except ValueError:
-                logger.warning("Gemini safety filter blocked multimodal response chunk")
-                continue
+            for chunk in response:
+                try:
+                    if chunk.text:
+                        yield chunk.text
+                except ValueError:
+                    logger.warning("Gemini safety filter blocked multimodal response chunk")
+                    continue
+        finally:
+            # 업로드한 PDF 파일을 Google 서버에서 삭제 (프라이버시 + 할당량 관리)
+            for uf in uploaded_files:
+                try:
+                    genai.delete_file(uf.name)
+                except Exception:
+                    logger.debug("업로드 파일 삭제 실패: %s", getattr(uf, "name", "?"))
 
     def summarize_messages(self, messages: list) -> str:
         if not messages or not self.api_key:

@@ -58,6 +58,16 @@ def _get_interaction_model():
     return apps.get_model("articles", "UserArticleInteraction")
 
 
+def _recalculate_user_weights(user_id: int):
+    """사용자 카테고리 가중치를 재계산한다."""
+    try:
+        from dashboard.models import UserCategoryWeight
+
+        UserCategoryWeight.recalculate_for_user(user_id)
+    except Exception:
+        logger.warning("카테고리 가중치 재계산 실패 (user_id=%s)", user_id, exc_info=True)
+
+
 def _get_active_article_or_raise(article_model, article_id: int):
     queryset = article_model.objects
     if hasattr(article_model, "deleted_at"):
@@ -333,6 +343,8 @@ class ArticleLikeView(APIView):
                 invalidate_article_caches()
                 invalidate_analytics_caches()
                 invalidate_explore_caches()
+        # 좋아요 변경 시 카테고리 가중치 재계산
+        _recalculate_user_weights(request.user.id)
         article.refresh_from_db()
         return success_response(
             data=ArticleLikeResponseSerializer(
@@ -363,6 +375,8 @@ class ArticleLikeView(APIView):
                 invalidate_article_caches()
                 invalidate_analytics_caches()
                 invalidate_explore_caches()
+        # 좋아요 취소 시 카테고리 가중치 재계산
+        _recalculate_user_weights(request.user.id)
         article.refresh_from_db()
         return success_response(
             data=ArticleLikeResponseSerializer(
@@ -554,6 +568,8 @@ class ArticleReadingTimeView(APIView):
         Interaction.update_reading_duration(request.user, article, duration)
         invalidate_analytics_caches()
         invalidate_explore_caches()
+        # 읽기 시간 반영 시 카테고리 가중치 재계산
+        _recalculate_user_weights(request.user.id)
 
         return success_response(
             data={"recorded": True, "duration_seconds": min(duration, 3600)},
