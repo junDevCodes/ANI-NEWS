@@ -18,6 +18,7 @@ export function useChatMessaging() {
   const streamingReferences = computed(() => chatStore.streamingReferences);
   const isLoading = computed(() => chatStore.isLoading);
   const isStreaming = computed(() => chatStore.isStreaming);
+  const pipelineStatus = computed(() => chatStore.pipelineStatus);
   const error = computed(() => chatStore.error);
   const canSend = computed(() => chatStore.canSend);
   const hasMessages = computed(() => chatStore.hasMessages);
@@ -41,6 +42,7 @@ export function useChatMessaging() {
     streamingReferences,
     isLoading,
     isStreaming,
+    pipelineStatus,
     error,
     canSend,
     hasMessages,
