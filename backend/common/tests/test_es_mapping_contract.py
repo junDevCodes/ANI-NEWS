@@ -23,6 +23,7 @@ REQUIRED_FIELDS = {
     "content": "text",
     "url": "keyword",
     "keywords": "keyword",
+    "category_code": "keyword",
     "category_name": "keyword",
     "source_name": "keyword",
     "write_date": "date",
@@ -33,6 +34,7 @@ REQUIRED_FIELDS = {
 OPTIONAL_FIELDS = {
     "image_url": "keyword",
     "writer": "keyword",
+    "category_label": "keyword",
     "view_count": "integer",
     "like_count": "integer",
 }
@@ -50,7 +52,12 @@ VALID_TIME_RANGES = ["today", "week", "month"]
 EMBEDDING_DIMS = 1536
 
 # 날짜 형식
-DATE_FORMATS = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "epoch_millis"]
+DATE_FORMATS = [
+    "strict_date_optional_time",
+    "yyyy-MM-dd HH:mm:ss",
+    "yyyy-MM-dd",
+    "epoch_millis",
+]
 
 
 # ============================================================
@@ -82,11 +89,11 @@ class ESMappingContractCodeTest(TestCase):
         )
 
     def test_카테고리_필터_필드명_계약_일치(self):
-        """카테고리 필터가 계약서의 'category_name' 필드를 사용해야 한다"""
+        """카테고리 필터가 계약서의 'category_code' 필드를 사용해야 한다"""
         service = HybridSearchService()
         self.assertEqual(
-            service.CATEGORY_FIELD, "category_name",
-            "카테고리 필터 필드명이 'category_name'이어야 함",
+            service.CATEGORY_FIELD, "category_code",
+            "카테고리 필터 필드명이 'category_code'이어야 함",
         )
 
     def test_날짜_필터_필드명_계약_일치(self):
@@ -167,11 +174,16 @@ class ESMappingVerificationTest(TestCase):
                         "content": {"type": "text", "analyzer": "korean"},
                         "url": {"type": "keyword"},
                         "keywords": {"type": "keyword"},
+                        "category_code": {"type": "keyword"},
                         "category_name": {"type": "keyword"},
+                        "category_label": {"type": "keyword"},
                         "source_name": {"type": "keyword"},
                         "write_date": {
                             "type": "date",
-                            "format": "yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis",
+                            "format": (
+                                "strict_date_optional_time||"
+                                "yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis"
+                            ),
                         },
                         "embedding": {
                             "type": "dense_vector",

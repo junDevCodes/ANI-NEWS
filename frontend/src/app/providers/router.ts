@@ -1,4 +1,5 @@
-import { useAuthStore } from "@/entities/auth/model/store";
+import { useAuthStore } from "@/entities/auth/model/authStore";
+import { useProfileStore } from "@/features/profile";
 import { createRouter, createWebHistory } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 
@@ -8,7 +9,7 @@ const routes: RouteRecordRaw[] = [
     name: "Home",
     component: () => import("@/pages/main"),
     meta: {
-      title: "ANI - AI 뉴스 인텔리전스",
+      title: "ANI - AI 뉴스 큐레이션",
     },
   },
   {
@@ -20,23 +21,51 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: "/chat",
+    path: "/chat/:id?",
     name: "Chat",
     component: () => import("@/pages/chat"),
+    props: true,
     meta: {
       title: "AI 채팅 - ANI",
+      requiresAuth: true,
     },
   },
   {
-    path: "/history",
-    name: "History",
-    component: () => import("@/pages/history"),
+    path: "/news/:id",
+    name: "News",
+    component: () => import("@/pages/news-detail"),
+    meta: {
+      title: "뉴스 - ANI",
+    },
+  },
+  {
+    path: "/analytics",
+    name: "Analytics",
+    component: () => import("@/pages/analytics"),
     props: {
-      title: "히스토리",
-      description: "대화 이력을 확인하는 화면입니다.",
+      title: "통계",
+      description: "사용자 통계를 확인하는 화면입니다.",
     },
     meta: {
-      title: "히스토리 - ANI",
+      title: "통계 - ANI",
+      requiresAuth: true,
+    },
+  },
+  {
+    path: "/url/analytics",
+    redirect: "/analytics",
+  },
+  {
+    path: "/profile",
+    name: "Profile",
+    component: () => import("@/pages/profile"),
+    props: {
+      title: "프로필",
+      description: "사용자 프로필을 확인하는 화면입니다.",
+    },
+    meta: {
+      title: "프로필 - ANI",
+      requiresAuth: true,
     },
   },
   {
@@ -45,10 +74,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import("@/pages/settings"),
     props: {
       title: "설정",
-      description: "개인화 설정을 관리하는 화면입니다.",
+      description: "개인 설정을 관리하는 화면입니다.",
     },
     meta: {
       title: "설정 - ANI",
+      requiresAuth: true,
     },
   },
   {
@@ -88,13 +118,16 @@ router.beforeEach((to) => {
   // 인증 필요 라우트 가드
   if (to.meta.requiresAuth) {
     const authStore = useAuthStore();
+    const profileStore = useProfileStore();
 
     if (!authStore.isAuthenticated) {
+      // 로그인 모달을 띄우고 홈으로 리다이렉트
+      authStore.openLoginModal();
       return { path: "/" };
     }
 
     // 관리자 필요 라우트 가드
-    if (to.meta.requiresAdmin && !authStore.isAdmin) {
+    if (to.meta.requiresAdmin && !profileStore.isAdmin) {
       return { path: "/" };
     }
   }

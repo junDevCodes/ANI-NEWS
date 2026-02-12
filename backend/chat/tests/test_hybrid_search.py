@@ -180,9 +180,9 @@ class FilterBuildTest(TestCase):
     def test_카테고리_필터_구성(self):
         """카테고리가 주어지면 term 필터가 포함되어야 한다"""
         filters = self.service._build_filters(category="economy", time_range=None)
-        # category_name term 필터 존재 확인
+        # category_code term 필터 존재 확인
         has_category = any(
-            "term" in f and f["term"].get("category_name") == "economy"
+            "term" in f and f["term"].get("category_code") == "economy"
             for f in filters
         )
         self.assertTrue(has_category, "카테고리 term 필터가 있어야 함")
@@ -270,16 +270,87 @@ class HybridSearchIntegrationTest(TestCase):
         mock_text.assert_called_once()
 
     @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
     @patch.object(HybridSearchService, "_search_text")
-    def test_ES_실패_시_빈_결과_반환(self, mock_text, mock_embed):
-        """ES 검색 실패 시 빈 리스트를 반환해야 한다 (예외 전파 안 됨)"""
+    def test_ES_텍스트_실패_시_벡터_fallback_반환(self, mock_text, mock_knn, mock_embed):
+        """텍스트 검색 실패 시에도 벡터 결과가 있으면 fallback 결과를 반환해야 한다."""
         mock_embed.return_value = [0.1] * 1536
         mock_text.side_effect = Exception("ES 연결 실패")
+        mock_knn.return_value = [
+            _make_es_hit("v1", "유사 기사", 0.91),
+        ]
 
         results = self.service.search(keywords=["테스트"])
 
-        # 예외 없이 빈 결과 반환
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].id, "v1")
+        meta = self.service.get_last_search_meta()
+        self.assertTrue(meta["text_failed"])
+        self.assertTrue(meta["used_vector_fallback"])
+        self.assertEqual(
+            meta["notice_message"],
+            HybridSearchService.VECTOR_FALLBACK_NOTICE,
+        )
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_결과_없고_벡터만_있으면_notice를_설정한다(self, mock_text, mock_knn, mock_embed):
+        """텍스트 검색이 0건이어도 벡터 결과가 있으면 fallback 안내를 설정해야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.return_value = []
+        mock_knn.return_value = [
+            _make_es_hit("v2", "유사 기사", 0.88),
+        ]
+
+        results = self.service.search(keywords=["테스트"])
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].id, "v2")
+        meta = self.service.get_last_search_meta()
+        self.assertFalse(meta["text_failed"])
+        self.assertTrue(meta["used_vector_fallback"])
+        self.assertEqual(
+            meta["notice_message"],
+            HybridSearchService.VECTOR_FALLBACK_NOTICE,
+        )
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_결과가_있으면_notice를_설정하지_않는다(self, mock_text, mock_knn, mock_embed):
+        """텍스트 결과가 존재하면 벡터가 있어도 fallback 안내를 설정하지 않아야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.return_value = [
+            _make_es_hit("t1", "텍스트 기사", 10.0),
+        ]
+        mock_knn.return_value = [
+            _make_es_hit("v3", "유사 기사", 0.87),
+        ]
+
+        results = self.service.search(keywords=["테스트"])
+
+        self.assertTrue(len(results) > 0)
+        meta = self.service.get_last_search_meta()
+        self.assertFalse(meta["used_vector_fallback"])
+        self.assertEqual(meta["notice_message"], "")
+
+    @patch.object(HybridSearchService, "_generate_query_embedding")
+    @patch.object(HybridSearchService, "_search_knn")
+    @patch.object(HybridSearchService, "_search_text")
+    def test_ES_텍스트_벡터_모두_실패_시_빈_결과_반환(self, mock_text, mock_knn, mock_embed):
+        """텍스트/벡터 검색이 모두 실패하면 빈 리스트를 반환해야 한다."""
+        mock_embed.return_value = [0.1] * 1536
+        mock_text.side_effect = Exception("ES 연결 실패")
+        mock_knn.side_effect = Exception("ES 벡터 연결 실패")
+
+        results = self.service.search(keywords=["테스트"])
+
         self.assertEqual(results, [])
+        meta = self.service.get_last_search_meta()
+        self.assertTrue(meta["text_failed"])
+        self.assertTrue(meta["vector_failed"])
+        self.assertFalse(meta["used_vector_fallback"])
 
     def test_빈_키워드_빈_결과(self):
         """키워드가 없으면 빈 리스트를 반환해야 한다"""
@@ -290,6 +361,58 @@ class HybridSearchIntegrationTest(TestCase):
         """키워드가 None이면 빈 리스트를 반환해야 한다"""
         results = self.service.search(keywords=None)
         self.assertEqual(results, [])
+
+    @patch.object(HybridSearchService, "_search_postgresql")
+    def test_키워드_없고_카테고리만_있으면_PG_fallback_검색(self, mock_pg_search):
+        """키워드가 없어도 카테고리 필터가 있으면 PG fallback 검색이 가능해야 한다"""
+        mock_pg_search.return_value = [
+            SearchResult(
+                id="pg-1",
+                title="경제 기사",
+                summary="요약",
+                content="본문",
+                url="https://example.com/pg-1",
+                category="economy",
+                source="테스트뉴스",
+                write_date="2026-02-12",
+                keywords=[],
+            )
+        ]
+
+        results = self.service.search(
+            keywords=[],
+            category="economy",
+            pg_fallback=True,
+        )
+
+        self.assertEqual(len(results), 1)
+        mock_pg_search.assert_called_once_with([], "economy", None, 20)
+
+    @patch.object(HybridSearchService, "_search_postgresql")
+    def test_키워드_없고_시간필터만_있으면_PG_fallback_검색(self, mock_pg_search):
+        """키워드가 없어도 시간 필터가 있으면 PG fallback 검색이 가능해야 한다"""
+        mock_pg_search.return_value = [
+            SearchResult(
+                id="pg-2",
+                title="오늘 기사",
+                summary="요약",
+                content="본문",
+                url="https://example.com/pg-2",
+                category="economy",
+                source="테스트뉴스",
+                write_date="2026-02-12",
+                keywords=[],
+            )
+        ]
+
+        results = self.service.search(
+            keywords=[],
+            time_range="today",
+            pg_fallback=True,
+        )
+
+        self.assertEqual(len(results), 1)
+        mock_pg_search.assert_called_once_with([], None, "today", 20)
 
     @patch.object(HybridSearchService, "_generate_query_embedding")
     @patch.object(HybridSearchService, "_search_knn")
@@ -386,10 +509,15 @@ class EmbeddingGenerationTest(TestCase):
         """테스트 초기화"""
         self.service = HybridSearchService()
 
-    @override_settings(OPENAI_API_KEY="test-key")
+    @override_settings(
+        GMS_KEY="test-key",
+        GMS_OPENAI_BASE_URL="https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+        GMS_EMBEDDING_MODEL="text-embedding-3-small",
+        GMS_EMBEDDING_DIMENSIONS=1536,
+    )
     @patch("openai.OpenAI")
-    def test_OpenAI_임베딩_생성_성공(self, mock_openai_cls):
-        """OpenAI API로 임베딩을 정상 생성해야 한다"""
+    def test_GMS_임베딩_생성_성공(self, mock_openai_cls):
+        """GMS(OpenAI-compatible) API로 임베딩을 정상 생성해야 한다"""
         # mock 설정
         mock_client = MagicMock()
         mock_openai_cls.return_value = mock_client
@@ -404,16 +532,26 @@ class EmbeddingGenerationTest(TestCase):
 
         self.assertIsNotNone(result)
         self.assertEqual(len(result), 1536)
+        mock_openai_cls.assert_called_once_with(
+            api_key="test-key",
+            base_url="https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+            timeout=5,
+        )
+        mock_client.embeddings.create.assert_called_once_with(
+            model="text-embedding-3-small",
+            input="삼성전자 실적",
+            dimensions=1536,
+        )
 
     def test_API_키_없으면_None_반환(self):
         """API 키가 없으면 None을 반환해야 한다"""
         service = HybridSearchService()
-        # settings에 OPENAI_API_KEY가 없는 상태
-        with self.settings(OPENAI_API_KEY=""):
+        # settings에 GMS_KEY가 없는 상태
+        with self.settings(GMS_KEY=""):
             result = service._generate_query_embedding("테스트")
             self.assertIsNone(result)
 
-    @override_settings(OPENAI_API_KEY="test-key")
+    @override_settings(GMS_KEY="test-key")
     @patch("openai.OpenAI")
     def test_임베딩_API_실패_시_None_반환(self, mock_openai_cls):
         """임베딩 API 호출 실패 시 None을 반환해야 한다 (예외 전파 안 됨)"""

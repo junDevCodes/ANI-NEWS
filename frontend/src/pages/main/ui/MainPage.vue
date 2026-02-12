@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { SUGGESTION_TAGS } from "@/features/search/model/searchStore";
 import type { SuggestionTag } from "@/entities/search/model/types";
-import { logInfo } from "@/shared/lib/logger";
+import { useSpeechRecognition } from "@/shared/lib/hooks/useSpeechRecognition";
 import { SuggestionTags, TheHeader, TheSideNav } from "@/shared/ui";
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import HeroSection from "./HeroSection.vue";
 import SearchBox from "./SearchBox.vue";
@@ -15,15 +15,36 @@ const isSubmitting = ref(false);
 const searchBoxRef = ref<InstanceType<typeof SearchBox> | null>(null);
 const isSearchModalOpen = ref(false);
 
-function handleNotificationClick(): void {
-  logInfo("알림 패널 요청");
-}
+// ============================================
+// 음성 인식 (STT)
+// ============================================
+
+const {
+  transcript,
+  toggleListening,
+  stopListening,
+} = useSpeechRecognition();
+
+// STT 결과를 검색어에 반영
+watch(transcript, (text) => {
+  if (text) {
+    searchQuery.value = text;
+  }
+});
+
+// ============================================
+// 핸들러
+// ============================================
 
 async function handleSearch(): Promise<void> {
   const normalized = searchQuery.value.trim();
   if (!normalized) {
     return;
   }
+
+  // STT 진행 중이면 중지
+  stopListening();
+
   isSubmitting.value = true;
   try {
     await router.push({
@@ -42,37 +63,17 @@ async function handleSearch(): Promise<void> {
   }
 }
 
-function handleAttachClick(): void {
-  logInfo("파일 첨부 버튼 클릭");
+/** 첨부 버튼 클릭 → /chat 페이지로 이동 (파일 첨부는 채팅에서 지원) */
+async function handleAttachClick(): Promise<void> {
+  await router.push({ name: "Chat" });
 }
 
-function handleWebSearchClick(): void {
-  logInfo("웹 검색 토글 버튼 클릭");
-}
-
-function handleNewsSearchClick(): void {
-  logInfo("뉴스 검색 버튼 클릭");
-  isSearchModalOpen.value = true;
-}
-
-async function handleNewsSearch(query: string): Promise<void> {
-  logInfo(`뉴스 검색: ${query}`);
-  isSubmitting.value = true;
-  try {
-    await router.push({
-      name: "Chat",
-      query: {
-        q: query,
-        t: String(Date.now()),
-      },
-    });
-  } finally {
-    isSubmitting.value = false;
-  }
+async function handleNewsSearch(query: string) {
+  
 }
 
 function handleVoiceClick(): void {
-  logInfo("음성 입력 버튼 클릭");
+  toggleListening();
 }
 
 async function handleTagClick(tag: SuggestionTag): Promise<void> {
@@ -83,20 +84,21 @@ async function handleTagClick(tag: SuggestionTag): Promise<void> {
 
 <template>
   <div
-    class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden">
-    <TheHeader @notification-click="handleNotificationClick" />
+    class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden"
+  >
+    <TheHeader />
 
     <main class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 pt-14 pb-8 relative">
       <div class="w-full max-w-[840px] flex flex-col items-center">
         <HeroSection />
         <SearchBox ref="searchBoxRef" v-model="searchQuery" :is-loading="isSubmitting" :disabled="isSubmitting"
-          @submit="handleSearch" @attach-click="handleAttachClick" @web-search-click="handleWebSearchClick"
+          @submit="handleSearch" @attach-click="handleAttachClick"
           @voice-click="handleVoiceClick" />
         <SuggestionTags :tags="SUGGESTION_TAGS" :disabled="isSubmitting" @tag-click="handleTagClick">
           <template #custom-tag>
             <button
               class="glass-pill-reverse px-5 py-2 rounded-full text-sm font-medium text-slate-300 dark:text-slate-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              @click="handleNewsSearchClick">
+              @click="isSearchModalOpen = true">
               <span class="material-symbols-outlined text-[18px]">public</span>
               뉴스 검색
             </button>

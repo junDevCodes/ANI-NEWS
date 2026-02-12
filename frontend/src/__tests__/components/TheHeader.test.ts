@@ -2,7 +2,8 @@
  * TheHeader 컴포넌트 테스트
  */
 import TheHeader from "@/shared/ui/TheHeader.vue";
-import { useAuthStore } from "@/entities/auth/model/store";
+import { useAuthStore } from "@/entities/auth/model/authStore";
+import { useProfileStore } from "@/features/profile";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +25,10 @@ const globalStubs = {
   Avatar: {
     template: '<div class="avatar"><slot /></div>',
     props: ["src", "alt", "size"],
+  },
+  Tooltip: {
+    template: "<div><slot /></div>",
+    props: ["content", "position", "arrowAlign"],
   },
 };
 
@@ -55,7 +60,7 @@ describe("TheHeader", () => {
         global: { stubs: globalStubs },
       });
 
-      const logoIcon = wrapper.find(".material-symbols-outlined");
+      const logoIcon = wrapper.find(".icon-glyph");
       expect(logoIcon.exists()).toBe(true);
       expect(logoIcon.text()).toBe("query_stats");
     });
@@ -63,13 +68,27 @@ describe("TheHeader", () => {
     it("프로필 영역이 표시되어야 한다", () => {
       // 인증 상태에서만 프로필 영역이 표시됨
       const authStore = useAuthStore();
+      const profileStore = useProfileStore();
+
       authStore.$patch({
         accessToken: "test-token",
-        user: {
-          id: 1,
-          email: "test@test.com",
-          username: "testuser",
-          createdAt: "2026-01-01",
+      });
+
+      profileStore.$patch({
+        profile: {
+          success: true,
+          data: {
+            id: 1,
+            email: "test@test.com",
+            nickname: "testuser",
+            role: "user" as const,
+            date_joined: "2026-01-01",
+          },
+          meta: {
+            request_id: "test-id",
+            timestamp: "2026-01-01",
+          },
+          message: "ok",
         },
       });
 
@@ -94,13 +113,27 @@ describe("TheHeader", () => {
     it("프로필 버튼에 aria-label이 있어야 한다", () => {
       // 인증 상태에서 프로필 버튼이 표시됨
       const authStore = useAuthStore();
+      const profileStore = useProfileStore();
+
       authStore.$patch({
         accessToken: "test-token",
-        user: {
-          id: 1,
-          email: "test@test.com",
-          username: "testuser",
-          createdAt: "2026-01-01",
+      });
+
+      profileStore.$patch({
+        profile: {
+          success: true,
+          data: {
+            id: 1,
+            email: "test@test.com",
+            nickname: "testuser",
+            role: "user" as const,
+            date_joined: "2026-01-01",
+          },
+          meta: {
+            request_id: "test-id",
+            timestamp: "2026-01-01",
+          },
+          message: "ok",
         },
       });
 

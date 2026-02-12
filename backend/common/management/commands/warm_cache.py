@@ -93,24 +93,35 @@ class Command(BaseCommand):
         except LookupError:
             return 0
 
-        # 카테고리 코드 수집 (전체 포함)
-        category_codes = ["전체"] + list(
+        # 카테고리 코드 수집 (빈 문자열 = 전체 조회)
+        category_codes = [""] + list(
             Category.objects.values_list("code", flat=True)
         )
         count = 0
 
+        page_size = 10
         for cat_code in category_codes:
             for sort_by in ["latest", "popular"]:
                 try:
                     articles, total_count = Article.get_article_list(
-                        category=cat_code, page=1, limit=10, sort_by=sort_by,
+                        category=cat_code, page=1, limit=page_size, sort_by=sort_by,
                     )
                     if not dry_run:
-                        # 직렬화된 데이터 대신 원시 데이터 캐싱
-                        # (뷰에서 Response 객체를 캐싱하므로 여기서는 skip)
-                        # 대신 뷰의 첫 요청을 빠르게 처리하도록 DB 쿼리 결과 캐싱
-                        key = article_list_key(cat_code, sort_by, 1, 10)
-                        cache_set(key, (articles, total_count), TTL_ARTICLE_LIST)
+                        # ArticleListView와 동일한 포맷으로 캐싱
+                        # (뷰는 {"data": serializer.data, "pagination": {...}} 형태를 기대)
+                        from articles.serializers import ArticleListSerializer
+
+                        serializer = ArticleListSerializer(articles, many=True, context={})
+                        total_pages = (total_count + page_size - 1) // page_size if total_count else 0
+                        pagination = {
+                            "type": "offset",
+                            "current_page": 1,
+                            "per_page": page_size,
+                            "total_pages": total_pages,
+                            "total_count": total_count,
+                        }
+                        key = article_list_key(cat_code, sort_by, 1, page_size)
+                        cache_set(key, {"data": serializer.data, "pagination": pagination}, TTL_ARTICLE_LIST)
                     count += 1
                 except Exception:
                     pass

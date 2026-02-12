@@ -16,25 +16,28 @@ from rest_framework import serializers
 class CategorySerializer(serializers.Serializer):
     """카테고리 시리얼라이저"""
 
-    id = serializers.IntegerField(read_only=True)
-    code = serializers.CharField(read_only=True)
-    name = serializers.CharField(read_only=True)
+    id = serializers.IntegerField(read_only=True, help_text='카테고리 고유 ID')
+    code = serializers.CharField(read_only=True, help_text='카테고리 코드 (예: economy, it)')
+    name = serializers.CharField(read_only=True, help_text='카테고리 표시명 (예: 경제, IT)')
 
 
 class SourceSerializer(serializers.Serializer):
     """출처(언론사) 시리얼라이저"""
 
-    id = serializers.IntegerField(read_only=True)
-    name = serializers.CharField(read_only=True)
-    domain = serializers.CharField(read_only=True)
-    logo_url = serializers.CharField(read_only=True, allow_null=True)
+    id = serializers.IntegerField(read_only=True, help_text='출처 고유 ID')
+    name = serializers.CharField(read_only=True, help_text='출처명 (예: 한국경제)')
+    domain = serializers.CharField(read_only=True, help_text='출처 도메인 (예: hankyung.com)')
+    logo_url = serializers.CharField(
+        read_only=True, allow_null=True,
+        help_text='출처 로고 이미지 URL (없으면 null)',
+    )
 
 
 class KeywordSerializer(serializers.Serializer):
     """키워드 시리얼라이저"""
 
-    id = serializers.IntegerField(read_only=True)
-    name = serializers.CharField(read_only=True)
+    id = serializers.IntegerField(read_only=True, help_text='키워드 고유 ID')
+    name = serializers.CharField(read_only=True, help_text='키워드명 (예: 삼성전자, AI)')
 
 
 # ============================================================
@@ -55,11 +58,11 @@ class ArticleListSerializer(serializers.Serializer):
     }
     """
 
-    id = serializers.IntegerField(read_only=True)
-    type = serializers.SerializerMethodField()
-    attributes = serializers.SerializerMethodField()
-    relationships = serializers.SerializerMethodField()
-    _links = serializers.SerializerMethodField()
+    id = serializers.IntegerField(read_only=True, help_text='기사 고유 ID')
+    type = serializers.SerializerMethodField(help_text='리소스 타입 (항상 "article")')
+    attributes = serializers.SerializerMethodField(help_text='기사 속성 (title, summary, writer 등)')
+    relationships = serializers.SerializerMethodField(help_text='관계 데이터 (category, source, keywords)')
+    _links = serializers.SerializerMethodField(help_text='HATEOAS 링크 (self, like, stocks)')
 
     def get_type(self, obj):
         """리소스 타입"""
@@ -193,6 +196,7 @@ class ArticleDetailSerializer(ArticleListSerializer):
         attrs = super().get_attributes(obj)
         attrs['content'] = obj.content
         attrs['original_url'] = getattr(obj, 'url', '')
+        attrs['ai_summary'] = getattr(obj, 'ai_summary', None)
         return attrs
 
     def get_relationships(self, obj):
@@ -233,26 +237,41 @@ class ArticleSearchResultSerializer(serializers.Serializer):
     Elasticsearch 검색 결과에서 하이라이트와 관련도 점수를 포함합니다.
     """
 
-    id = serializers.IntegerField(read_only=True)
-    title = serializers.CharField(read_only=True)
-    writer = serializers.CharField(read_only=True, allow_null=True)
-    write_date = serializers.CharField(read_only=True, allow_null=True)
-    category = serializers.CharField(read_only=True, allow_null=True)
-    content = serializers.CharField(read_only=True, allow_null=True)
-    url = serializers.CharField(read_only=True, allow_null=True)
-    keywords = serializers.ListField(
-        child=serializers.CharField(), read_only=True, default=[]
+    id = serializers.IntegerField(read_only=True, help_text='기사 고유 ID')
+    title = serializers.CharField(read_only=True, help_text='기사 제목')
+    writer = serializers.CharField(read_only=True, allow_null=True, help_text='기자/작성자명')
+    write_date = serializers.CharField(read_only=True, allow_null=True, help_text='작성일 (ISO 8601)')
+    category_name = serializers.CharField(
+        read_only=True, allow_null=True, default="",
+        help_text='카테고리명 (예: 경제, IT)',
     )
-    # 하이라이트 필드
+    # 하위 호환: 프론트엔드가 "category" 필드를 참조할 수 있으므로 동일 값 제공
+    category = serializers.CharField(
+        read_only=True, allow_null=True, default="",
+        source='category_name',
+        help_text='카테고리명 (category_name 별칭, 하위 호환용)',
+    )
+    content = serializers.CharField(read_only=True, allow_null=True, help_text='기사 본문')
+    url = serializers.CharField(read_only=True, allow_null=True, help_text='원본 기사 URL')
+    image_url = serializers.CharField(
+        read_only=True, allow_null=True, default="",
+        help_text='대표 이미지 URL',
+    )
+    keywords = serializers.ListField(
+        child=serializers.CharField(), read_only=True, default=[],
+        help_text='기사 키워드 목록',
+    )
     title_highlight = serializers.CharField(
-        read_only=True, allow_null=True, default=None
+        read_only=True, allow_null=True, default=None,
+        help_text='검색어 하이라이트된 제목 (<mark> 태그 포함, 없으면 null)',
     )
     content_highlight = serializers.CharField(
-        read_only=True, allow_null=True, default=None
+        read_only=True, allow_null=True, default=None,
+        help_text='검색어 하이라이트된 본문 요약 (<mark> 태그 포함, 없으면 null)',
     )
-    # 관련도 점수
     relevance_score = serializers.FloatField(
-        read_only=True, default=0.0, source='search_score'
+        read_only=True, default=0.0, source='search_score',
+        help_text='검색 관련도 점수 (0.0~, 높을수록 관련성 높음)',
     )
 
 
@@ -267,19 +286,27 @@ class ArticleCreateSerializer(serializers.Serializer):
     새 기사를 생성할 때 필요한 필드를 정의합니다.
     """
 
-    title = serializers.CharField(max_length=300)
-    writer = serializers.CharField(max_length=255)
-    write_date = serializers.DateTimeField()
-    category = serializers.CharField()
-    content = serializers.CharField()
-    url = serializers.URLField(max_length=500)
-    summary = serializers.CharField(max_length=500, required=False, default='')
-    image_url = serializers.URLField(max_length=500, required=False, default='')
+    title = serializers.CharField(max_length=300, help_text='기사 제목 (최대 300자)')
+    writer = serializers.CharField(max_length=255, help_text='기자/작성자명')
+    write_date = serializers.DateTimeField(help_text='작성일시 (ISO 8601)')
+    category = serializers.CharField(help_text='카테고리 코드 (예: economy, it)')
+    content = serializers.CharField(help_text='기사 본문 텍스트')
+    url = serializers.URLField(max_length=500, help_text='원본 기사 URL')
+    summary = serializers.CharField(
+        max_length=500, required=False, default='',
+        help_text='기사 요약 (최대 500자, 선택)',
+    )
+    image_url = serializers.URLField(
+        max_length=500, required=False, default='',
+        help_text='대표 이미지 URL (선택)',
+    )
     keywords = serializers.ListField(
-        child=serializers.CharField(), required=False, default=list
+        child=serializers.CharField(), required=False, default=list,
+        help_text='키워드 목록 (예: ["삼성전자", "AI"])',
     )
     embedding = serializers.ListField(
-        child=serializers.FloatField(), required=False, default=list
+        child=serializers.FloatField(), required=False, default=list,
+        help_text='기사 벡터 임베딩 (1536차원, 선택)',
     )
 
 
@@ -290,6 +317,20 @@ class ArticleCreateSerializer(serializers.Serializer):
 class ArticleLikeResponseSerializer(serializers.Serializer):
     """기사 좋아요 응답 시리얼라이저"""
 
-    article_id = serializers.IntegerField()
-    is_liked = serializers.BooleanField()
-    like_count = serializers.IntegerField()
+    article_id = serializers.IntegerField(help_text='기사 고유 ID')
+    is_liked = serializers.BooleanField(help_text='좋아요 상태 (true: 좋아요, false: 좋아요 취소)')
+    like_count = serializers.IntegerField(help_text='총 좋아요 수')
+
+
+# ============================================================
+# 읽기 시간 보고 시리얼라이저
+# ============================================================
+
+class ReadingTimeRequestSerializer(serializers.Serializer):
+    """읽기 시간 보고 요청 시리얼라이저"""
+
+    duration_seconds = serializers.IntegerField(
+        min_value=0,
+        max_value=3600,
+        help_text='읽기 시간 (초, 0~3600)',
+    )

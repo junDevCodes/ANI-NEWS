@@ -5,13 +5,14 @@ accounts 앱 뷰 모듈
 """
 
 import logging
+import time as _time
 from datetime import timedelta
 
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
@@ -54,10 +55,22 @@ LOCK_DURATION_MINUTES = 5
 @extend_schema_view(
     post=extend_schema(
         tags=['auth'],
-        summary='회원가입',
-        description='새로운 사용자를 등록합니다.',
+        summary='회원가입 (이메일 인증 1단계)',
+        description='새로운 사용자를 등록합니다. 인증 코드가 이메일로 발송됩니다.',
         request=RegisterSerializer,
         responses={201: UserResponseSerializer},
+        examples=[
+            OpenApiExample(
+                '회원가입 요청',
+                value={
+                    'email': 'user@example.com',
+                    'password': 'Test1234!',
+                    'password_confirm': 'Test1234!',
+                    'nickname': '뉴스러버',
+                },
+                request_only=True,
+            ),
+        ],
     )
 )
 class RegisterView(APIView):
@@ -227,8 +240,34 @@ class EmailVerifyView(APIView):
     post=extend_schema(
         tags=['auth'],
         summary='로그인',
-        description='이메일/비밀번호로 로그인하여 JWT 토큰을 발급합니다.',
+        description='이메일/비밀번호로 로그인하여 JWT 토큰(access + refresh)을 발급합니다. 5회 연속 실패 시 5분간 계정 잠금.',
         request=LoginSerializer,
+        examples=[
+            OpenApiExample(
+                '로그인 요청',
+                value={'email': 'user@example.com', 'password': 'Test1234!'},
+                request_only=True,
+            ),
+            OpenApiExample(
+                '로그인 성공 응답',
+                value={
+                    'success': True,
+                    'data': {
+                        'tokens': {
+                            'access': 'eyJhbGciOiJIUzI1NiIs...',
+                            'refresh': 'eyJhbGciOiJIUzI1NiIs...',
+                        },
+                        'user': {
+                            'id': 1,
+                            'email': 'user@example.com',
+                            'nickname': '뉴스러버',
+                            'role': 'user',
+                        },
+                    },
+                },
+                response_only=True,
+            ),
+        ],
     )
 )
 class LoginView(APIView):
@@ -446,8 +485,8 @@ class TokenRefreshView(APIView):
     ),
     patch=extend_schema(
         tags=['auth'],
-        summary='사용자 닉네임 수정',
-        description='현재 로그인한 사용자의 닉네임을 수정합니다.',
+        summary='사용자 프로필/설정 수정',
+        description='닉네임, AI 맞춤 지시사항, 응답 언어 등 사용자 설정을 수정합니다. 최소 1개 이상의 필드가 필요합니다.',
         request=UserUpdateSerializer,
         responses={200: UserResponseSerializer},
     ),
@@ -467,7 +506,7 @@ class UserProfileView(APIView):
         )
 
     def patch(self, request):
-        """닉네임 수정"""
+        """프로필/설정 수정 (닉네임, 맞춤 지시사항, 응답 언어)"""
         serializer = UserUpdateSerializer(
             data=request.data,
             context={'request': request},
@@ -478,15 +517,34 @@ class UserProfileView(APIView):
                 errors=_format_serializer_errors(serializer.errors)
             )
 
-        request.user.nickname = serializer.validated_data['nickname']
-        request.user.save(update_fields=['nickname'])
+        user = request.user
+        update_fields = []
+        validated = serializer.validated_data
 
-        logger.info(f"닉네임 수정 완료: {request.user.email}")
+        if 'nickname' in validated:
+            user.nickname = validated['nickname']
+            update_fields.append('nickname')
 
-        user_data = UserResponseSerializer(request.user).data
+        if 'custom_instructions' in validated:
+            user.custom_instructions = validated['custom_instructions']
+            update_fields.append('custom_instructions')
+
+        if 'response_language' in validated:
+            user.response_language = validated['response_language']
+            update_fields.append('response_language')
+
+        if update_fields:
+            user.save(update_fields=update_fields)
+
+        logger.info(
+            "프로필 수정 완료: %s (변경 필드: %s)",
+            user.email, ", ".join(update_fields),
+        )
+
+        user_data = UserResponseSerializer(user).data
         return success_response(
             data=user_data,
-            message="닉네임이 수정되었습니다.",
+            message="설정이 수정되었습니다.",
             request=request,
         )
 
@@ -586,6 +644,20 @@ class PasswordChangeView(APIView):
 GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token'
 
 
+def _is_google_admin_email(email: str) -> bool:
+    """Google OAuth 관리자 allowlist 이메일인지 확인한다."""
+    normalized_email = str(email or "").strip().lower()
+    if not normalized_email:
+        return False
+
+    raw_allowlist = getattr(settings, 'GOOGLE_ADMIN_EMAILS', [])
+    if isinstance(raw_allowlist, str):
+        allowlist = [item.strip().lower() for item in raw_allowlist.split(',') if item.strip()]
+    else:
+        allowlist = [str(item).strip().lower() for item in raw_allowlist if str(item).strip()]
+    return normalized_email in allowlist
+
+
 @extend_schema_view(
     post=extend_schema(
         tags=['auth'],
@@ -627,14 +699,16 @@ class GoogleOAuthView(APIView):
 
         email = google_user['email'].lower()
         name = google_user.get('name', email.split('@')[0])
+        should_be_admin = _is_google_admin_email(email)
+        default_role = User.Role.ADMIN if should_be_admin else User.Role.USER
 
-        # 기존 사용자 조회 또는 신규 생성 (role='user' 강제)
+        # 기존 사용자 조회 또는 신규 생성
         user, created = User.objects.get_or_create(
             email=email,
             defaults={
                 'username': email,
                 'nickname': name,
-                'role': 'user',
+                'role': default_role,
             },
         )
 
@@ -644,6 +718,10 @@ class GoogleOAuthView(APIView):
             user.save()
             logger.info(f"Google OAuth 신규 사용자 생성: {email}")
         else:
+            if should_be_admin and user.role != User.Role.ADMIN:
+                user.role = User.Role.ADMIN
+                user.save(update_fields=['role'])
+                logger.info(f"Google OAuth 관리자 자동 승격: {email}")
             logger.info(f"Google OAuth 기존 사용자 로그인: {email}")
 
         # JWT 토큰 발급
@@ -737,6 +815,17 @@ def _exchange_google_code(code):
         # 이메일 검증 확인
         if not payload.get('email_verified', False):
             logger.warning("Google ID Token 검증 실패: 이메일 미인증")
+            return None
+
+        # exp 만료 검증: 현재 시각 이전이면 만료된 토큰
+        if payload.get('exp', 0) < _time.time():
+            logger.warning("Google ID Token 검증 실패: 토큰 만료됨")
+            return None
+
+        # iss 발급자 검증: Google 공식 발급자만 허용
+        valid_issuers = ('accounts.google.com', 'https://accounts.google.com')
+        if payload.get('iss') not in valid_issuers:
+            logger.warning("Google ID Token 검증 실패: Issuer 불일치")
             return None
 
         return {

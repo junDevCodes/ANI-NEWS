@@ -16,6 +16,7 @@ load_dotenv()
 KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 KAFKA_TOPIC_NEWS = os.getenv("KAFKA_TOPIC_NEWS", "news")
 KAFKA_TOPIC_DLQ = os.getenv("KAFKA_TOPIC_DLQ", "news.dlq")
+KAFKA_TOPIC_HDFS_SYNC = os.getenv("KAFKA_TOPIC_HDFS_SYNC", "news.hdfs-sync")
 KAFKA_TOPIC_ENRICHED = os.getenv("KAFKA_TOPIC_ENRICHED", "news.enriched")
 KAFKA_TOPIC_QUALITY_ALERTS = os.getenv("KAFKA_TOPIC_QUALITY_ALERTS", "news.quality-alerts")
 
@@ -55,14 +56,15 @@ HDFS_USER = os.getenv("HDFS_USER", "hdfs")
 # ============================================================
 
 RSS_FEEDS = {
-    "IT_science": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNR1ptZHpWbUVnSnJieWdBUAE?hl=ko&gl=KR&ceid=KR:ko",
-    "economy": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNRGx6TVdZU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "society": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNRFp0Y2pJU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "life_culture": "https://news.google.com/rss/topics/CAAqIggKIhxDQkFTRHdvSkwyMHZNR3B6Y1RnU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "world": "https://news.google.com/rss/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRGx1YlY4U0FtdHlHZ0pMVWlnQVAB?hl=ko&gl=KR&ceid=KR:ko",
-    "politics": "https://news.google.com/rss/topics/CAAqIQgKIhtDQkFTRGdvSUwyMHZNRFZ4ZERJU0FtdHlLQUFQAQ?hl=ko&gl=KR&ceid=KR:ko",
-    "sports": "https://news.google.com/rss/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRFp1ZEdvU0FtdHlHZ0pMVWlnQVAB?hl=ko&gl=KR&ceid=KR:ko",
-    "entertainment": "https://news.google.com/rss/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNREpxYW5RU0FtdHlHZ0pMVWlnQVAB?hl=ko&gl=KR&ceid=KR:ko",
+    "top_stories": "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR%3Ako",
+    "IT_science": "https://news.google.com/rss/search?q=IT%20%EA%B3%BC%ED%95%99&hl=ko&gl=KR&ceid=KR%3Ako",
+    "economy": "https://news.google.com/rss/search?q=%EA%B2%BD%EC%A0%9C&hl=ko&gl=KR&ceid=KR%3Ako",
+    "society": "https://news.google.com/rss/search?q=%EC%82%AC%ED%9A%8C&hl=ko&gl=KR&ceid=KR%3Ako",
+    "life_culture": "https://news.google.com/rss/search?q=%EC%83%9D%ED%99%9C%20%EB%AC%B8%ED%99%94&hl=ko&gl=KR&ceid=KR%3Ako",
+    "world": "https://news.google.com/rss/search?q=%EC%84%B8%EA%B3%84&hl=ko&gl=KR&ceid=KR%3Ako",
+    "politics": "https://news.google.com/rss/search?q=%EC%A0%95%EC%B9%98&hl=ko&gl=KR&ceid=KR%3Ako",
+    "sports": "https://news.google.com/rss/search?q=%EC%8A%A4%ED%8F%AC%EC%B8%A0&hl=ko&gl=KR&ceid=KR%3Ako",
+    "entertainment": "https://news.google.com/rss/search?q=%EC%97%B0%EC%98%88&hl=ko&gl=KR&ceid=KR%3Ako",
 }
 
 # ============================================================
@@ -70,7 +72,10 @@ RSS_FEEDS = {
 # ============================================================
 
 # RSS 폴링 간격 (초)
-RSS_POLL_INTERVAL = int(os.getenv("RSS_POLL_INTERVAL", "300"))
+RSS_POLL_INTERVAL = int(os.getenv("RSS_POLL_INTERVAL", "3600"))
+
+# 수집 기사 최대 날짜 제한 (시간 단위, 기본 24시간)
+RSS_MAX_AGE_HOURS = int(os.getenv("RSS_MAX_AGE_HOURS", "24"))
 
 # HTTP 요청 타임아웃 (초)
 HTTP_TIMEOUT = int(os.getenv("HTTP_TIMEOUT", "10"))
@@ -86,12 +91,16 @@ HTTP_USER_AGENT = (
 )
 
 # ============================================================
-# OpenAI 설정
+# Embedding 설정 (GMS OpenAI-compatible endpoint)
 # ============================================================
 
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_EMBEDDING_MODEL = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
-OPENAI_EMBEDDING_DIMENSIONS = int(os.getenv("OPENAI_EMBEDDING_DIMENSIONS", "1536"))
+GMS_KEY = os.getenv("GMS_KEY", "")
+GMS_OPENAI_BASE_URL = os.getenv(
+    "GMS_OPENAI_BASE_URL",
+    "https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+)
+GMS_EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
+GMS_EMBEDDING_DIMENSIONS = int(os.getenv("GMS_EMBEDDING_DIMENSIONS", "1536"))
 
 # ============================================================
 # 모니터링 설정

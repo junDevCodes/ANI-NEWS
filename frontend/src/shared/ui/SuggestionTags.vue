@@ -4,6 +4,7 @@
  * 추천 검색어 태그 버튼 목록
  */
 import type { SuggestionTag } from '@/entities/search'
+import Icon from './Icon.vue'
 
 // ============================================
 // Props 정의
@@ -45,9 +46,7 @@ function handleTagClick(tag: SuggestionTag): void {
     <button v-for="tag in tags" :key="tag.id" type="button" :disabled="disabled"
       class="glass-pill px-5 py-2 rounded-full text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       @click="handleTagClick(tag)">
-      <span class="material-symbols-outlined text-[18px]" :class="tag.iconColor">
-        {{ tag.icon }}
-      </span>
+      <Icon :name="tag.icon" :class="['text-[18px]', tag.iconColor]" />
       {{ tag.label }}
     </button>
 

@@ -244,6 +244,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "chat", "description": "AI 챗봇 API"},
         {"name": "market", "description": "시장 정보 API"},
         {"name": "dashboard", "description": "대시보드 API"},
+        {"name": "admin-stats", "description": "관리자 통계 API"},
         {"name": "health", "description": "헬스체크 API"},
     ],
     "COMPONENT_SPLIT_REQUEST": True,
@@ -327,22 +328,45 @@ PASSWORD_HISTORY_COUNT = int(os.getenv("PASSWORD_HISTORY_COUNT", "5"))
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_ADMIN_EMAILS = [
+    email.strip().lower()
+    for email in os.getenv("GOOGLE_ADMIN_EMAILS", "").split(",")
+    if email.strip()
+]
 
 # ============================================================
-# LLM 제공자 설정 ("openai" 또는 "gemini")
+# Airflow API 설정
 # ============================================================
 
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openai")
+AIRFLOW_API_URL = os.getenv("AIRFLOW_API_URL", "http://airflow-webserver:8080")
+AIRFLOW_API_USERNAME = os.getenv("AIRFLOW_API_USERNAME", "admin")
+AIRFLOW_API_PASSWORD = os.getenv("AIRFLOW_API_PASSWORD", "admin")
+AIRFLOW_DAG_DAILY_REPORT_ID = os.getenv("AIRFLOW_DAG_DAILY_REPORT_ID", "daily_report_dag")
+AIRFLOW_DAG_REPORT_GENERATE_ID = os.getenv("AIRFLOW_DAG_REPORT_GENERATE_ID", "report_generate_dag")
+AIRFLOW_DAG_REPORT_MISSING_SCAN_ID = os.getenv(
+    "AIRFLOW_DAG_REPORT_MISSING_SCAN_ID",
+    "report_missing_scan_dag",
+)
+REPORT_MISSING_SCAN_DAYS = int(os.getenv("REPORT_MISSING_SCAN_DAYS", "30"))
+
+# ============================================================
+# LLM/Embedding 설정
+# ============================================================
+
 LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "20"))
 
-# OpenAI 설정
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-
-# Gemini 설정
+# Chatbot (Gemini only)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+
+# Embedding (GMS OpenAI-compatible endpoint)
+GMS_KEY = os.getenv("GMS_KEY", "")
+GMS_OPENAI_BASE_URL = os.getenv(
+    "GMS_OPENAI_BASE_URL",
+    "https://gms.ssafy.io/gmsapi/api.openai.com/v1",
+)
+GMS_EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
+GMS_EMBEDDING_DIMENSIONS = int(os.getenv("GMS_EMBEDDING_DIMENSIONS", "1536"))
 
 # ============================================================
 # Elasticsearch 설정

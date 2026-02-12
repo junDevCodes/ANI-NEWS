@@ -62,7 +62,9 @@ INDEX_SETTINGS = {
                 "format": "strict_date_optional_time||yyyy-MM-dd HH:mm:ss||yyyy-MM-dd||epoch_millis",
             },
             "category_id": {"type": "integer"},
+            "category_code": {"type": "keyword"},
             "category_name": {"type": "keyword"},
+            "category_label": {"type": "keyword"},
             "source_id": {"type": "integer"},
             "source_name": {"type": "keyword"},
             "keywords": {"type": "keyword"},
@@ -71,6 +73,12 @@ INDEX_SETTINGS = {
             "view_count": {"type": "integer"},
             "like_count": {"type": "integer"},
             "created_at": {"type": "date"},
+            "embedding": {
+                "type": "dense_vector",
+                "dims": 1536,
+                "index": True,
+                "similarity": "cosine",
+            },
         }
     },
 }

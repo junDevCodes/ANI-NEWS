@@ -3,7 +3,16 @@
  * ArticleHeroCard 컴포넌트
  * 대형 히어로 기사 카드 (피처드 뉴스)
  */
+import { ref } from 'vue';
 import type { ExploreArticle } from '@/entities/explore'
+import { Icon } from '@/shared/ui';
+import { getCategoryStyle } from '@/shared/lib/categoryStyle';
+
+const showImage = ref(true);
+
+function handleImageError() {
+  showImage.value = false;
+}
 
 // ============================================
 // Props 정의
@@ -59,7 +68,7 @@ defineEmits<{
           class="flex items-center gap-2 text-xs text-slate-400"
           :class="{ 'justify-end': reversed }"
         >
-          <span class="material-symbols-outlined text-xs">schedule</span>
+          <Icon name="schedule" class="text-xs" />
           <span>게시됨 {{ article.publishedAt }}</span>
         </div>
 
@@ -74,57 +83,56 @@ defineEmits<{
 
         <!-- 하단 메타 정보 -->
         <div
-          class="flex items-center pt-2"
-          :class="reversed ? 'justify-end gap-4' : 'justify-between'"
+          class="flex items-center pt-2 justify-between"
         >
           <!-- 역방향: 액션 먼저 -->
           <template v-if="reversed">
-            <div class="flex items-center gap-4 text-slate-400">
-              <span
-                class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
-                @click.stop="$emit('likeClick', article.id)"
-              >
-                favorite
-              </span>
-              <span class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors">
-                more_horiz
-              </span>
-            </div>
-            <div class="flex items-center gap-2">
+            <img
+              v-if="article.sourceLogoUrl"
+              :src="article.sourceLogoUrl"
+              alt="출처 로고"
+              class="w-5 h-5 rounded-full object-cover"
+              @error="($event.target as HTMLImageElement).style.display = 'none'"
+            />
+            <Icon v-else name="article" class="w-5 h-5 text-slate-400" />
+            <div class="flex items-center gap-2 justify-end">
+              <div class="flex items-center gap-4 text-slate-400">
+                <Icon
+                  name="favorite"
+                  class="text-xl hover:text-red-500 dark:hover:text-white transition-colors"
+                  :class="{ 'text-red-500': article.isLiked }"
+                  :filled="article.isLiked"
+                  @click.stop="$emit('likeClick', article.id)"
+                />
+              </div>
               <span class="text-xs font-semibold text-slate-500">
-                {{ article.sourceCount }} 출처
+                {{ article.likeCount }}
               </span>
-              <img
-                v-if="article.sourceLogoUrl"
-                :src="article.sourceLogoUrl"
-                alt="출처 로고"
-                class="w-5 h-5 rounded-full object-cover"
-              />
             </div>
           </template>
 
           <!-- 기본: 출처 먼저 -->
           <template v-else>
-            <div class="flex items-center gap-2">
-              <img
-                v-if="article.sourceLogoUrl"
-                :src="article.sourceLogoUrl"
-                alt="출처 로고"
-                class="w-5 h-5 rounded-full object-cover"
-              />
+            <img
+              v-if="article.sourceLogoUrl"
+              :src="article.sourceLogoUrl"
+              alt="출처 로고"
+              class="w-5 h-5 rounded-full object-cover"
+              @error="($event.target as HTMLImageElement).style.display = 'none'"
+            />
+            <Icon v-else name="article" class="w-5 h-5 text-slate-400" />
+            <div class="flex items-center gap-2 justify-end">
+              <div class="flex items-center gap-4 text-slate-400">
+                <Icon
+                  name="favorite"
+                  class="text-xl hover:text-red-500 dark:hover:text-white transition-colors"
+                  :class="{ 'text-red-500': article.isLiked }"
+                  :filled="article.isLiked"
+                  @click.stop="$emit('likeClick', article.id)"
+                />
+              </div>
               <span class="text-xs font-semibold text-slate-500">
-                {{ article.sourceCount }} 출처
-              </span>
-            </div>
-            <div class="flex items-center gap-4 text-slate-400">
-              <span
-                class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
-                @click.stop="$emit('likeClick', article.id)"
-              >
-                favorite
-              </span>
-              <span class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors">
-                more_horiz
+                {{ article.likeCount }}
               </span>
             </div>
           </template>
@@ -133,13 +141,33 @@ defineEmits<{
 
       <!-- 이미지 영역 -->
       <div
-        class="w-full md:w-[320px] h-[210px] rounded-2xl overflow-hidden shadow-sm"
+        class="w-full md:w-[320px] h-[210px] rounded-2xl overflow-hidden shadow-sm relative"
       >
         <img
+          v-if="article.imageUrl && showImage"
           :src="article.imageUrl"
           :alt="article.title"
           class="w-full h-full object-cover transition-opacity duration-300"
+          @error="handleImageError"
         />
+        <template v-else>
+          <!-- 그라디언트 + 아이콘 -->
+          <div
+            class="w-full h-full bg-gradient-to-br flex items-center justify-center"
+            :class="getCategoryStyle(article.category).gradient"
+          >
+            <Icon
+              :name="getCategoryStyle(article.category).icon"
+              class="text-6xl text-white/15"
+            />
+          </div>
+          <!-- 하단 스크림 + 타이틀 오버레이 -->
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-4">
+            <p class="text-white text-sm font-semibold leading-snug line-clamp-2">
+              {{ article.title }}
+            </p>
+          </div>
+        </template>
       </div>
     </div>
   </article>

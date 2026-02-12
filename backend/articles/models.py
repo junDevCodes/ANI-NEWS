@@ -5,9 +5,11 @@ from typing import List
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Avg, Case, Count, IntegerField, Prefetch, When
+from django.db.models import Avg, Case, Count, F, IntegerField, Prefetch, When
 from django.db.models.functions import TruncDate
 from django.utils import timezone
+
+from common.url_utils import canonicalize_url
 
 try:
     from pgvector.django import CosineDistance, VectorField
@@ -70,9 +72,17 @@ class Article(models.Model):
     write_date = models.DateTimeField("작성일시")
     content = models.TextField("본문")
     url = models.CharField("원문 URL", max_length=500, unique=True)
+    canonical_url = models.CharField(
+        "정규화 URL",
+        max_length=700,
+        unique=True,
+        null=True,
+        blank=True,
+    )
     image_url = models.CharField("이미지 URL", max_length=500, blank=True, default="")
     view_count = models.IntegerField("조회수", default=0)
     like_count = models.IntegerField("좋아요수", default=0)
+    ai_summary = models.TextField("AI 요약", null=True, blank=True, default=None)
     if VectorField:
         embedding = VectorField(dimensions=1536, null=True, blank=True)
     else:
@@ -90,6 +100,7 @@ class Article(models.Model):
             models.Index(fields=["category", "-write_date"], name="idx_article_category_date"),
             models.Index(fields=["-view_count"], name="idx_article_view_count"),
             models.Index(fields=["-like_count"], name="idx_article_like_count"),
+            models.Index(fields=["deleted_at"], name="idx_article_deleted_at"),
         ]
 
     def __str__(self):
@@ -107,25 +118,45 @@ class Article(models.Model):
         )
 
     @classmethod
-    def get_article_list(cls, category="?꾩껜", page=1, limit=10, sort_by="latest"):
+    def get_article_list(cls, category="", page=1, limit=10, sort_by="latest"):
+        """기사 목록을 카테고리/정렬 기준으로 조회한다.
+
+        Args:
+            category: 카테고리 코드 (빈 문자열이면 전체 조회)
+            page: 페이지 번호 (1-based)
+            limit: 페이지당 기사 수
+            sort_by: 정렬 기준 ('latest' | 'popular')
+        """
         offset = (page - 1) * limit
         queryset = cls._base_queryset()
-        if category != "?꾩껜":
-            queryset = queryset.filter(category__code=category)
+        if category:
+            if str(category).isdigit():
+                queryset = queryset.filter(category_id=int(category))
+            else:
+                queryset = queryset.filter(category__code=category)
         total_count = queryset.count()
         order_by = "-view_count" if sort_by == "popular" else "-write_date"
         return list(queryset.order_by(order_by)[offset : offset + limit]), total_count
 
     @classmethod
     def get_recommendation_article_list(
-        cls, user_id: int, category="?꾩껜", page=1, limit=10, algorithm="cosine"
+        cls, user_id: int, category="", page=1, limit=10, algorithm="cosine"
     ):
+        """추천 기사 목록을 조회한다.
+
+        Args:
+            user_id: 사용자 ID
+            category: 카테고리 코드 (빈 문자열이면 전체 조회)
+            page: 페이지 번호 (1-based)
+            limit: 페이지당 기사 수
+            algorithm: 추천 알고리즘 ('cosine' | 'keyword' | 'category' | 'random')
+        """
         offset = (page - 1) * limit
         liked_ids = UserArticleInteraction.objects.filter(
             user_id=user_id, interaction_type="like"
         ).values_list("article_id", flat=True)
         queryset = cls._base_queryset().exclude(id__in=liked_ids)
-        if category != "?꾩껜":
+        if category:
             queryset = queryset.filter(category__code=category)
         total_count = queryset.count()
 
@@ -263,6 +294,7 @@ class Article(models.Model):
             category=category_obj,
             content=content,
             url=url,
+            canonical_url=canonicalize_url(url) or url,
             embedding=embedding or None,
         )
         for kw_name in keywords or []:
@@ -274,6 +306,10 @@ class Article(models.Model):
 
     @classmethod
     def _sync_to_elasticsearch(cls, article, keywords: list):
+        """단건 기사를 ES에 동기화한다.
+
+        문서 구조는 sync_elasticsearch 관리 커맨드의 _article_to_es_doc()과 일치시킨다.
+        """
         try:
             from elasticsearch import Elasticsearch
 
@@ -284,12 +320,22 @@ class Article(models.Model):
                 document={
                     "id": article.id,
                     "title": article.title,
-                    "writer": article.writer,
-                    "write_date": article.write_date.isoformat(),
-                    "category": article.category.code if article.category else "",
-                    "content": article.content,
-                    "url": article.url,
+                    "summary": article.summary or "",
+                    "content": article.content or "",
+                    "writer": article.writer or "",
+                    "write_date": article.write_date.isoformat() if article.write_date else None,
+                    "category_id": article.category_id,
+                    "category_code": article.category.code if article.category else "",
+                    "category_name": article.category.name if article.category else "",
+                    "source_id": article.source_id,
+                    "source_name": article.source.name if article.source else "",
                     "keywords": keywords,
+                    "url": article.url,
+                    "image_url": article.image_url or "",
+                    "view_count": article.view_count,
+                    "like_count": article.like_count,
+                    "created_at": article.created_at.isoformat() if article.created_at else None,
+                    "embedding": list(article.embedding) if article.embedding else None,
                 },
             )
         except Exception:
@@ -344,6 +390,7 @@ class UserArticleInteraction(models.Model):
     article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="interactions")
     interaction_type = models.CharField("상호작용 유형", max_length=10, choices=INTERACTION_TYPES)
     interaction_date = models.DateTimeField("상호작용 시각", auto_now_add=True)
+    reading_duration_seconds = models.IntegerField("읽기 시간(초)", default=0)
     created_at = models.DateTimeField("생성시각", auto_now_add=True)
 
     class Meta:
@@ -368,6 +415,22 @@ class UserArticleInteraction(models.Model):
     @classmethod
     def delete_like(cls, user, article):
         cls.objects.filter(user=user, article=article, interaction_type="like").delete()
+
+    @classmethod
+    def update_reading_duration(cls, user, article, seconds: int):
+        """읽기 시간을 누적 업데이트한다.
+
+        1회 보고 최대 3600초(1시간) 제한 — 탭 방치 방지.
+        """
+        clamped = max(0, min(seconds, 3600))
+        if clamped == 0:
+            return
+        obj, _ = cls.objects.get_or_create(
+            user=user, article=article, interaction_type="read",
+        )
+        cls.objects.filter(id=obj.id).update(
+            reading_duration_seconds=F("reading_duration_seconds") + clamped,
+        )
 
     @classmethod
     def is_liked_by_user(cls, user, article) -> bool:

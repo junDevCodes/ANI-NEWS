@@ -21,6 +21,7 @@ export interface IconButtonProps {
   size?: "sm" | "md" | "lg";
   variant?: "ghost" | "solid" | "outline";
   disabled?: boolean;
+  ariaLabel?: string;
 }
 
 export interface AvatarProps {

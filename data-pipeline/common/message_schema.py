@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from typing import Any, Dict, List
 from urllib.parse import urlparse
 
+from common.category_mapping import normalize_category
+from common.url_utils import canonicalize_url
+
 
 class MessageValidationError(ValueError):
     """메시지 유효성 검증 실패 예외."""
@@ -27,6 +30,8 @@ class NormalizedMessage:
     author: str
     source_name: str
     category: str
+    category_label: str
+    canonical_url: str
     keywords: List[str]
 
     def to_dict(self) -> Dict[str, Any]:
@@ -40,6 +45,8 @@ class NormalizedMessage:
             "author": self.author,
             "source_name": self.source_name,
             "category": self.category,
+            "category_label": self.category_label,
+            "canonical_url": self.canonical_url,
             "keywords": self.keywords,
         }
 
@@ -63,6 +70,10 @@ def normalize_message(payload: Dict[str, Any]) -> Dict[str, Any]:
     image_url = _norm_text(payload.get("image_url"), max_len=500)
 
 
+    category_info = normalize_category(_norm_text(payload.get("category"), max_len=50))
+
+    canonical_url = canonicalize_url(link)
+
     normalized = NormalizedMessage(
         title=title,
         link=link,
@@ -72,7 +83,9 @@ def normalize_message(payload: Dict[str, Any]) -> Dict[str, Any]:
         published=_norm_date(payload.get("published")),
         author=_norm_text(payload.get("author"), max_len=255),
         source_name=_norm_text(payload.get("source_name"), max_len=255),
-        category=_norm_text(payload.get("category"), max_len=50),
+        category=_norm_text(category_info["code"], max_len=50),
+        category_label=_norm_text(category_info["label"], max_len=50),
+        canonical_url=_norm_text(canonical_url, max_len=700) or link,
         keywords=_normalize_keywords(payload.get("keywords")),
     )
     return normalized.to_dict()

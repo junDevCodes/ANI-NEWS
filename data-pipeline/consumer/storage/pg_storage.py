@@ -17,6 +17,8 @@ if _root not in sys.path:
     sys.path.insert(0, _root)
 
 from common.logger import get_logger
+from common.category_mapping import category_code_candidates, normalize_category
+from common.url_utils import canonicalize_url
 
 logger = get_logger("pg_storage")
 
@@ -54,7 +56,23 @@ class PostgreSQLStorage:
             write_date = self._parse_write_date(message.get("published"))
             summary = (message.get("summary") or "")[:500]
             content = (message.get("content") or summary)[:20000]
-            category_id = self._resolve_category_id(cursor, message.get("category", ""))
+            link = (message.get("link") or "")[:500]
+            canonical_url = (message.get("canonical_url") or "").strip()
+            if not canonical_url:
+                canonical_url = canonicalize_url(link) or link
+            message["canonical_url"] = canonical_url
+
+            # 카테고리 ID 해결 (없으면 others로 fallback)
+            raw_category = message.get("category", "").strip()
+            if not raw_category:
+                raw_category = "others"
+            
+            category_id = self._resolve_category_id(cursor, raw_category)
+
+            # 메시지 객체 업데이트 (ES 등 후속 저장소에서 사용 가능하도록)
+            message["category_id"] = category_id
+            message["category"] = raw_category # 원본 카테고리 전달
+
             source_id = self._resolve_source_id(
                 cursor,
                 source_name=message.get("source_name", ""),
@@ -73,14 +91,15 @@ class PostgreSQLStorage:
                         write_date,
                         content,
                         url,
+                        canonical_url,
                         image_url,
                         view_count,
                         like_count,
                         created_at,
                         updated_at
                     )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
-                ON CONFLICT (url) DO NOTHING
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW())
+                ON CONFLICT (canonical_url) DO NOTHING
                 RETURNING id;
                 """,
                 (
@@ -91,22 +110,42 @@ class PostgreSQLStorage:
                     (message.get("author") or "")[:255],
                     write_date,
                     content,
-                    (message.get("link") or "")[:500],
+                    link,
+                    canonical_url[:700],
                     (message.get("image_url") or "")[:500],
                 ),
             )
             result = cursor.fetchone()
             if not result:
-                # 중복 URL → 기존 article ID 조회 (ES/HDFS upsert용)
-                url = (message.get("link") or "")[:500]
+                # 중복 canonical URL → 기존 article ID 조회 (ES/HDFS upsert용)
                 cursor.execute(
-                    "SELECT id FROM mynews_article WHERE url = %s",
-                    (url,),
+                    "SELECT id FROM mynews_article WHERE canonical_url = %s",
+                    (canonical_url[:700],),
                 )
                 existing = cursor.fetchone()
                 if existing:
                     db_id = int(existing[0])
-                    logger.debug("중복 URL, 기존 ID 반환(id=%d): %s", db_id, url[:60])
+                    if category_id is not None or source_id is not None:
+                        cursor.execute(
+                            """
+                            UPDATE mynews_article
+                            SET
+                                category_id = COALESCE(category_id, %s),
+                                source_id = COALESCE(source_id, %s),
+                                url = COALESCE(NULLIF(%s, ''), url),
+                                image_url = COALESCE(NULLIF(%s, ''), image_url),
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (
+                                category_id,
+                                source_id,
+                                link,
+                                (message.get("image_url") or "")[:500],
+                                db_id,
+                            ),
+                        )
+                    logger.debug("중복 canonical URL, 기존 ID 반환(id=%d): %s", db_id, canonical_url[:60])
                     return db_id
                 return None
 
@@ -146,17 +185,57 @@ class PostgreSQLStorage:
             logger.warning("발행일 파싱 실패, 현재 시각으로 대체: %s", value)
             return datetime.now(timezone.utc)
 
+    def save_batch(self, messages: List[Dict[str, Any]]) -> List[Optional[int]]:
+        """메시지 리스트를 순차 저장하고 ID 목록을 반환한다.
+
+        배치 호출부와의 인터페이스 통일을 위해 제공한다.
+        """
+        return [self.save(message) for message in messages]
+
     def _resolve_category_id(self, cursor, category_code: str) -> Optional[int]:
-        if not category_code:
+        normalized = normalize_category(category_code)
+        canonical_code = (normalized.get("code") or "").strip()
+        canonical_label = (normalized.get("label") or canonical_code).strip()
+
+        candidates = category_code_candidates(category_code)
+        if not candidates:
             return None
 
-        cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (category_code,))
+        for candidate in candidates:
+            cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (candidate,))
+            row = cursor.fetchone()
+            if row:
+                return int(row[0])
+
+        if not canonical_code:
+            return None
+
+        # 카테고리 마스터가 비어 있는 환경에서도 적재가 끊기지 않도록 자동 생성한다.
+        code_value = canonical_code[:20]
+        name_value = (canonical_label or code_value)[:50]
+        cursor.execute(
+            """
+            INSERT INTO mynews_category (code, name, display_order, is_active, created_at)
+            VALUES (%s, %s, 999, TRUE, NOW())
+            ON CONFLICT (code) DO UPDATE
+            SET name = EXCLUDED.name
+            RETURNING id
+            """,
+            (code_value, name_value),
+        )
         row = cursor.fetchone()
-        return int(row[0]) if row else None
+        if row:
+            return int(row[0])
+
+        cursor.execute("SELECT id FROM mynews_category WHERE code = %s LIMIT 1", (code_value,))
+        row = cursor.fetchone()
+        if row:
+            return int(row[0])
+        return None
 
     def _resolve_source_id(self, cursor, source_name: str, link: str) -> Optional[int]:
         domain = self._extract_domain(link)
-        source_name = (source_name or "").strip()
+        source_name = self._normalize_source_name(source_name)
 
         if source_name:
             cursor.execute("SELECT id FROM mynews_source WHERE name = %s LIMIT 1", (source_name,))
@@ -165,7 +244,10 @@ class PostgreSQLStorage:
                 return int(row[0])
 
         if domain:
-            cursor.execute("SELECT id FROM mynews_source WHERE domain = %s LIMIT 1", (domain,))
+            cursor.execute(
+                "SELECT id FROM mynews_source WHERE REPLACE(LOWER(domain), 'www.', '') = %s LIMIT 1",
+                (domain,),
+            )
             row = cursor.fetchone()
             if row:
                 return int(row[0])
@@ -190,6 +272,14 @@ class PostgreSQLStorage:
         except Exception:
             if source_name:
                 cursor.execute("SELECT id FROM mynews_source WHERE name = %s LIMIT 1", (source_name,))
+                row = cursor.fetchone()
+                if row:
+                    return int(row[0])
+            if domain:
+                cursor.execute(
+                    "SELECT id FROM mynews_source WHERE REPLACE(LOWER(domain), 'www.', '') = %s LIMIT 1",
+                    (domain,),
+                )
                 row = cursor.fetchone()
                 if row:
                     return int(row[0])
@@ -252,10 +342,16 @@ class PostgreSQLStorage:
         if not link:
             return ""
         parsed = urlparse(link)
-        domain = parsed.netloc.lower().strip()
-        if domain.startswith("www."):
-            domain = domain[4:]
-        return domain
+        return self._normalize_domain(parsed.netloc)
+
+    def _normalize_source_name(self, source_name: str) -> str:
+        return (source_name or "").strip()
+
+    def _normalize_domain(self, domain: str) -> str:
+        normalized = (domain or "").lower().strip()
+        if normalized.startswith("www."):
+            normalized = normalized[4:]
+        return normalized
 
     def close(self):
         if self._conn and not self._conn.closed:

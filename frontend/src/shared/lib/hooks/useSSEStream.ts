@@ -44,13 +44,13 @@ export function useSSEStream() {
   /**
    * SSE 스트리밍 시작
    * @param url - 요청 URL
-   * @param body - POST body 객체
+   * @param body - POST body 객체 또는 FormData (멀티모달 전송 시)
    * @param callbacks - 이벤트 콜백
    * @param timeoutMs - 타임아웃 (기본 30초)
    */
   async function start(
     url: string,
-    body: Record<string, unknown>,
+    body: Record<string, unknown> | FormData,
     callbacks: SSECallbacks,
     timeoutMs: number = DEFAULT_TIMEOUT_MS,
   ): Promise<void> {
@@ -78,14 +78,20 @@ export function useSSEStream() {
         ? url
         : `${baseURL.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
 
+      // FormData일 때는 Content-Type 미설정 (브라우저가 boundary 자동 추가)
+      const isFormData = body instanceof FormData;
+      const headers: Record<string, string> = {
+        Accept: "application/json, text/event-stream, */*",
+        Authorization: `Bearer ${accessToken}`,
+      };
+      if (!isFormData) {
+        headers["Content-Type"] = "application/json";
+      }
+
       const response = await fetch(fullUrl, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream, */*",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(body),
+        headers,
+        body: isFormData ? body : JSON.stringify(body),
         signal: controller.signal,
       });
 

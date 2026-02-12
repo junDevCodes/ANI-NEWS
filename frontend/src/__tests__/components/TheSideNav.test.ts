@@ -1,91 +1,101 @@
-/**
- * TheSideNav 컴포넌트 테스트
- */
+﻿import { useAuthStore } from "@/entities/auth/model/authStore";
+import { useProfileStore } from "@/features/profile";
 import { TheSideNav } from "@/shared/ui";
-import { useAuthStore } from "@/entities/auth/model/store";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// vue-router 모킹
 const mockPush = vi.fn();
 vi.mock("vue-router", () => ({
   useRouter: () => ({
     push: mockPush,
+  }),
+  useRoute: () => ({
+    path: "/test-no-match",
   }),
 }));
 
 describe("TheSideNav", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    // 인증된 상태로 설정하여 모든 네비게이션 아이템(홈, 탐색, 히스토리)이 표시되도록 함
+    mockPush.mockClear();
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
+
     const authStore = useAuthStore();
     authStore.$patch({
       accessToken: "test-token",
-      user: {
-        id: 1,
-        email: "test@test.com",
-        username: "testuser",
-        createdAt: "2026-01-01",
+    });
+
+    const profileStore = useProfileStore();
+    profileStore.$patch({
+      profile: {
+        success: true,
+        data: {
+          id: 1,
+          email: "test@test.com",
+          nickname: "testuser",
+          role: "user" as const,
+          date_joined: "2026-01-01",
+        },
+        meta: {
+          request_id: "test-id",
+          timestamp: "2026-01-01",
+        },
+        message: "ok",
       },
     });
   });
 
-  describe("렌더링", () => {
-    it("데스크톱/모바일 네비게이션이 렌더링되어야 한다", () => {
-      const wrapper = mount(TheSideNav);
-      const navs = wrapper.findAll("nav");
-      expect(navs).toHaveLength(2);
-    });
-
-    it("데스크톱과 모바일 각각 3개씩, 총 6개의 네비게이션 버튼이 있어야 한다", () => {
-      const wrapper = mount(TheSideNav);
-      const buttons = wrapper.findAll("button");
-      expect(buttons).toHaveLength(6);
-    });
-
-    it("홈, 탐색, 히스토리 아이콘이 모두 표시되어야 한다", () => {
-      const wrapper = mount(TheSideNav);
-      const text = wrapper.text();
-      expect(text).toContain("home");
-      expect(text).toContain("explore");
-      expect(text).toContain("chat");
-    });
+  it("renders a single navigation container for current viewport", () => {
+    const wrapper = mount(TheSideNav);
+    expect(wrapper.findAll("nav")).toHaveLength(1);
   });
 
-  describe("스타일", () => {
-    it("데스크톱 nav는 fixed와 hidden/lg:flex 클래스를 가져야 한다", () => {
-      const wrapper = mount(TheSideNav);
-      const desktopNav = wrapper.findAll("nav")[0];
-      expect(desktopNav.classes()).toContain("fixed");
-      expect(desktopNav.classes()).toContain("hidden");
-      expect(desktopNav.classes()).toContain("lg:flex");
-    });
+  it("renders 4 buttons for authenticated user", () => {
+    const wrapper = mount(TheSideNav);
+    expect(wrapper.findAll("button")).toHaveLength(4);
   });
 
-  describe("활성 상태", () => {
-    it("기본 activeId는 home이어야 한다", () => {
-      const wrapper = mount(TheSideNav);
-      const desktopButtons = wrapper.findAll("nav")[0].findAll("button");
-      expect(desktopButtons[0].classes()).toContain("bg-slate-100");
-    });
+  it("contains home/explore/chat/analytics icons", () => {
+    const wrapper = mount(TheSideNav);
+    const text = wrapper.text();
 
-    it("activeId가 explore면 탐색 버튼이 활성화되어야 한다", () => {
-      const wrapper = mount(TheSideNav, {
-        props: { activeId: "explore" },
-      });
-      const desktopButtons = wrapper.findAll("nav")[0].findAll("button");
-      expect(desktopButtons[1].classes()).toContain("bg-slate-100");
-    });
+    expect(text).toContain("home");
+    expect(text).toContain("explore");
+    expect(text).toContain("chat");
+    expect(text).toContain("query_stats");
   });
 
-  describe("접근성", () => {
-    it("모든 버튼은 aria-label을 가져야 한다", () => {
-      const wrapper = mount(TheSideNav);
-      const desktopButtons = wrapper.findAll("nav")[0].findAll("button");
-      expect(desktopButtons[0].attributes("aria-label")).toBe("홈");
-      expect(desktopButtons[1].attributes("aria-label")).toBe("탐색");
-      expect(desktopButtons[2].attributes("aria-label")).toBe("채팅 기록");
+  it("사이드바의 기본값은 모든 버튼이 선택되지 않은 상태이다.", () => {
+    const wrapper = mount(TheSideNav);
+    const desktopButtons = wrapper.findAll("nav")[0].findAll("button");
+
+    for (let i = 0; i < desktopButtons.length; i++) {
+      expect(desktopButtons[i].classes()).not.toContain("bg-slate-100");
+    }
+  });
+
+  it("activates analytics item when activeId is analytics", () => {
+    const wrapper = mount(TheSideNav, {
+      props: { activeId: "analytics" },
     });
+    const desktopButtons = wrapper.findAll("nav")[0].findAll("button");
+
+    expect(desktopButtons[3].classes()).toContain("bg-slate-100");
+  });
+
+  it("navigates to analytics when analytics button is clicked", async () => {
+    const wrapper = mount(TheSideNav, {
+      props: { activeId: "analytics" },
+    });
+    const desktopButtons = wrapper.findAll("nav")[0].findAll("button");
+
+    await desktopButtons[3].trigger("click");
+
+    expect(mockPush).toHaveBeenCalledWith("/analytics");
   });
 });

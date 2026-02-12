@@ -265,7 +265,14 @@ class Command(BaseCommand):
         except Exception:
             pass
 
-        return {
+        embedding = None
+        try:
+            if article.embedding is not None:
+                embedding = [float(v) for v in list(article.embedding)]
+        except Exception:
+            embedding = None
+
+        doc = {
             "id": article.id,
             "title": article.title,
             "summary": article.summary or "",
@@ -275,7 +282,13 @@ class Command(BaseCommand):
                 article.write_date.isoformat() if article.write_date else None
             ),
             "category_id": article.category_id,
+            "category_code": (
+                article.category.code if article.category else ""
+            ),
             "category_name": (
+                article.category.code if article.category else ""
+            ),
+            "category_label": (
                 article.category.name if article.category else ""
             ),
             "source_id": article.source_id,
@@ -291,6 +304,11 @@ class Command(BaseCommand):
                 article.created_at.isoformat() if article.created_at else None
             ),
         }
+
+        if embedding is not None:
+            doc["embedding"] = embedding
+
+        return doc
 
     def _delete_orphans(self, es, index_name, dry_run):
         """PostgreSQL에 없는 ES 문서를 삭제한다."""

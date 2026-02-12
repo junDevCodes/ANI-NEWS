@@ -2,9 +2,10 @@
 
 매일 새벽 1시(KST)에 다음 작업을 순차 실행한다.
 1. 환경 점검
-2. Spark 일간 리포트 생성
-3. 리포트 생성 알림
-4. PostgreSQL -> Elasticsearch 동기화
+2. 플랫폼 통계 사전집계
+3. Spark 일간 리포트 생성
+4. 리포트 생성 알림
+5. PostgreSQL -> Elasticsearch 동기화
 """
 
 import os
@@ -25,7 +26,7 @@ except ImportError:
 
 LOCAL_TZ = pendulum.timezone("Asia/Seoul") if HAS_AIRFLOW else None
 
-BATCH_DIR = os.getenv("BATCH_DIR", "/opt/airflow/batch")
+BATCH_DIR = os.getenv("BATCH_DIR", "/opt/airflow/data-pipeline/batch")
 BACKEND_DIR = os.getenv("BACKEND_DIR", "/opt/airflow/backend")
 REPORT_OUTPUT_DIR = os.path.join(BATCH_DIR, "daily_reports")
 
@@ -41,8 +42,11 @@ DEFAULT_ARGS = {
 }
 
 REPORT_DATE_TEMPLATE = (
-    '{{ (execution_date.in_timezone("Asia/Seoul") '
-    '- macros.timedelta(days=1)).strftime("%Y-%m-%d") }}'
+    '{{ dag_run.conf.get("report_date") if dag_run and dag_run.conf and dag_run.conf.get("report_date") '
+    'else (execution_date.in_timezone("Asia/Seoul") - macros.timedelta(days=1)).strftime("%Y-%m-%d") }}'
+)
+USE_DB_OPTION_TEMPLATE = (
+    '{{ "--use-db" if (not dag_run) or (not dag_run.conf) or dag_run.conf.get("use_db", true) else "" }}'
 )
 
 
@@ -77,6 +81,19 @@ if HAS_AIRFLOW:
             ),
         )
 
+        aggregate_stats = BashOperator(
+            task_id="aggregate_platform_stats",
+            bash_command=(
+                f"cd {BACKEND_DIR} && "
+                'echo "플랫폼 통계 사전집계 시작" && '
+                "python manage.py aggregate_stats "
+                f"--date {REPORT_DATE_TEMPLATE} && "
+                'echo "플랫폼 통계 집계 완료"'
+            ),
+            retries=3,
+            retry_delay=timedelta(minutes=2),
+        )
+
         generate_report = BashOperator(
             task_id="generate_daily_report",
             bash_command=(
@@ -84,7 +101,9 @@ if HAS_AIRFLOW:
                 'echo "일간 리포트 생성 시작" && '
                 f"python {BATCH_DIR}/spark_daily_report.py "
                 f"--date {REPORT_DATE_TEMPLATE} "
-                f"--output-dir {REPORT_OUTPUT_DIR} && "
+                f"{USE_DB_OPTION_TEMPLATE} "
+                f"--output-dir {REPORT_OUTPUT_DIR} "
+                "--use-spark && "
                 'echo "일간 리포트 생성 완료"'
             ),
             retries=2,
@@ -114,7 +133,7 @@ if HAS_AIRFLOW:
             retry_delay=timedelta(minutes=1),
         )
 
-        check_env >> generate_report >> notify >> sync_es
+        check_env >> aggregate_stats >> generate_report >> notify >> sync_es
 
 
 if __name__ == "__main__":

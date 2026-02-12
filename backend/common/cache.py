@@ -30,6 +30,8 @@ TTL_MARKET_INDICES = 60 * 10    # 시장 지수: 10분
 TTL_TRENDING_STOCKS = 60 * 10   # 트렌딩 종목: 10분
 TTL_CATEGORIES = 60 * 60        # 카테고리: 1시간
 TTL_RECOMMENDATION = 60 * 30    # 추천: 30분
+TTL_ANALYTICS = 60 * 15         # 분석 통계: 15분
+TTL_EXPLORE_FEED = 60 * 3        # 탐색 피드: 3분 (캐시 적중률 우선)
 
 # 버전 키 TTL (24시간) — 모든 데이터 TTL보다 충분히 길어야 함
 _VERSION_TTL = 60 * 60 * 24
@@ -133,6 +135,18 @@ def recommendation_key(user_id: int, algorithm: str, category: str, page: int) -
     return _make_key("recommend", user_id, algorithm, category, page)
 
 
+def analytics_overview_key(user_id: int) -> str:
+    """분석 개요 캐시 키 (버전 포함)"""
+    v = _get_version("analytics")
+    return _make_key("analytics", f"v{v}", "overview", user_id)
+
+
+def explore_feed_key(user_id: int, tab: str, category: str, page: int, page_size: int) -> str:
+    """탐색 피드 캐시 키 (버전 포함)"""
+    v = _get_version("explore")
+    return _make_key("explore", f"v{v}", user_id, tab, category, page, page_size)
+
+
 # ============================================================
 # 캐시 조회/저장 헬퍼
 # ============================================================
@@ -212,3 +226,42 @@ def invalidate_market_caches():
     """
     new_version = _bump_version("market")
     logger.debug("시장 캐시 무효화 완료 (version=%d)", new_version)
+
+
+def invalidate_admin_stats_caches():
+    """
+    관리자 통계 캐시를 버전 증가로 무효화합니다.
+
+    aggregate_stats 커맨드 실행 후 호출하여 관리자 대시보드 캐시를
+    갱신합니다. 또한 직접 키 삭제도 수행합니다.
+    """
+    new_version = _bump_version("admin_stats")
+    logger.debug("관리자 통계 캐시 무효화 완료 (version=%d)", new_version)
+    # 직접 키 삭제 (TTL 내 잔존 방지)
+    for key in [
+        "ani:admin:overview",
+        "ani:admin:system",
+    ]:
+        cache_delete(key)
+
+
+def invalidate_analytics_caches():
+    """
+    분석 통계 캐시를 버전 증가로 무효화합니다.
+
+    버전 키 전략: 도메인 버전을 증가시켜 이전 버전의 캐시 키가
+    자연 만료되도록 합니다.
+    """
+    new_version = _bump_version("analytics")
+    logger.debug("분석 캐시 무효화 완료 (version=%d)", new_version)
+
+
+def invalidate_explore_caches():
+    """
+    탐색 피드 캐시를 버전 증가로 무효화합니다.
+
+    사용자 인터랙션(기사 읽기, 읽기 시간 기록) 발생 시 호출하여
+    개인화 가중치가 즉시 반영되도록 합니다.
+    """
+    new_version = _bump_version("explore")
+    logger.debug("탐색 피드 캐시 무효화 완료 (version=%d)", new_version)

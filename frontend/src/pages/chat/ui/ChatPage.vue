@@ -3,17 +3,30 @@
  * ChatPage 뷰
  * AI 채팅 전용 페이지 (세션 사이드바 + 메시지 목록 + 입력창)
  */
+import type { ChatSession } from "@/entities/chat";
+import { useChatStore } from "@/entities/chat/model/chatStore";
 import {
   useChatBootstrap,
   useChatMessaging,
   useChatSessions,
   useChatUI,
 } from "@/features/chat";
-import { TheHeader, TheSideNav } from "@/shared/ui";
+import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
 import { ChatInput } from "@/widgets/chat-input";
 import { ChatMessageList } from "@/widgets/chat-message-list";
 import { ChatSessionSidebar } from "@/widgets/chat-session-sidebar";
+import { onBeforeUnmount, onMounted, watch } from "vue";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import ChatEmptyState from "./ChatEmptyState.vue";
+
+interface Props {
+  id?: string;
+}
+
+const props = defineProps<Props>();
+const route = useRoute();
+const router = useRouter();
+const chatStore = useChatStore();
 
 // ============================================
 // 채팅 Composable
@@ -26,9 +39,7 @@ const {
   sessions,
   currentSessionId,
   isSessionsLoading,
-  handleSelectSession,
   handleDeleteSession,
-  handleNewChat,
 } = useChatSessions();
 
 const {
@@ -38,23 +49,137 @@ const {
   streamingReferences,
   isLoading,
   isStreaming,
+  pipelineStatus,
   error,
   hasMessages,
   isBusy,
   suggestionTags,
+  // 첨부파일
+  attachments,
+  handleAddFiles,
+  handleRemoveFile,
+  // 음성 인식
+  isSttSupported,
+  isListening,
+  handleToggleMic,
+  // 전송
   handleSend,
   handleTagClick,
 } = useChatMessaging();
 
 useChatBootstrap(); // Initialize bootstrap logic
 
-// ============================================
-// 헤더 핸들러
-// ============================================
+function parseSessionId(rawId: string | undefined): number | null {
+  if (!rawId) {
+    return null;
+  }
 
-function handleNotificationClick(): void {
-  // 알림 패널 (향후 구현)
+  const parsed = Number(rawId);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    return null;
+  }
+
+  return parsed;
 }
+
+async function syncSessionByRouteId(rawId: string | undefined): Promise<void> {
+  const sessionId = parseSessionId(rawId);
+  const bootstrapQuery =
+    typeof route.query.q === "string" ? route.query.q.trim() : "";
+
+  if (rawId && sessionId === null) {
+    await router.replace("/chat");
+    return;
+  }
+
+  if (sessionId === null) {
+    // 메인 검색어(q)로 부트스트랩 중이면 ChatBootstrap이 상태를 관리한다.
+    if (bootstrapQuery.length > 0) {
+      return;
+    }
+
+    if (chatStore.currentSessionId !== null || chatStore.messages.length > 0) {
+      chatStore.startNewChat();
+    }
+    return;
+  }
+
+  if (
+    chatStore.currentSessionId === sessionId &&
+    chatStore.messages.length > 0
+  ) {
+    return;
+  }
+
+  await chatStore.loadSession(sessionId);
+}
+
+async function handleSidebarSessionSelect(session: ChatSession): Promise<void> {
+  if (route.params.id === String(session.id)) {
+    closeMobileSidebar();
+    return;
+  }
+
+  await router.push(`/chat/${session.id}`);
+  closeMobileSidebar();
+}
+
+async function handleSidebarNewChat(): Promise<void> {
+  const hasRouteSessionId = typeof route.params.id === "string";
+  await router.push("/chat");
+
+  if (!hasRouteSessionId) {
+    chatStore.startNewChat();
+  }
+  closeMobileSidebar();
+}
+
+async function handleSidebarSessionDelete(session: ChatSession): Promise<void> {
+  const isDeletingOpenedSession =
+    route.params.id === String(session.id) &&
+    chatStore.currentSessionId === session.id;
+
+  await handleDeleteSession(session);
+
+  if (isDeletingOpenedSession) {
+    await router.replace("/chat");
+  }
+}
+
+onMounted(() => {
+  void syncSessionByRouteId(props.id);
+});
+
+// 응답 대기/스트리밍 중 페이지 이탈 방지
+onBeforeRouteLeave(() => {
+  if (chatStore.isStreaming || chatStore.isLoading) {
+    const confirmed = window.confirm(
+      "AI가 응답을 생성하고 있습니다. 나가면 응답이 중단될 수 있습니다.\n정말 나가시겠습니까?"
+    );
+    if (!confirmed) return false;
+  }
+});
+
+onBeforeUnmount(() => {
+  // 스트리밍 또는 로딩(스트리밍 직전) 중 페이지 이동 시 SSE 연결을 종료
+  // 백엔드는 연결 끊김을 감지하여 백그라운드에서 응답을 완성한다
+  if (chatStore.isStreaming || chatStore.isLoading) {
+    chatStore.abort();
+    // 재진입 시 syncSessionByRouteId가 loadSession()을 호출하도록
+    // stale 상태를 초기화한다 (백그라운드 완성된 응답을 DB에서 로드)
+    chatStore.streamingContent = "";
+    chatStore.streamingReferences = [];
+    chatStore.messages = [];
+  }
+});
+
+watch(
+  () => route.params.id,
+  (nextId) => {
+    const rawId = typeof nextId === "string" ? nextId : undefined;
+    void syncSessionByRouteId(rawId);
+  },
+);
 </script>
 
 <template>
@@ -62,19 +187,19 @@ function handleNotificationClick(): void {
     class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden"
   >
     <!-- 헤더 -->
-    <TheHeader @notification-click="handleNotificationClick" />
+    <TheHeader />
 
     <!-- 메인 영역 -->
-    <main class="flex-1 flex overflow-y-auto">
+    <main class="flex-1 flex overflow-y-auto lg:pl-20">
       <!-- 세션 사이드바 (데스크톱: 좌측 고정, 모바일: 드로어) -->
       <ChatSessionSidebar
         :sessions="sessions"
         :current-session-id="currentSessionId"
         :is-loading="isSessionsLoading"
         :is-open="isMobileSidebarOpen"
-        @select-session="handleSelectSession"
-        @new-chat="handleNewChat"
-        @delete-session="handleDeleteSession"
+        @select-session="handleSidebarSessionSelect"
+        @new-chat="handleSidebarNewChat"
+        @delete-session="handleSidebarSessionDelete"
         @close="closeMobileSidebar"
       />
 
@@ -90,11 +215,7 @@ function handleNotificationClick(): void {
             aria-label="대화 목록 열기"
             @click="toggleMobileSidebar"
           >
-            <span
-              class="material-symbols-outlined text-xl text-slate-600 dark:text-slate-400"
-            >
-              menu
-            </span>
+            <Icon name="menu" class="text-xl text-slate-600 dark:text-slate-400" />
           </button>
 
           <span class="text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -105,13 +226,12 @@ function handleNotificationClick(): void {
             type="button"
             class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             aria-label="새 대화 시작"
-            @click="handleNewChat"
+            @click="handleSidebarNewChat"
           >
-            <span
-              class="material-symbols-outlined text-xl text-slate-600 dark:text-slate-400"
-            >
-              edit_square
-            </span>
+            <Icon
+              name="edit_square"
+              class="text-xl text-slate-600 dark:text-slate-400"
+            />
           </button>
         </div>
 
@@ -120,7 +240,7 @@ function handleNotificationClick(): void {
           v-if="error"
           class="mx-4 mt-2 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-600 dark:text-red-400 flex items-center gap-2"
         >
-          <span class="material-symbols-outlined text-lg">error</span>
+          <Icon name="error" class="text-lg" />
           {{ error }}
         </div>
 
@@ -152,6 +272,8 @@ function handleNotificationClick(): void {
           :streaming-content="streamingContent"
           :streaming-references="streamingReferences"
           :is-streaming="isStreaming"
+          :is-loading="isLoading"
+          :pipeline-status="pipelineStatus"
         />
 
         <!-- 입력창 (하단 고정) -->
@@ -159,12 +281,18 @@ function handleNotificationClick(): void {
           v-model="inputMessage"
           :is-loading="isLoading"
           :disabled="isBusy"
+          :attachments="attachments"
+          :is-listening="isListening"
+          :is-stt-supported="isSttSupported"
           @submit="handleSend"
+          @add-files="handleAddFiles"
+          @remove-file="handleRemoveFile"
+          @toggle-mic="handleToggleMic"
         />
       </div>
     </main>
 
     <!-- 사이드 네비게이션 -->
-    <TheSideNav active-id="" />
+    <TheSideNav active-id="chat" />
   </div>
 </template>

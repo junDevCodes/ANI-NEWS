@@ -47,3 +47,75 @@ export interface ArticleDetail extends ArticleSummary {
   isLiked: boolean;
   relatedStocks?: any[]; // Will be updated to RelatedStock[] after resolving circular dep or moving types
 }
+
+// ============================================
+// AI Summary Structured Types
+// ============================================
+
+export interface AiSummaryKeyFact {
+  label: string;
+  value: string;
+  change: 'up' | 'down' | 'neutral';
+}
+
+export interface AiSummaryStructured {
+  headline: string;
+  summary: string;
+  key_facts: AiSummaryKeyFact[];
+  key_points: string[];
+}
+
+// ============================================
+// API Response Types (Backend Structure)
+// ============================================
+
+/**
+ * 뉴스 상세 API 응답 타입
+ * 백엔드 응답 구조를 그대로 정의 (snake_case)
+ */
+export interface ArticleDetailApiResponse {
+  success: boolean;
+  data: {
+    id: number;
+    type: string;
+    attributes: {
+      title: string;
+      summary: string;
+      writer: string;
+      write_date: string;
+      image_url: string;
+      view_count: number;
+      like_count: number;
+      is_liked: boolean;
+      content: string;
+      original_url: string;
+      ai_summary: string | null;
+    };
+    relationships: {
+      category: {
+        id: number;
+        code: string;
+        name: string;
+      };
+      source: {
+        id: number;
+        name: string;
+        domain: string;
+        logo_url: string;
+      };
+      keywords: Array<{
+        id: number;
+        name: string;
+      }>;
+      related_articles: Array<{
+        id: number;
+        title: string;
+        write_date: string;
+      }>;
+    };
+  };
+  meta: {
+    request_id: string;
+    timestamp: string;
+  };
+}

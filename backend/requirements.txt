@@ -8,11 +8,15 @@ psycopg2-binary==2.9.10
 pgvector==0.3.6
 elasticsearch==8.17.1
 openai==1.52.2
+httpx==0.27.2
 google-generativeai>=0.8.0
 tiktoken==0.8.0
+konlpy==0.6.0
 requests==2.32.3
 python-dotenv==1.0.1
 redis==5.2.1
+django-prometheus==2.3.1
 factory-boy==3.3.1
+Pillow>=10.0.0
 faker==30.8.2
 pytest-django==4.11.1

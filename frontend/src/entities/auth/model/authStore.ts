@@ -1,20 +1,18 @@
 import { normalizeAuthPayload } from "@/entities/auth/lib/mappers";
-import type { User } from "@/entities/user/model/types";
 import { apiClient, getApiErrorMessage } from "@/shared/api/client";
 import { logWarn } from "@/shared/lib/logger";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
+import { useProfileStore } from "@/features/profile";
 
 const ACCESS_TOKEN_KEY = "ani-access-token";
 const REFRESH_TOKEN_KEY = "ani-refresh-token";
-const USER_KEY = "ani-user";
 
 export const useAuthStore = defineStore("auth", () => {
   // ============================================
   // 상태
   // ============================================
 
-  const user = ref<User | null>(getStoredUser());
   const accessToken = ref<string | null>(
     localStorage.getItem(ACCESS_TOKEN_KEY),
   );
@@ -27,18 +25,21 @@ export const useAuthStore = defineStore("auth", () => {
   /** 로그인 모달 표시 여부 */
   const showLoginModal = ref(false);
 
+  // API 인터셉터에서 토큰 갱신 실패 시 reactive 상태를 동기화한다.
+  // (client.ts ↔ authStore 순환 의존 방지를 위해 커스텀 이벤트 사용)
+  if (typeof window !== "undefined") {
+    window.addEventListener("auth:token-expired", () => {
+      accessToken.value = null;
+      refreshToken.value = null;
+      error.value = null;
+    });
+  }
+
   // ============================================
   // Computed
   // ============================================
 
-  const isAuthenticated = computed(() => !!accessToken.value && !!user.value);
-  const displayName = computed(() => user.value?.username ?? "게스트");
-  const profileImageUrl = computed(() => user.value?.profileImageUrl ?? null);
-
-  /** 관리자 여부 */
-  const isAdmin = computed(() => user.value?.role === "admin");
-  /** 현재 사용자 역할 */
-  const userRole = computed(() => user.value?.role ?? null);
+  const isAuthenticated = computed(() => !!accessToken.value);
 
   // ============================================
   // 모달 제어
@@ -73,6 +74,14 @@ export const useAuthStore = defineStore("auth", () => {
       }
 
       _setAuth(normalized.data);
+
+      // 로그인 성공 후 프로필 데이터 로드
+      const profileStore = useProfileStore();
+      await profileStore.loadProfile();
+
+      // 로그인 성공 → 인증 상태 변경 이벤트 발행 (탐색 피드 갱신 등)
+      window.dispatchEvent(new CustomEvent("auth:state-changed"));
+
       closeLoginModal();
       return true;
     } catch (err) {
@@ -97,6 +106,8 @@ export const useAuthStore = defineStore("auth", () => {
       });
     } finally {
       clearAuth();
+      // 로그아웃 → 인증 상태 변경 이벤트 발행 (탐색 피드 갱신 등)
+      window.dispatchEvent(new CustomEvent("auth:state-changed"));
     }
   }
 
@@ -104,68 +115,30 @@ export const useAuthStore = defineStore("auth", () => {
   // 내부 헬퍼
   // ============================================
 
-  /** 인증 정보를 상태와 localStorage에 저장 */
-  function _setAuth(data: {
-    user: User;
-    accessToken: string;
-    refreshToken: string;
-  }) {
-    user.value = data.user;
+  /** 인증 정보를 상태와 localStorage에 저장 (토큰만 저장) */
+  function _setAuth(data: { accessToken: string; refreshToken: string }) {
     accessToken.value = data.accessToken;
     refreshToken.value = data.refreshToken;
     localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken);
     localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken);
-    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
   }
 
   /** 인증 정보 초기화 */
   function clearAuth(): void {
-    user.value = null;
     accessToken.value = null;
     refreshToken.value = null;
     error.value = null;
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-  }
-
-  /** localStorage에서 사용자 정보 복원 */
-  function getStoredUser(): User | null {
-    const stored = localStorage.getItem(USER_KEY);
-    if (!stored) {
-      return null;
-    }
-    try {
-      const parsed = JSON.parse(stored) as User;
-      if (
-        typeof parsed?.id === "number" &&
-        typeof parsed?.email === "string" &&
-        typeof parsed?.username === "string"
-      ) {
-        // role 없는 기존 캐시 호환: 기본값 'user'
-        if (!parsed.role) {
-          parsed.role = "user";
-        }
-        return parsed;
-      }
-      return null;
-    } catch {
-      return null;
-    }
   }
 
   return {
-    user,
     accessToken,
     refreshToken,
     isLoading,
     error,
     showLoginModal,
     isAuthenticated,
-    isAdmin,
-    userRole,
-    displayName,
-    profileImageUrl,
     openLoginModal,
     closeLoginModal,
     googleLogin,

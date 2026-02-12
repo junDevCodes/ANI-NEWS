@@ -30,6 +30,37 @@ class MessageSchemaTest(unittest.TestCase):
         )
         self.assertEqual(message["keywords"], ["AI", "반도체"])
 
+    def test_카테고리_정규화_증권_to_economy(self):
+        message = normalize_message(
+            {
+                "title": "제목",
+                "link": "https://example.com/news/2",
+                "category": "증권",
+            }
+        )
+        self.assertEqual(message["category"], "economy")
+        self.assertEqual(message["category_label"], "경제")
+
+    def test_카테고리_정규화_it_과학_alias(self):
+        message = normalize_message(
+            {
+                "title": "제목",
+                "link": "https://example.com/news/3",
+                "category": "IT·과학",
+            }
+        )
+        self.assertEqual(message["category"], "IT_science")
+        self.assertEqual(message["category_label"], "IT/과학")
+
+    def test_canonical_url_정규화(self):
+        message = normalize_message(
+            {
+                "title": "제목",
+                "link": "https://www.example.com/news/3/?utm_source=test&b=2&a=1#section",
+            }
+        )
+        self.assertEqual(message["canonical_url"], "https://example.com/news/3?a=1&b=2")
+
 
 if __name__ == "__main__":
     unittest.main()
