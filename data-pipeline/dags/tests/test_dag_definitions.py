@@ -216,7 +216,7 @@ class DagSourceCodeTest(unittest.TestCase):
 
     def test_daily_report_태스크_의존성(self):
         """태스크 순서가 정의되어 있다"""
-        self.assertIn("check_env >> generate_report >> notify >> sync_es", self.daily_src)
+        self.assertIn("check_env >> aggregate_stats >> generate_report >> notify >> sync_es", self.daily_src)
 
     def test_daily_report_catchup_비활성화(self):
         """catchup이 비활성화되어 있다"""
