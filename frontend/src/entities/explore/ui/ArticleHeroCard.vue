@@ -4,6 +4,7 @@
  * 대형 히어로 기사 카드 (피처드 뉴스)
  */
 import type { ExploreArticle } from '@/entities/explore'
+import { Icon } from '@/shared/ui';
 
 // ============================================
 // Props 정의
@@ -74,57 +75,50 @@ defineEmits<{
 
         <!-- 하단 메타 정보 -->
         <div
-          class="flex items-center pt-2"
-          :class="reversed ? 'justify-end gap-4' : 'justify-between'"
+          class="flex items-center pt-2 justify-between"
         >
           <!-- 역방향: 액션 먼저 -->
           <template v-if="reversed">
-            <div class="flex items-center gap-4 text-slate-400">
-              <span
-                class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
-                @click.stop="$emit('likeClick', article.id)"
-              >
-                favorite
-              </span>
-              <span class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors">
-                more_horiz
-              </span>
-            </div>
-            <div class="flex items-center gap-2">
+            <img
+              :src="article.sourceLogoUrl"
+              alt="출처 로고"
+              class="w-5 h-5 rounded-full object-cover"
+            />
+            <div class="flex items-center gap-2 justify-end">
+              <div class="flex items-center gap-4 text-slate-400">
+                <Icon
+                  name="favorite"
+                  class="text-xl hover:text-red-500 dark:hover:text-white transition-colors"
+                  :class="{ 'text-red-500': article.isLiked }"
+                  :filled="article.isLiked"
+                  @click.stop="$emit('likeClick', article.id)"
+                />
+              </div>
               <span class="text-xs font-semibold text-slate-500">
-                {{ article.sourceCount }} 출처
+                {{ article.likeCount }}
               </span>
-              <img
-                v-if="article.sourceLogoUrl"
-                :src="article.sourceLogoUrl"
-                alt="출처 로고"
-                class="w-5 h-5 rounded-full object-cover"
-              />
             </div>
           </template>
 
           <!-- 기본: 출처 먼저 -->
           <template v-else>
-            <div class="flex items-center gap-2">
-              <img
-                v-if="article.sourceLogoUrl"
-                :src="article.sourceLogoUrl"
-                alt="출처 로고"
-                class="w-5 h-5 rounded-full object-cover"
-              />
+            <img
+              :src="article.sourceLogoUrl"
+              alt="출처 로고"
+              class="w-5 h-5 rounded-full object-cover"
+            />
+            <div class="flex items-center gap-2 justify-end">
+              <div class="flex items-center gap-4 text-slate-400">
+                <Icon
+                  name="favorite"
+                  class="text-xl hover:text-red-500 dark:hover:text-white transition-colors"
+                  :class="{ 'text-red-500': article.isLiked }"
+                  :filled="article.isLiked"
+                  @click.stop="$emit('likeClick', article.id)"
+                />
+              </div>
               <span class="text-xs font-semibold text-slate-500">
-                {{ article.sourceCount }} 출처
-              </span>
-            </div>
-            <div class="flex items-center gap-4 text-slate-400">
-              <span
-                class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors"
-                @click.stop="$emit('likeClick', article.id)"
-              >
-                favorite
-              </span>
-              <span class="material-symbols-outlined text-xl hover:text-slate-900 dark:hover:text-white transition-colors">
-                more_horiz
+                {{ article.likeCount }}
               </span>
             </div>
           </template>

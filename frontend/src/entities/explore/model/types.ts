@@ -21,7 +21,8 @@ export interface ExploreArticle {
   summary?: string;
   imageUrl: string;
   sourceLogoUrl?: string;
-  sourceCount: number;
   publishedAt: string;
   category?: ArticleCategory;
+  isLiked: boolean;
+  likeCount: number;
 }

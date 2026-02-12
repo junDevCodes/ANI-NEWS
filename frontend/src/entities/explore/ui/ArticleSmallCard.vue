@@ -4,6 +4,7 @@
  * 소형 기사 카드 (glass-card 스타일)
  */
 import type { ExploreArticle } from '@/entities/explore'
+import { Icon } from '@/shared/ui';
 
 // ============================================
 // Props 정의
@@ -46,7 +47,14 @@ defineEmits<{
     </h3>
 
     <!-- 하단 메타 -->
-    <div class="mt-auto flex items-center justify-between">
+    <div class="mt-auto flex items-center justify-end gap-2">
+      <Icon
+        name="favorite"
+        class="text-lg text-slate-300 hover:text-red-400 transition-colors"
+        :class="{ 'text-red-500': article.isLiked }"
+        :filled="article.isLiked"
+        @click.stop="$emit('likeClick', article.id)"
+      />
       <div class="flex items-center gap-1.5">
         <img
           v-if="article.sourceLogoUrl"
@@ -55,15 +63,9 @@ defineEmits<{
           class="w-4 h-4 rounded-full"
         />
         <span class="text-[10px] text-slate-400">
-          {{ article.sourceCount }} 출처
+          {{ article.likeCount }}
         </span>
       </div>
-      <span
-        class="material-symbols-outlined text-lg text-slate-300 hover:text-red-400 transition-colors"
-        @click.stop="$emit('likeClick', article.id)"
-      >
-        favorite
-      </span>
     </div>
   </div>
 </template>

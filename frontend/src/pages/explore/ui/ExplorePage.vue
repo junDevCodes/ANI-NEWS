@@ -26,11 +26,12 @@ function handleNotificationClick(): void {
 
 function handleArticleClick(articleId: number): void {
   logInfo("기사 상세 이동 요청", { articleId });
+  router.push({ name: "News", params: { id: articleId } });
 }
 
 function handleLikeClick(articleId: number): void {
   logInfo("탐색 페이지 좋아요 토글 요청", { articleId });
-  router.push({ name: "News", params: { id: articleId } });
+  exploreStore.toggleLike(articleId);
 }
 
 function handleStockClick(symbol: string): void {
