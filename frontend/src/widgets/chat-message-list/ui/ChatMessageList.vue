@@ -81,52 +81,57 @@ defineExpose({ scrollToBottom });
 <template>
   <div
     ref="containerRef"
-    class="flex-1 overflow-y-auto px-4 py-6 space-y-6"
+    class="flex-1 overflow-y-auto py-6"
     role="list"
     aria-label="채팅 메시지"
   >
-    <ChatMessageBubble v-for="msg in messages" :key="msg.id" :message="msg" />
+    <!-- 중앙 정렬 컨테이너 — 입력창과 동일한 max-w-3xl -->
+    <div class="max-w-3xl mx-auto w-full px-5 sm:px-8 space-y-5">
+      <ChatMessageBubble v-for="msg in messages" :key="msg.id" :message="msg" />
 
-    <div
-      v-if="showPendingBubble"
-      class="flex gap-3 max-w-full justify-start"
-      role="status"
-      aria-live="polite"
-    >
+      <!-- 로딩 대기 버블 -->
       <div
-        class="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-1"
+        v-if="showPendingBubble"
+        class="flex gap-3 justify-start"
+        role="status"
+        aria-live="polite"
       >
-        <Icon name="smart_toy" class="text-lg text-primary" />
-      </div>
+        <div
+          class="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-0.5"
+        >
+          <Icon name="smart_toy" class="text-lg text-primary" />
+        </div>
 
-      <div class="max-w-[75%] min-w-[220px]">
-        <div class="glass-card rounded-2xl rounded-bl-md px-4 py-3">
-          <p class="text-sm text-slate-600 dark:text-slate-300">
-            {{ waitingText }}
-          </p>
-          <div class="mt-2 flex items-center gap-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-primary/80 animate-pulse" />
-            <span
-              class="w-1.5 h-1.5 rounded-full bg-primary/80 animate-pulse [animation-delay:150ms]"
-            />
-            <span
-              class="w-1.5 h-1.5 rounded-full bg-primary/80 animate-pulse [animation-delay:300ms]"
-            />
+        <div class="min-w-[200px] max-w-[85%]">
+          <div class="glass-card rounded-2xl rounded-bl-md px-5 py-3.5">
+            <p class="text-sm text-slate-600 dark:text-slate-300">
+              {{ waitingText }}
+            </p>
+            <div class="mt-2.5 flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-primary/80 animate-pulse" />
+              <span
+                class="w-1.5 h-1.5 rounded-full bg-primary/80 animate-pulse [animation-delay:150ms]"
+              />
+              <span
+                class="w-1.5 h-1.5 rounded-full bg-primary/80 animate-pulse [animation-delay:300ms]"
+              />
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <ChatMessageBubble
-      v-if="isStreaming && streamingContent"
-      :message="{
-        id: 'streaming',
-        role: 'assistant',
-        content: streamingContent,
-        timestamp: new Date().toISOString(),
-      }"
-      :is-streaming="true"
-      :references="streamingReferences"
-    />
+      <!-- 스트리밍 중 메시지 -->
+      <ChatMessageBubble
+        v-if="isStreaming && streamingContent"
+        :message="{
+          id: 'streaming',
+          role: 'assistant',
+          content: streamingContent,
+          timestamp: new Date().toISOString(),
+        }"
+        :is-streaming="true"
+        :references="streamingReferences"
+      />
+    </div>
   </div>
 </template>

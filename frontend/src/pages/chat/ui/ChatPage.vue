@@ -15,7 +15,7 @@ import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
 import { ChatInput } from "@/widgets/chat-input";
 import { ChatMessageList } from "@/widgets/chat-message-list";
 import { ChatSessionSidebar } from "@/widgets/chat-session-sidebar";
-import { onMounted, watch } from "vue";
+import { onBeforeUnmount, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ChatEmptyState from "./ChatEmptyState.vue";
 
@@ -54,6 +54,15 @@ const {
   hasMessages,
   isBusy,
   suggestionTags,
+  // 첨부파일
+  attachments,
+  handleAddFiles,
+  handleRemoveFile,
+  // 음성 인식
+  isSttSupported,
+  isListening,
+  handleToggleMic,
+  // 전송
   handleSend,
   handleTagClick,
 } = useChatMessaging();
@@ -75,6 +84,8 @@ function parseSessionId(rawId: string | undefined): number | null {
 
 async function syncSessionByRouteId(rawId: string | undefined): Promise<void> {
   const sessionId = parseSessionId(rawId);
+  const bootstrapQuery =
+    typeof route.query.q === "string" ? route.query.q.trim() : "";
 
   if (rawId && sessionId === null) {
     await router.replace("/chat");
@@ -82,6 +93,11 @@ async function syncSessionByRouteId(rawId: string | undefined): Promise<void> {
   }
 
   if (sessionId === null) {
+    // 메인 검색어(q)로 부트스트랩 중이면 ChatBootstrap이 상태를 관리한다.
+    if (bootstrapQuery.length > 0) {
+      return;
+    }
+
     if (chatStore.currentSessionId !== null || chatStore.messages.length > 0) {
       chatStore.startNewChat();
     }
@@ -139,6 +155,19 @@ function handleNotificationClick(): void {
 }
 onMounted(() => {
   void syncSessionByRouteId(props.id);
+});
+
+onBeforeUnmount(() => {
+  // 스트리밍 중 페이지 이동 시 SSE 연결을 명시적으로 종료
+  // 백엔드는 연결 끊김을 감지하여 백그라운드에서 응답을 완성한다
+  if (chatStore.isStreaming) {
+    chatStore.abort();
+    // 재진입 시 syncSessionByRouteId가 loadSession()을 호출하도록
+    // stale 상태를 초기화한다 (백그라운드 완성된 응답을 DB에서 로드)
+    chatStore.streamingContent = "";
+    chatStore.streamingReferences = [];
+    chatStore.messages = [];
+  }
 });
 
 watch(
@@ -249,7 +278,13 @@ watch(
           v-model="inputMessage"
           :is-loading="isLoading"
           :disabled="isBusy"
+          :attachments="attachments"
+          :is-listening="isListening"
+          :is-stt-supported="isSttSupported"
           @submit="handleSend"
+          @add-files="handleAddFiles"
+          @remove-file="handleRemoveFile"
+          @toggle-mic="handleToggleMic"
         />
       </div>
     </main>

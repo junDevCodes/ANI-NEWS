@@ -30,6 +30,15 @@ interface RawSession {
   messages?: RawMessage[];
 }
 
+interface RawAttachment {
+  name?: string;
+  mime_type?: string;
+  mimeType?: string;
+  size?: number;
+  thumbnail_base64?: string;
+  thumbnailBase64?: string;
+}
+
 interface RawMessage {
   id?: string | number;
   role: "user" | "assistant";
@@ -39,6 +48,7 @@ interface RawMessage {
   createdAt?: string;
   referenced_articles?: RawReference[];
   referencedArticles?: RawReference[];
+  attachments?: RawAttachment[];
 }
 
 interface RawReference {
@@ -74,6 +84,14 @@ function normalizeSession(raw: RawSession): ChatSession {
 /** 메시지 정규화 */
 function normalizeMessage(raw: RawMessage): ChatMessage {
   const articles = raw.referenced_articles ?? raw.referencedArticles ?? [];
+  // 첨부파일 snake_case → camelCase 정규화
+  const attachments = (raw.attachments ?? []).map((a) => ({
+    name: a.name ?? "",
+    mimeType: a.mime_type ?? a.mimeType ?? "",
+    size: a.size ?? 0,
+    thumbnailBase64: a.thumbnail_base64 ?? a.thumbnailBase64,
+  }));
+
   return {
     id: String(
       raw.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -105,6 +123,7 @@ function normalizeMessage(raw: RawMessage): ChatMessage {
       viewCount: a.view_count ?? a.viewCount ?? 0,
       likeCount: a.like_count ?? a.likeCount ?? 0,
     })),
+    attachments: attachments.length > 0 ? attachments : undefined,
   };
 }
 
