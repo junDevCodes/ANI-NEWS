@@ -90,6 +90,7 @@ class Article(models.Model):
             models.Index(fields=["category", "-write_date"], name="idx_article_category_date"),
             models.Index(fields=["-view_count"], name="idx_article_view_count"),
             models.Index(fields=["-like_count"], name="idx_article_like_count"),
+            models.Index(fields=["deleted_at"], name="idx_article_deleted_at"),
         ]
 
     def __str__(self):
@@ -107,10 +108,18 @@ class Article(models.Model):
         )
 
     @classmethod
-    def get_article_list(cls, category="?꾩껜", page=1, limit=10, sort_by="latest"):
+    def get_article_list(cls, category="", page=1, limit=10, sort_by="latest"):
+        """기사 목록을 카테고리/정렬 기준으로 조회한다.
+
+        Args:
+            category: 카테고리 코드 (빈 문자열이면 전체 조회)
+            page: 페이지 번호 (1-based)
+            limit: 페이지당 기사 수
+            sort_by: 정렬 기준 ('latest' | 'popular')
+        """
         offset = (page - 1) * limit
         queryset = cls._base_queryset()
-        if category != "?꾩껜":
+        if category:
             queryset = queryset.filter(category__code=category)
         total_count = queryset.count()
         order_by = "-view_count" if sort_by == "popular" else "-write_date"
@@ -118,14 +127,23 @@ class Article(models.Model):
 
     @classmethod
     def get_recommendation_article_list(
-        cls, user_id: int, category="?꾩껜", page=1, limit=10, algorithm="cosine"
+        cls, user_id: int, category="", page=1, limit=10, algorithm="cosine"
     ):
+        """추천 기사 목록을 조회한다.
+
+        Args:
+            user_id: 사용자 ID
+            category: 카테고리 코드 (빈 문자열이면 전체 조회)
+            page: 페이지 번호 (1-based)
+            limit: 페이지당 기사 수
+            algorithm: 추천 알고리즘 ('cosine' | 'keyword' | 'category' | 'random')
+        """
         offset = (page - 1) * limit
         liked_ids = UserArticleInteraction.objects.filter(
             user_id=user_id, interaction_type="like"
         ).values_list("article_id", flat=True)
         queryset = cls._base_queryset().exclude(id__in=liked_ids)
-        if category != "?꾩껜":
+        if category:
             queryset = queryset.filter(category__code=category)
         total_count = queryset.count()
 
@@ -274,6 +292,10 @@ class Article(models.Model):
 
     @classmethod
     def _sync_to_elasticsearch(cls, article, keywords: list):
+        """단건 기사를 ES에 동기화한다.
+
+        문서 구조는 sync_elasticsearch 관리 커맨드의 _article_to_es_doc()과 일치시킨다.
+        """
         try:
             from elasticsearch import Elasticsearch
 
@@ -284,12 +306,22 @@ class Article(models.Model):
                 document={
                     "id": article.id,
                     "title": article.title,
-                    "writer": article.writer,
-                    "write_date": article.write_date.isoformat(),
-                    "category": article.category.code if article.category else "",
-                    "content": article.content,
-                    "url": article.url,
+                    "summary": article.summary or "",
+                    "content": article.content or "",
+                    "writer": article.writer or "",
+                    "write_date": article.write_date.isoformat() if article.write_date else None,
+                    "category_id": article.category_id,
+                    "category_code": article.category.code if article.category else "",
+                    "category_name": article.category.name if article.category else "",
+                    "source_id": article.source_id,
+                    "source_name": article.source.name if article.source else "",
                     "keywords": keywords,
+                    "url": article.url,
+                    "image_url": article.image_url or "",
+                    "view_count": article.view_count,
+                    "like_count": article.like_count,
+                    "created_at": article.created_at.isoformat() if article.created_at else None,
+                    "embedding": list(article.embedding) if article.embedding else None,
                 },
             )
         except Exception:
