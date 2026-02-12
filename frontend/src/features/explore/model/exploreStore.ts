@@ -1,24 +1,14 @@
+import { toggleArticleLike } from "@/entities/article/api/articleApi";
+import type { ExploreArticle, ExploreTab, WeatherInfo } from "@/entities/explore";
+import type { MarketIndex, RelatedStock } from "@/entities/market";
 import {
   fetchMarketIndices,
   fetchTrendingStocks as fetchTrendingStocksApi,
 } from "@/entities/market/api/marketApi";
-import { normalizeExploreArticles } from "@/features/explore/lib/mappers";
-import { apiClient } from "@/shared/api/client";
 import { logWarn } from "@/shared/lib/logger";
 import { getApiErrorMessage } from "@/shared/lib/normalization";
-import type {
-  ExploreArticle,
-  ExploreTab,
-  WeatherInfo,
-} from "@/entities/explore";
-import {
-  MarketIndex,
-  RelatedStock,
-} from "@/entities/market";
-
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { toggleArticleLike } from "@/entities/article/api/articleApi";
 
 export const EXPLORE_TABS: ExploreTab[] = [
   { id: "recommended", label: "추천" },
@@ -76,8 +66,6 @@ export const useExploreStore = defineStore("explore", () => {
   const weather = ref<WeatherInfo | null>(null);
   const marketIndices = ref<MarketIndex[]>([]);
   const trendingStocks = ref<RelatedStock[]>([]);
-  const isLoading = ref(false);
-  const error = ref<string | null>(null);
 
   const heroArticle = computed(() => articles.value[0] ?? null);
   const smallArticles = computed(() => articles.value.slice(1, 4));
@@ -90,34 +78,10 @@ export const useExploreStore = defineStore("explore", () => {
 
   function setActiveTab(tabId: string): void {
     activeTabId.value = tabId;
-    void fetchArticles();
   }
 
-  async function fetchArticles(): Promise<void> {
-    isLoading.value = true;
-    error.value = null;
-
-    try {
-      const response = await apiClient.get("/articles/", {
-        params: {
-          sort: activeTabId.value === "top" ? "popular" : "latest",
-          page_size: 12,
-        },
-      });
-      const normalized = normalizeExploreArticles(response.data);
-      articles.value = normalized.length > 0 ? normalized : FALLBACK_ARTICLES;
-      if (normalized.length === 0) {
-        logWarn("기사 응답이 비어 있어 대체 데이터를 사용합니다.");
-      }
-    } catch (err) {
-      error.value = getApiErrorMessage(err);
-      articles.value = FALLBACK_ARTICLES;
-      logWarn("기사 API 호출이 실패하여 대체 데이터를 사용합니다.", {
-        reason: error.value,
-      });
-    } finally {
-      isLoading.value = false;
-    }
+  function setArticles(nextArticles: ExploreArticle[]): void {
+    articles.value = nextArticles.length > 0 ? nextArticles : FALLBACK_ARTICLES;
   }
 
   async function fetchWeather(): Promise<void> {
@@ -157,12 +121,7 @@ export const useExploreStore = defineStore("explore", () => {
   }
 
   async function initializeExplore(): Promise<void> {
-    await Promise.all([
-      fetchArticles(),
-      fetchWeather(),
-      fetchMarketData(),
-      fetchTrendingStocks(),
-    ]);
+    await Promise.all([fetchWeather(), fetchMarketData(), fetchTrendingStocks()]);
   }
 
   async function toggleLike(articleId: number): Promise<void> {
@@ -170,15 +129,12 @@ export const useExploreStore = defineStore("explore", () => {
     if (!article) {
       return;
     }
+
     const currentLiked = article.isLiked;
     article.likeCount += currentLiked ? -1 : 1;
 
-    console.log(article.likeCount)
-    
     try {
-      if (article) {
-        article.isLiked = !article.isLiked;
-      }
+      article.isLiked = !article.isLiked;
       await toggleArticleLike(articleId, currentLiked);
     } catch (err) {
       article.isLiked = currentLiked;
@@ -196,14 +152,12 @@ export const useExploreStore = defineStore("explore", () => {
     weather,
     marketIndices,
     trendingStocks,
-    isLoading,
-    error,
     heroArticle,
     smallArticles,
     secondaryArticles,
     activeTab,
     setActiveTab,
-    fetchArticles,
+    setArticles,
     fetchWeather,
     fetchMarketData,
     fetchTrendingStocks,

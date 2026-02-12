@@ -7,14 +7,27 @@ import {
   WeatherWidget,
 } from "@/entities/explore";
 import { useExploreStore } from "@/features/explore/model/exploreStore";
+import { useNewsListQuery } from "@/features/explore/model/useNewsListQuery";
 import { logInfo } from "@/shared/lib/logger";
 import { TheHeader, TheSideNav } from "@/shared/ui";
-import { onMounted } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
 
 const exploreStore = useExploreStore();
+const newsListQuery = useNewsListQuery();
+const isNewsLoading = computed(
+  () => newsListQuery.isPending.value && !newsListQuery.data.value,
+);
 
 const router = useRouter();
+
+watch(
+  () => newsListQuery.articles.value,
+  (nextArticles) => {
+    exploreStore.setArticles(nextArticles);
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   void exploreStore.initializeExplore();
@@ -47,7 +60,7 @@ function handleStockClick(symbol: string): void {
 
     <main class="flex-1 overflow-y-auto">
       <div
-        v-if="exploreStore.isLoading"
+        v-if="isNewsLoading"
         class="max-w-[1400px] mx-auto px-6 lg:px-10 py-6 flex items-center justify-center min-h-[60vh]"
       >
         <div class="flex flex-col items-center gap-4">

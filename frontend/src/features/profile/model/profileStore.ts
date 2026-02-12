@@ -1,47 +1,29 @@
-/**
- * 프로필 상태 관리 스토어
- */
+import {
+  userProfileQueryOptions,
+  userQueryKeys,
+} from "@/entities/user/api/userQueries";
+import { fetchUserProfile, updateUserProfile } from "@/entities/user/api/userApi";
+import { queryClient } from "@/shared/api/queryClient";
+import { getApiErrorMessage } from "@/shared/api/client";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { ProfileResponse } from "./types";
-import {
-  fetchUserProfile,
-  updateUserProfile,
-} from "@/entities/user/api/userApi";
-import { getApiErrorMessage } from "@/shared/api/client";
 
 export const useProfileStore = defineStore("profile", () => {
-  // ============================================
-  // State
-  // ============================================
-
   const profile = ref<ProfileResponse | null>(null);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
 
-  // ============================================
-  // Computed
-  // ============================================
-
-  /** 사용자 닉네임 */
   const displayName = computed(() => profile.value?.data?.nickname ?? null);
-
-  /** 프로필 이미지 URL (현재는 null, 추후 구현 가능) */
   const profileImageUrl = computed(() => null);
+  const isAdmin = computed(() => profile.value?.data?.role === "admin");
 
-  // ============================================
-  // Actions
-  // ============================================
-
-  /**
-   * 프로필 데이터 로드
-   */
   async function loadProfile(): Promise<void> {
     isLoading.value = true;
     error.value = null;
 
     try {
-      const data = await fetchUserProfile();
+      const data = await queryClient.fetchQuery(userProfileQueryOptions());
       profile.value = data;
     } catch (err) {
       error.value = getApiErrorMessage(err);
@@ -51,15 +33,14 @@ export const useProfileStore = defineStore("profile", () => {
     }
   }
 
-  /**
-   * 닉네임 업데이트
-   */
   async function updateNickname(newNickname: string): Promise<void> {
-    if (!profile.value) return;
+    if (!profile.value) {
+      return;
+    }
 
     const trimmed = newNickname.trim();
     if (!trimmed) {
-      error.value = "닉네임을 입력해주세요.";
+      error.value = "�г����� �Է����ּ���.";
       return;
     }
 
@@ -68,6 +49,7 @@ export const useProfileStore = defineStore("profile", () => {
 
     try {
       profile.value = await updateUserProfile({ nickname: trimmed });
+      queryClient.setQueryData(userQueryKeys.profile(), profile.value);
     } catch (err) {
       error.value = getApiErrorMessage(err);
     } finally {
@@ -75,12 +57,6 @@ export const useProfileStore = defineStore("profile", () => {
     }
   }
 
-  /** 관리자 여부 */
-  const isAdmin = computed(() => profile.value?.data?.role === "admin");
-
-  /**
-   * 스토어 초기화
-   */
   function reset(): void {
     profile.value = null;
     isLoading.value = false;
@@ -88,18 +64,13 @@ export const useProfileStore = defineStore("profile", () => {
   }
 
   return {
-    // State
-    data: profile.value,
-    isLoading,
-    error,
-
-    // Computed
+    data: profile,
     profile,
     displayName,
     profileImageUrl,
     isAdmin,
-
-    // Actions
+    isLoading,
+    error,
     loadProfile,
     updateNickname,
     reset,
