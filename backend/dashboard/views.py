@@ -8,7 +8,10 @@ dashboard 앱 뷰 모듈
 import logging
 from datetime import datetime
 
+import requests
+from django.conf import settings
 from drf_spectacular.utils import extend_schema, extend_schema_view
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -22,6 +25,8 @@ from common.permissions import IsAdminRole
 from common.response import error_response, success_response
 from dashboard.models import DailyReportSnapshot
 from dashboard.serializers import (
+    AdminDailyReportGenerateRequestSerializer,
+    AdminDailyReportGenerateResponseSerializer,
     AnalyticsOverviewSerializer,
     DailyReportSnapshotSerializer,
     DashboardSerializer,
@@ -29,6 +34,18 @@ from dashboard.serializers import (
 from dashboard.services import AnalyticsOverviewService
 
 logger = logging.getLogger('django')
+
+
+def _format_serializer_errors(errors):
+    """Serializer 오류를 공통 error_response 형식으로 변환한다."""
+    details = []
+    for field, messages in errors.items():
+        if isinstance(messages, (list, tuple)):
+            for message in messages:
+                details.append({"field": str(field), "reason": str(message)})
+        else:
+            details.append({"field": str(field), "reason": str(messages)})
+    return details
 
 
 # ============================================================
@@ -362,3 +379,112 @@ class AdminDailyReportView(APIView):
         }
         serializer = DailyReportSnapshotSerializer(data)
         return success_response(data=serializer.data, request=request)
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=['dashboard'],
+        summary='관리자 일일 리포트 비동기 생성 요청',
+        description='요청 날짜의 일일 리포트 생성 DAG를 비동기로 큐에 등록한다.',
+        request=AdminDailyReportGenerateRequestSerializer,
+        responses={
+            202: AdminDailyReportGenerateResponseSerializer,
+            200: AdminDailyReportGenerateResponseSerializer,
+        },
+    )
+)
+class AdminDailyReportGenerateView(APIView):
+    """관리자 일일 리포트 비동기 생성 요청 API."""
+
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        serializer = AdminDailyReportGenerateRequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                code="VALIDATION_ERROR",
+                message="요청 값이 올바르지 않습니다.",
+                details=_format_serializer_errors(serializer.errors),
+                status_code=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+
+        report_date = serializer.validated_data["date"]
+        use_db = serializer.validated_data["use_db"]
+        dag_run_id = f"daily-report-{report_date.strftime('%Y%m%d')}"
+
+        airflow_api_url = str(getattr(settings, "AIRFLOW_API_URL", "")).strip().rstrip("/")
+        airflow_dag_id = str(getattr(settings, "AIRFLOW_DAG_DAILY_REPORT_ID", "daily_report_dag")).strip()
+        airflow_username = str(getattr(settings, "AIRFLOW_API_USERNAME", "")).strip()
+        airflow_password = str(getattr(settings, "AIRFLOW_API_PASSWORD", "")).strip()
+
+        if not airflow_api_url:
+            return error_response(
+                code="CONFIG_ERROR",
+                message="AIRFLOW_API_URL 설정이 필요합니다.",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                request=request,
+            )
+
+        endpoint = f"{airflow_api_url}/api/v1/dags/{airflow_dag_id}/dagRuns"
+        payload = {
+            "dag_run_id": dag_run_id,
+            "conf": {
+                "report_date": report_date.strftime("%Y-%m-%d"),
+                "use_db": bool(use_db),
+            },
+        }
+        auth = (airflow_username, airflow_password) if airflow_username and airflow_password else None
+
+        try:
+            airflow_response = requests.post(
+                endpoint,
+                json=payload,
+                auth=auth,
+                timeout=10,
+            )
+        except requests.RequestException as exc:
+            logger.warning("Airflow DAG 트리거 요청 실패: %s", exc)
+            return error_response(
+                code="AIRFLOW_UNAVAILABLE",
+                message="일일 리포트 생성 요청에 실패했습니다.",
+                details=[{"field": "airflow", "reason": "request_failed"}],
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                request=request,
+            )
+
+        response_data = {
+            "date": report_date,
+            "dag_run_id": dag_run_id,
+        }
+
+        if airflow_response.status_code in (status.HTTP_200_OK, status.HTTP_201_CREATED):
+            response_data["status"] = "queued"
+            response_serializer = AdminDailyReportGenerateResponseSerializer(response_data)
+            return success_response(
+                data=response_serializer.data,
+                status_code=status.HTTP_202_ACCEPTED,
+                request=request,
+            )
+
+        if airflow_response.status_code == status.HTTP_409_CONFLICT:
+            response_data["status"] = "already_queued"
+            response_serializer = AdminDailyReportGenerateResponseSerializer(response_data)
+            return success_response(
+                data=response_serializer.data,
+                status_code=status.HTTP_200_OK,
+                request=request,
+            )
+
+        logger.warning(
+            "Airflow DAG 트리거 응답 오류(status=%s): %s",
+            airflow_response.status_code,
+            airflow_response.text[:300],
+        )
+        return error_response(
+            code="AIRFLOW_TRIGGER_FAILED",
+            message="일일 리포트 생성 요청에 실패했습니다.",
+            details=[{"field": "airflow", "reason": f"status_{airflow_response.status_code}"}],
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            request=request,
+        )

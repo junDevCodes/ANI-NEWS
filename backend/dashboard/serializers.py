@@ -87,3 +87,18 @@ class DailyReportSnapshotSerializer(serializers.Serializer):
     exists = serializers.BooleanField()
     report = serializers.JSONField(allow_null=True)
     updated_at = serializers.DateTimeField(allow_null=True)
+
+
+class AdminDailyReportGenerateRequestSerializer(serializers.Serializer):
+    """일일 리포트 비동기 생성 요청 직렬화."""
+
+    date = serializers.DateField(required=True)
+    use_db = serializers.BooleanField(required=False, default=True)
+
+
+class AdminDailyReportGenerateResponseSerializer(serializers.Serializer):
+    """일일 리포트 비동기 생성 응답 직렬화."""
+
+    date = serializers.DateField()
+    dag_run_id = serializers.CharField()
+    status = serializers.CharField()
