@@ -149,7 +149,7 @@ class TrendingStocksView(APIView):
             limit = int(request.query_params.get('limit', 10))
         except (TypeError, ValueError):
             limit = 10
-        limit = min(limit, 50)
+        limit = max(1, min(limit, 50))
 
         # 캐시 조회
         cache_key = trending_stocks_key(limit)

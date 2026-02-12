@@ -26,7 +26,7 @@ try {
     Invoke-Step "Frontend type-check" {
         Push-Location "frontend"
         try {
-            npm run type-check
+            pnpm run type-check
         }
         finally {
             Pop-Location
@@ -36,7 +36,7 @@ try {
     Invoke-Step "Frontend vitest" {
         Push-Location "frontend"
         try {
-            npm run test -- --run
+            pnpm run test -- --run
         }
         finally {
             Pop-Location

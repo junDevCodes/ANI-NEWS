@@ -9,7 +9,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from chat.serializers import ChatMessageRequestSerializer, ChatSessionDetailSerializer, ChatSessionListSerializer
+from chat.services.article_ranker import ArticleRanker
+from chat.services.hybrid_search import HybridSearchService
+from chat.services.intent_classifier import IntentClassifier, IntentType
 from chat.services.openai_service import LLMService
+from chat.services.rag_prompt_builder import RAGPromptBuilder
 from common.exceptions import ArticleNotFoundException, ChatSessionNotFoundException
 from common.response import error_response, success_response
 
@@ -202,34 +206,95 @@ class ChatMessageView(APIView):
                 chat_history = _load_chat_history(session)
 
                 ChatMessage.objects.create(session=session, role="user", content=message)
-                service = LLMService()
-                refs = service.search_related_articles(message)
-                for ref in refs:
-                    yield _sse_event(
-                        "reference",
-                        {"title": ref.get("title", ""), "url": ref.get("url", ""), "category": ref.get("category", "")},
+
+                # ============ RAG 파이프라인 ============
+                # 1단계: 의도 분류
+                yield _sse_event("status", {"step": "intent_analysis"})
+                classifier = IntentClassifier()
+                intent = classifier.classify(message, chat_history=chat_history)
+
+                # 2단계: 뉴스 검색 (NEWS_SEARCH 또는 FOLLOW_UP일 때만)
+                ranked_articles = []
+                if intent.intent in (IntentType.NEWS_SEARCH, IntentType.FOLLOW_UP):
+                    yield _sse_event("status", {
+                        "step": "searching",
+                        "keywords": intent.keywords,
+                        "category": intent.category,
+                    })
+                    search_service = HybridSearchService()
+                    search_results = search_service.search(
+                        keywords=intent.keywords,
+                        category=intent.category,
+                        time_range=intent.time_range,
+                        limit=20,
                     )
-                pref = service.get_user_preferences(request.user.id)
+
+                    if search_results:
+                        yield _sse_event("status", {
+                            "step": "articles_found",
+                            "count": len(search_results),
+                        })
+
+                        # 3단계: 기사 랭킹
+                        ranker = ArticleRanker()
+                        user_pref_dict = _get_user_preference_dict(request.user.id)
+                        ranked_articles = ranker.rank(
+                            search_results, top_n=5, user_preferences=user_pref_dict,
+                        )
+
+                        # reference 이벤트 전송
+                        for item in ranked_articles:
+                            yield _sse_event("reference", {
+                                "title": item.article.title,
+                                "url": item.article.url,
+                                "category": item.article.category,
+                                "source": item.article.source,
+                                "rank": item.rank,
+                            })
+
+                # 4단계: RAG 프롬프트 빌드
+                builder = RAGPromptBuilder()
+                service = LLMService()
+                pref_str = service.get_user_preferences(request.user.id)
+                system_prompt = builder.build(
+                    ranked_articles,
+                    message,
+                    intent,
+                    user_preferences=pref_str,
+                    context_summary=session.context_summary or "",
+                )
+
+                # 5단계: LLM 스트리밍 응답 생성
+                yield _sse_event("status", {"step": "generating"})
+                refs = [
+                    {"title": item.article.title, "url": item.article.url}
+                    for item in ranked_articles
+                ]
                 for token in service.generate_stream(
                     question=message,
-                    context_type="global",
-                    related_articles=refs,
-                    user_preferences=pref,
+                    system_prompt_override=system_prompt,
                     user_context=user_context,
                     chat_history=chat_history,
                 ):
                     full += token
                     yield _sse_event("token", {"token": token})
+
                 # 토큰 카운팅: 입력(메시지) + 출력(응답) 합산
                 tokens_used = LLMService.count_tokens(message) + LLMService.count_tokens(full)
                 ChatMessage.objects.create(
                     session=session,
                     role="assistant",
                     content=full,
-                    referenced_articles=[{"title": row.get("title"), "url": row.get("url")} for row in refs],
+                    referenced_articles=refs,
                     tokens_used=tokens_used,
                 )
-                yield _sse_event("done", {"session_id": session.id, "message_length": len(full), "tokens_used": tokens_used})
+                yield _sse_event("done", {
+                    "session_id": session.id,
+                    "message_length": len(full),
+                    "tokens_used": tokens_used,
+                    "intent": intent.intent.value,
+                    "articles_count": len(ranked_articles),
+                })
             except GeneratorExit:
                 # 클라이언트 연결 끊김 — 부분 응답 저장
                 if full and session:
@@ -426,6 +491,23 @@ class ChatSessionDeleteView(APIView):
         session.is_active = False
         session.save(update_fields=["is_active", "deleted_at"] if hasattr(session, "deleted_at") else ["is_active"])
         return success_response(data=None, message="채팅 세션이 삭제되었습니다.", request=request)
+
+
+def _get_user_preference_dict(user_id: int) -> dict:
+    """사용자 선호 카테고리/키워드를 ArticleRanker용 dict로 반환한다."""
+    try:
+        from django.apps import apps
+
+        Article = apps.get_model("articles", "Article")
+        categories = Article.get_my_favorite_category(user_id)
+        keywords = Article.get_my_favorite_key_word(user_id)
+        return {
+            "categories": categories if isinstance(categories, list) else [],
+            "keywords": keywords if isinstance(keywords, list) else [],
+        }
+    except Exception:
+        logger.debug("사용자 선호 정보 로드 실패", exc_info=True)
+        return {"categories": [], "keywords": []}
 
 
 def _format_errors(errors):

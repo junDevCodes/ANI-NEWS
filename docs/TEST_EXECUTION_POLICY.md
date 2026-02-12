@@ -9,8 +9,8 @@
 ## 표준 실행 순서
 1. `python -m pytest backend -q`
 2. `python -m pytest data-pipeline -q`
-3. `cd frontend && npm run type-check`
-4. `cd frontend && npm run test -- --run`
+3. `cd frontend && pnpm type-check`
+4. `cd frontend && pnpm test -- --run`
 
 ## 권장 실행 방법
 - 루트에서 아래 스크립트를 사용한다.

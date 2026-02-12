@@ -77,6 +77,7 @@ class RegisterSerializer(serializers.Serializer):
             email=validated_data['email'],
             password=validated_data['password'],
             nickname=nickname,
+            role='user',  # role 주입 공격 방어: 항상 일반 사용자로 생성
         )
         return user
 
@@ -90,7 +91,7 @@ class UserResponseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'email', 'nickname', 'date_joined']
+        fields = ['id', 'email', 'nickname', 'role', 'date_joined']
 
 
 # ============================================================
@@ -104,10 +105,11 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
     @classmethod
     def get_token(cls, user):
-        """토큰에 사용자 이메일과 닉네임을 클레임으로 추가"""
+        """토큰에 사용자 이메일, 닉네임, 역할을 클레임으로 추가"""
         token = super().get_token(user)
         token['email'] = user.email
         token['nickname'] = user.nickname
+        token['role'] = user.role
         return token
 
 

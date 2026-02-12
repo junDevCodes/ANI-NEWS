@@ -13,11 +13,13 @@ HDFS 또는 PostgreSQL에서 뉴스 데이터를 로드하여 일간 분석 리�
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 _root = str(Path(__file__).resolve().parent.parent)
 if _root not in sys.path:
@@ -58,6 +60,7 @@ class DailyReport:
     def __init__(self, report_date: str):
         self.report_date = report_date
         self.total_articles: int = 0
+        self.analysis_engine: str = "python"
         self.category_counts: Dict[str, int] = {}
         self.top_keywords: List[Tuple[str, int]] = []
         self.hourly_distribution: Dict[int, int] = {}
@@ -68,6 +71,7 @@ class DailyReport:
         return {
             "report_date": self.report_date,
             "total_articles": self.total_articles,
+            "analysis_engine": self.analysis_engine,
             "category_counts": self.category_counts,
             "top_keywords": [{"keyword": k, "count": c} for k, c in self.top_keywords],
             "hourly_distribution": self.hourly_distribution,
@@ -114,7 +118,15 @@ class DailyReportGenerator:
             if SparkSession is None:
                 raise RuntimeError("pyspark 패키지가 필요합니다: pip install pyspark")
 
-            self._spark = (
+            spark_ui_enabled = str(os.getenv("SPARK_UI_ENABLED", "")).strip().lower() in {
+                "1",
+                "true",
+                "yes",
+                "on",
+            }
+            spark_ui_port = str(os.getenv("SPARK_UI_PORT", "4040")).strip()
+
+            spark_builder = (
                 SparkSession.builder
                 .appName("ANI-DailyNewsReport")
                 .master("local[*]")
@@ -146,10 +158,18 @@ class DailyReportGenerator:
                 # === GC 튜닝 ===
                 .config("spark.executor.extraJavaOptions", "-XX:+UseG1GC -XX:G1HeapRegionSize=16m")
                 .config("spark.driver.extraJavaOptions", "-XX:+UseG1GC -XX:G1HeapRegionSize=16m")
-                # === UI ===
-                .config("spark.ui.enabled", "false")
-                .getOrCreate()
             )
+            if spark_ui_enabled:
+                spark_builder = (
+                    spark_builder
+                    .config("spark.ui.enabled", "true")
+                    .config("spark.ui.port", spark_ui_port)
+                    .config("spark.ui.showConsoleProgress", "true")
+                )
+            else:
+                spark_builder = spark_builder.config("spark.ui.enabled", "false")
+
+            self._spark = spark_builder.getOrCreate()
         return self._spark
 
     def _get_db_connection(self):
@@ -164,6 +184,75 @@ class DailyReportGenerator:
             user=self._db_config.get("user", "ssafy"),
             password=self._db_config.get("password", "ssafy"),
         )
+
+    def _iter_keywords(self, article: Dict) -> List[str]:
+        """기사에서 키워드를 리스트 형태로 정규화한다."""
+        keywords = article.get("keywords", [])
+
+        if isinstance(keywords, str):
+            try:
+                parsed = json.loads(keywords)
+            except (json.JSONDecodeError, TypeError):
+                parsed = [k.strip() for k in keywords.split(",") if k.strip()]
+        elif isinstance(keywords, list):
+            parsed = keywords
+        else:
+            parsed = []
+
+        normalized: List[str] = []
+        for keyword in parsed:
+            if isinstance(keyword, str) and keyword.strip():
+                normalized.append(keyword.strip())
+        return normalized
+
+    def _extract_domain(self, link: Any) -> str:
+        """링크에서 도메인을 추출한다 (www 제거)."""
+        if not link:
+            return ""
+
+        try:
+            hostname = (urlparse(str(link).strip()).hostname or "").strip().lower()
+        except Exception:
+            return ""
+
+        if hostname.startswith("www."):
+            hostname = hostname[4:]
+        return hostname
+
+    def _resolve_source_name(self, article: Dict) -> str:
+        """출처명을 우선순위(source_name > link domain > 미상)로 결정한다."""
+        source_name = str(article.get("source_name") or "").strip()
+        if source_name:
+            return source_name
+
+        domain = self._extract_domain(article.get("link"))
+        if domain:
+            return domain
+
+        return "미상"
+
+    def _build_hourly_distribution(self, articles: List[Dict]) -> Dict[int, int]:
+        """시간대별 기사 분포를 생성한다."""
+        hourly_counter = Counter()
+        for article in articles:
+            write_date = article.get("write_date")
+            if write_date:
+                try:
+                    if isinstance(write_date, str):
+                        dt = datetime.fromisoformat(write_date)
+                    else:
+                        dt = write_date
+                    hourly_counter[dt.hour] += 1
+                except (ValueError, TypeError, AttributeError):
+                    pass
+        return dict(sorted(hourly_counter.items()))
+
+    def _build_source_counts(self, articles: List[Dict]) -> Dict[str, int]:
+        """출처별 기사 수를 생성한다."""
+        source_counter = Counter()
+        for article in articles:
+            source_counter[self._resolve_source_name(article)] += 1
+        return dict(source_counter.most_common(10))
 
     # ============================================================
     # 데이터 수집
@@ -272,40 +361,13 @@ class DailyReportGenerator:
         # 키워드 빈도 분석
         keyword_counter = Counter()
         for article in articles:
-            keywords = article.get("keywords", [])
-            if isinstance(keywords, str):
-                try:
-                    keywords = json.loads(keywords)
-                except (json.JSONDecodeError, TypeError):
-                    keywords = [k.strip() for k in keywords.split(",") if k.strip()]
-            if isinstance(keywords, list):
-                for kw in keywords:
-                    if isinstance(kw, str) and kw.strip():
-                        keyword_counter[kw.strip()] += 1
+            for keyword in self._iter_keywords(article):
+                keyword_counter[keyword] += 1
 
         report.top_keywords = keyword_counter.most_common(self.TOP_KEYWORD_COUNT)
 
-        # 시간대별 분포
-        hourly_counter = Counter()
-        for article in articles:
-            write_date = article.get("write_date")
-            if write_date:
-                try:
-                    if isinstance(write_date, str):
-                        dt = datetime.fromisoformat(write_date)
-                    else:
-                        dt = write_date
-                    hourly_counter[dt.hour] += 1
-                except (ValueError, TypeError, AttributeError):
-                    pass
-        report.hourly_distribution = dict(sorted(hourly_counter.items()))
-
-        # 출처별 기사 수
-        source_counter = Counter()
-        for article in articles:
-            source = article.get("source_name") or "미상"
-            source_counter[source] += 1
-        report.source_counts = dict(source_counter.most_common(10))
+        report.hourly_distribution = self._build_hourly_distribution(articles)
+        report.source_counts = self._build_source_counts(articles)
 
         return report
 
@@ -342,13 +404,17 @@ class DailyReportGenerator:
         # 키워드 분석 (keywords 컬럼이 있는 경우)
         if "keywords" in df.columns:
             try:
-                kw_df = df.withColumn(
-                    "parsed_keywords",
-                    from_json(col("keywords"), ArrayType(StringType())),
-                )
+                kw_dtype = dict(df.dtypes).get("keywords", "")
+                if kw_dtype.startswith("array"):
+                    kw_df = df.select(explode(col("keywords")).alias("keyword"))
+                else:
+                    kw_df = df.withColumn(
+                        "parsed_keywords",
+                        from_json(col("keywords").cast("string"), ArrayType(StringType())),
+                    ).select(explode("parsed_keywords").alias("keyword"))
+
                 kw_rows = (
-                    kw_df.select(explode("parsed_keywords").alias("keyword"))
-                    .groupBy("keyword")
+                    kw_df.groupBy("keyword")
                     .agg(count("*").alias("cnt"))
                     .orderBy(desc("cnt"))
                     .limit(self.TOP_KEYWORD_COUNT)
@@ -360,12 +426,12 @@ class DailyReportGenerator:
                 # Python fallback
                 keyword_counter = Counter()
                 for article in articles:
-                    keywords = article.get("keywords", [])
-                    if isinstance(keywords, list):
-                        for kw in keywords:
-                            if isinstance(kw, str) and kw.strip():
-                                keyword_counter[kw.strip()] += 1
+                    for keyword in self._iter_keywords(article):
+                        keyword_counter[keyword] += 1
                 report.top_keywords = keyword_counter.most_common(self.TOP_KEYWORD_COUNT)
+
+        report.hourly_distribution = self._build_hourly_distribution(articles)
+        report.source_counts = self._build_source_counts(articles)
 
         return report
 
@@ -468,13 +534,25 @@ class DailyReportGenerator:
         logger.info("수집된 기사: %d건", len(articles))
 
         # 분석
-        if use_spark and SparkSession is not None:
-            report = self.analyze_with_spark(articles, report_date)
+        analysis_engine = "python"
+        if use_spark:
+            if SparkSession is None:
+                logger.warning("Spark가 설치되지 않아 Python 분석으로 fallback합니다.")
+                report = self.analyze(articles, report_date)
+            else:
+                try:
+                    report = self.analyze_with_spark(articles, report_date)
+                    analysis_engine = "spark"
+                except Exception as e:
+                    logger.warning("Spark 분석 실패, Python fallback 사용: %s", e)
+                    report = self.analyze(articles, report_date)
         else:
             report = self.analyze(articles, report_date)
+        report.analysis_engine = analysis_engine
 
         # 출력
         logger.info("분석 결과:")
+        logger.info("  분석 엔진: %s", report.analysis_engine)
         logger.info("  전체 기사: %d건", report.total_articles)
         logger.info("  카테고리: %s", report.category_counts)
         logger.info("  키워드 Top %d: %s", len(report.top_keywords), report.top_keywords)

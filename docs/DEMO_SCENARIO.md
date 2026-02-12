@@ -12,7 +12,7 @@ python manage.py runserver 8000
 
 # 3. 프론트엔드 서버 실행 (별도 터미널)
 cd frontend
-npm run dev
+pnpm dev
 ```
 
 **데모 계정**: `demo@aninews.kr` / `Demo1234!`

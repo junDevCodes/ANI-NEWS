@@ -2,8 +2,12 @@
 
 from django.test import TestCase
 
-from accounts.factories import UserFactory
-from accounts.serializers import RegisterSerializer, UserResponseSerializer
+from accounts.factories import AdminUserFactory, UserFactory
+from accounts.serializers import (
+    CustomTokenObtainPairSerializer,
+    RegisterSerializer,
+    UserResponseSerializer,
+)
 
 
 class RegisterSerializerTest(TestCase):
@@ -137,3 +141,32 @@ class UserResponseSerializerTest(TestCase):
         user = UserFactory()
         serializer = UserResponseSerializer(user)
         self.assertNotIn("password", serializer.data)
+
+    def test_role_필드_포함(self):
+        """응답에 role 필드가 포함된다"""
+        user = UserFactory()
+        serializer = UserResponseSerializer(user)
+        self.assertIn("role", serializer.data)
+        self.assertEqual(serializer.data["role"], "user")
+
+    def test_admin_role_직렬화(self):
+        """관리자의 role이 'admin'으로 직렬화된다"""
+        admin = AdminUserFactory()
+        serializer = UserResponseSerializer(admin)
+        self.assertEqual(serializer.data["role"], "admin")
+
+
+class CustomTokenObtainPairSerializerTest(TestCase):
+    """JWT 토큰 클레임 검증"""
+
+    def test_토큰에_role_클레임_포함(self):
+        """JWT 토큰에 role 클레임이 포함된다"""
+        user = UserFactory()
+        token = CustomTokenObtainPairSerializer.get_token(user)
+        self.assertEqual(token['role'], 'user')
+
+    def test_admin_토큰_role_클레임(self):
+        """관리자 JWT 토큰에 role='admin' 클레임이 포함된다"""
+        admin = AdminUserFactory()
+        token = CustomTokenObtainPairSerializer.get_token(admin)
+        self.assertEqual(token['role'], 'admin')

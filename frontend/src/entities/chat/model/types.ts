@@ -21,6 +21,18 @@ export interface ChatReference {
   title: string;
   url: string;
   category?: string;
+  source?: string;
+  rank?: number;
+}
+
+/** RAG 파이프라인 상태 (SSE status 이벤트용) */
+export type PipelineStep = 'intent_analysis' | 'searching' | 'articles_found' | 'generating' | 'idle';
+
+export interface PipelineStatus {
+  step: PipelineStep;
+  keywords?: string[];
+  category?: string;
+  count?: number;
 }
 
 export interface ChatSessionDetail extends ChatSession {

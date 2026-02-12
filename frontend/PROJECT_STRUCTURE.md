@@ -158,25 +158,25 @@ themeStore.toggleTheme()
 
 ```bash
 # 개발 서버 실행
-npm run dev
+pnpm dev
 
 # 타입 체크
-npm run type-check
+pnpm type-check
 
 # 빌드
-npm run build
+pnpm build
 
 # 프리뷰
-npm run preview
+pnpm preview
 
 # 테스트 실행
-npm run test
+pnpm test
 
 # 테스트 UI
-npm run test:ui
+pnpm test:ui
 
 # 테스트 커버리지
-npm run test:coverage
+pnpm test:coverage
 ```
 
 ---

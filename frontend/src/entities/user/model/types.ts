@@ -1,7 +1,11 @@
+/** 사용자 역할 */
+export type UserRole = 'user' | 'admin';
+
 export interface User {
   id: number;
   email: string;
   username: string;
+  role: UserRole;
   profileImageUrl?: string;
   createdAt: string;
 }

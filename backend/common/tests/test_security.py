@@ -234,6 +234,53 @@ class AuthorizationTest(TestCase):
 
 
 # ============================================================
+# Role Escalation 방어 테스트
+# ============================================================
+
+
+class RoleEscalationTest(TestCase):
+    """회원가입 시 role 주입 공격이 차단되는지 검증한다"""
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_회원가입_role_주입_방어(self):
+        """회원가입 요청에 role='admin'을 포함해도 일반 사용자로 생성된다"""
+        from accounts.models import PendingRegistration, User
+        # 1단계: 인증 코드 발송 (role 파라미터 무시 확인)
+        res = self.client.post("/api/v1/auth/register", {
+            "email": "escalation@test.com",
+            "password": "StrongPass1!",
+            "password_confirm": "StrongPass1!",
+            "nickname": "공격자",
+            "role": "admin",
+        }, format="json")
+        self.assertIn(res.status_code, [201, 400])
+
+        # PendingRegistration이 생성되었다면 2단계 진행
+        pending = PendingRegistration.objects.filter(email="escalation@test.com").first()
+        if pending:
+            self.client.post("/api/v1/auth/verify-email", {
+                "email": "escalation@test.com",
+                "code": pending.verification_code,
+            }, format="json")
+            user = User.objects.get(email="escalation@test.com")
+            self.assertEqual(user.role, "user")
+
+    def test_일반_사용자_role_직접_변경_불가(self):
+        """일반 사용자가 프로필 수정 API로 role을 변경할 수 없다"""
+        user = UserFactory()
+        self.client.force_authenticate(user=user)
+        # 프로필 수정 API에 role을 포함해도 무시되어야 함
+        res = self.client.patch("/api/v1/auth/user", {
+            "nickname": "정상닉네임",
+            "role": "admin",
+        }, format="json")
+        user.refresh_from_db()
+        self.assertEqual(user.role, "user")
+
+
+# ============================================================
 # 비밀번호 보안 테스트
 # ============================================================
 

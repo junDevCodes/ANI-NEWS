@@ -35,6 +35,11 @@ export const useAuthStore = defineStore("auth", () => {
   const displayName = computed(() => user.value?.username ?? "게스트");
   const profileImageUrl = computed(() => user.value?.profileImageUrl ?? null);
 
+  /** 관리자 여부 */
+  const isAdmin = computed(() => user.value?.role === "admin");
+  /** 현재 사용자 역할 */
+  const userRole = computed(() => user.value?.role ?? null);
+
   // ============================================
   // 모달 제어
   // ============================================
@@ -137,6 +142,10 @@ export const useAuthStore = defineStore("auth", () => {
         typeof parsed?.email === "string" &&
         typeof parsed?.username === "string"
       ) {
+        // role 없는 기존 캐시 호환: 기본값 'user'
+        if (!parsed.role) {
+          parsed.role = "user";
+        }
         return parsed;
       }
       return null;
@@ -153,6 +162,8 @@ export const useAuthStore = defineStore("auth", () => {
     error,
     showLoginModal,
     isAuthenticated,
+    isAdmin,
+    userRole,
     displayName,
     profileImageUrl,
     openLoginModal,

@@ -114,3 +114,4 @@ class ElasticsearchStorage:
     def close(self):
         """Release client reference."""
         self._client = None
+
