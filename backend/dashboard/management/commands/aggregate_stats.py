@@ -16,7 +16,7 @@ import logging
 from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.db.models import Avg, Count, Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from dashboard.models import (
@@ -62,7 +62,7 @@ class Command(BaseCommand):
                 )
                 return
         else:
-            end_date = timezone.localdate() - datetime.timedelta(days=1)
+            end_date = timezone.now().date() - datetime.timedelta(days=1)
 
         range_days = options["range"]
         dry_run = options["dry_run"]

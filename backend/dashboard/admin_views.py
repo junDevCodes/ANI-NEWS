@@ -64,7 +64,7 @@ class AdminOverviewView(APIView):
     """관리자 플랫폼 개요 API
 
     오늘 vs 어제 비교 데이터와 변동률을 반환합니다.
-    캐시 TTL: 5분
+    캐시 TTL: 30초
     """
 
     permission_classes = [IsAdminStaff]
@@ -97,7 +97,7 @@ class AdminUserStatsView(APIView):
     """관리자 사용자 활동 통계 API
 
     기간별 일별 DAU, 신규가입, 활성 독자/좋아요/채팅 사용자 수를 반환합니다.
-    캐시 TTL: 15분
+    캐시 TTL: 1분
     """
 
     permission_classes = [IsAdminStaff]
@@ -110,7 +110,7 @@ class AdminUserStatsView(APIView):
             OpenApiParameter(
                 name="period",
                 type=str,
-                description="기간 (7d, 30d, 90d). 기본값: 7d",
+                description="기간 (1d, 7d, 30d, 90d, 365d). 기본값: 7d",
             ),
         ],
         responses={200: AdminUserStatsSerializer},
@@ -124,7 +124,12 @@ class AdminUserStatsView(APIView):
         if cached is not None:
             return success_response(data=cached, request=request)
 
-        data = AdminStatsService.get_user_stats(from_date, to_date)
+        # 1일 기간: 시간별(0~23시) 데이터 반환
+        if from_date == to_date:
+            data = AdminStatsService.get_user_stats_hourly(from_date)
+        else:
+            data = AdminStatsService.get_user_stats(from_date, to_date)
+
         serializer = AdminUserStatsSerializer(data)
         result = serializer.data
 
@@ -140,7 +145,7 @@ class AdminContentStatsView(APIView):
     """관리자 콘텐츠 통계 API
 
     기간별 일별 수집량, 카테고리 분포, 인기 기사 Top 10을 반환합니다.
-    캐시 TTL: 15분
+    캐시 TTL: 1분
     """
 
     permission_classes = [IsAdminStaff]
@@ -153,7 +158,7 @@ class AdminContentStatsView(APIView):
             OpenApiParameter(
                 name="period",
                 type=str,
-                description="기간 (7d, 30d, 90d). 기본값: 7d",
+                description="기간 (1d, 7d, 30d, 90d, 365d). 기본값: 7d",
             ),
         ],
         responses={200: AdminContentStatsSerializer},
@@ -167,7 +172,12 @@ class AdminContentStatsView(APIView):
         if cached is not None:
             return success_response(data=cached, request=request)
 
-        data = AdminStatsService.get_content_stats(from_date, to_date)
+        # 1일 기간: 시간별(0~23시) 데이터 반환
+        if from_date == to_date:
+            data = AdminStatsService.get_content_stats_hourly(from_date)
+        else:
+            data = AdminStatsService.get_content_stats(from_date, to_date)
+
         serializer = AdminContentStatsSerializer(data)
         result = serializer.data
 
@@ -183,7 +193,7 @@ class AdminSystemView(APIView):
     """관리자 시스템 상태 API
 
     DB/ES 연결 상태, 레이턴시, 총 기사/사용자/카테고리/세션 수를 반환합니다.
-    캐시 TTL: 2분
+    캐시 TTL: 30초
     """
 
     permission_classes = [IsAdminStaff]

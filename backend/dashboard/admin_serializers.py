@@ -53,9 +53,14 @@ class AdminOverviewSerializer(serializers.Serializer):
 # ============================================================
 
 class DailyUserStatsItemSerializer(serializers.Serializer):
-    """일별 사용자 활동 항목"""
+    """일별/시간별 사용자 활동 항목"""
 
     date = serializers.DateField(help_text="날짜")
+    label = serializers.CharField(
+        help_text="표시 라벨 (시간별: '0시'~'23시')",
+        required=False,
+        allow_blank=True,
+    )
     dau = serializers.IntegerField(help_text="DAU")
     new_users = serializers.IntegerField(help_text="신규 가입자 수")
     active_readers = serializers.IntegerField(help_text="읽기 참여 사용자 수")
@@ -75,7 +80,12 @@ class UserStatsSummarySerializer(serializers.Serializer):
 class AdminUserStatsSerializer(serializers.Serializer):
     """관리자 사용자 통계 응답"""
 
-    daily = DailyUserStatsItemSerializer(many=True, help_text="일별 데이터")
+    granularity = serializers.CharField(
+        help_text="데이터 단위 (daily / hourly)",
+        required=False,
+        default="daily",
+    )
+    daily = DailyUserStatsItemSerializer(many=True, help_text="일별/시간별 데이터")
     summary = UserStatsSummarySerializer(help_text="기간 요약")
 
 
@@ -84,9 +94,14 @@ class AdminUserStatsSerializer(serializers.Serializer):
 # ============================================================
 
 class DailyContentItemSerializer(serializers.Serializer):
-    """일별 콘텐츠 항목"""
+    """일별/시간별 콘텐츠 항목"""
 
     date = serializers.DateField(help_text="날짜")
+    label = serializers.CharField(
+        help_text="표시 라벨 (시간별: '0시'~'23시')",
+        required=False,
+        allow_blank=True,
+    )
     articles_collected = serializers.IntegerField(help_text="수집 기사 수")
     articles_read = serializers.IntegerField(help_text="읽힌 기사 수")
     articles_liked = serializers.IntegerField(help_text="좋아요된 기사 수")
@@ -113,7 +128,12 @@ class TopArticleSerializer(serializers.Serializer):
 class AdminContentStatsSerializer(serializers.Serializer):
     """관리자 콘텐츠 통계 응답"""
 
-    daily = DailyContentItemSerializer(many=True, help_text="일별 수집 추이")
+    granularity = serializers.CharField(
+        help_text="데이터 단위 (daily / hourly)",
+        required=False,
+        default="daily",
+    )
+    daily = DailyContentItemSerializer(many=True, help_text="일별/시간별 수집 추이")
     category_distribution = CategoryDistributionSerializer(
         many=True, help_text="카테고리별 분포",
     )
