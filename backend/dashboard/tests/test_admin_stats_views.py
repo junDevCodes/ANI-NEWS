@@ -253,6 +253,77 @@ class AdminUserStatsViewTest(TestCase):
         summary = resp.data["data"]["summary"]
         self.assertEqual(summary["peak_dau"], 300)
 
+    def test_사전집계가_없어도_실시간_사용자지표를_반영한다(self):
+        """Daily*Stats가 비어 있어도 사용자 활동을 실시간 집계해 반환한다."""
+        target = self.today - datetime.timedelta(days=2)
+        user = UserFactory()
+        user.date_joined = timezone.make_aware(
+            datetime.datetime(target.year, target.month, target.day, 9, 0, 0)
+        )
+        user.save(update_fields=["date_joined"])
+
+        article = ArticleFactory(url="https://admin-users-realtime.test/1")
+        read_interaction = ReadInteractionFactory(user=user, article=article)
+        like_interaction = LikeInteractionFactory(user=user, article=article)
+        UserArticleInteraction.objects.filter(id=read_interaction.id).update(
+            interaction_date=timezone.make_aware(
+                datetime.datetime(target.year, target.month, target.day, 10, 0, 0)
+            )
+        )
+        UserArticleInteraction.objects.filter(id=like_interaction.id).update(
+            interaction_date=timezone.make_aware(
+                datetime.datetime(target.year, target.month, target.day, 11, 0, 0)
+            )
+        )
+
+        resp = self.client.get(self.url, {"period": "7d"})
+        self.assertEqual(resp.status_code, 200)
+        target_row = next(
+            (item for item in resp.data["data"]["daily"] if item["date"] == str(target)),
+            None,
+        )
+
+        self.assertIsNotNone(target_row)
+        self.assertGreaterEqual(target_row["dau"], 1)
+        self.assertGreaterEqual(target_row["new_users"], 1)
+        self.assertGreaterEqual(target_row["active_readers"], 1)
+        self.assertGreaterEqual(target_row["active_likers"], 1)
+
+    def test_1일_기간은_시간별_24개_데이터를_반환한다(self):
+        """period=1d일 때 granularity=hourly이고 24개 시간 슬롯이 반환된다."""
+        user = UserFactory()
+        article = ArticleFactory(url="https://admin-hourly-user.test/1")
+        interaction = ReadInteractionFactory(user=user, article=article)
+        # 오늘 10시로 설정
+        UserArticleInteraction.objects.filter(id=interaction.id).update(
+            interaction_date=timezone.make_aware(
+                datetime.datetime(
+                    self.today.year, self.today.month, self.today.day, 10, 30, 0,
+                )
+            )
+        )
+
+        resp = self.client.get(self.url, {"period": "1d"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data["data"]
+
+        self.assertEqual(data["granularity"], "hourly")
+        self.assertEqual(len(data["daily"]), 24)
+
+        # 라벨 검증
+        labels = [item["label"] for item in data["daily"]]
+        self.assertEqual(labels[0], "0시")
+        self.assertEqual(labels[10], "10시")
+        self.assertEqual(labels[23], "23시")
+
+        # 10시 슬롯에 활동 데이터가 있어야 한다
+        slot_10 = data["daily"][10]
+        self.assertGreaterEqual(slot_10["active_readers"], 1)
+
+        # summary도 정상 반환
+        self.assertIn("avg_dau", data["summary"])
+        self.assertIn("peak_dau", data["summary"])
+
 
 # ============================================================
 # Content API 테스트
@@ -350,6 +421,95 @@ class AdminContentStatsViewTest(TestCase):
             self.assertIn("category", article)
             self.assertIn("view_count", article)
             self.assertIn("like_count", article)
+
+    def test_사전집계가_없어도_실시간_콘텐츠지표를_반영한다(self):
+        """DailyContentStats가 비어 있어도 기사/상호작용 기반 실시간 통계를 반환한다."""
+        target = self.today - datetime.timedelta(days=1)
+        article = ArticleFactory(
+            category=self.cat_tech,
+            source__name="실시간소스",
+            url="https://admin-content-realtime.test/1",
+        )
+        from articles.models import Article
+
+        Article.objects.filter(id=article.id).update(
+            created_at=timezone.make_aware(
+                datetime.datetime(target.year, target.month, target.day, 8, 0, 0)
+            )
+        )
+
+        interaction_user = UserFactory()
+        read_interaction = ReadInteractionFactory(user=interaction_user, article=article)
+        like_interaction = LikeInteractionFactory(user=interaction_user, article=article)
+        UserArticleInteraction.objects.filter(id=read_interaction.id).update(
+            interaction_date=timezone.make_aware(
+                datetime.datetime(target.year, target.month, target.day, 9, 0, 0)
+            )
+        )
+        UserArticleInteraction.objects.filter(id=like_interaction.id).update(
+            interaction_date=timezone.make_aware(
+                datetime.datetime(target.year, target.month, target.day, 10, 0, 0)
+            )
+        )
+
+        resp = self.client.get(self.url, {"period": "7d"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data["data"]
+
+        target_row = next((item for item in data["daily"] if item["date"] == str(target)), None)
+        self.assertIsNotNone(target_row)
+        self.assertGreaterEqual(target_row["articles_collected"], 1)
+        self.assertGreaterEqual(target_row["articles_read"], 1)
+        self.assertGreaterEqual(target_row["articles_liked"], 1)
+        self.assertTrue(any(item["category"] == "기술" for item in data["category_distribution"]))
+
+    def test_1일_기간은_시간별_24개_콘텐츠데이터를_반환한다(self):
+        """period=1d일 때 granularity=hourly이고 24개 시간 슬롯이 반환된다."""
+        from articles.models import Article
+
+        article = ArticleFactory(
+            category=self.cat_tech,
+            source__name="시간별소스",
+            url="https://admin-hourly-content.test/1",
+        )
+        Article.objects.filter(id=article.id).update(
+            created_at=timezone.make_aware(
+                datetime.datetime(
+                    self.today.year, self.today.month, self.today.day, 14, 0, 0,
+                )
+            )
+        )
+
+        interaction_user = UserFactory()
+        read_i = ReadInteractionFactory(user=interaction_user, article=article)
+        UserArticleInteraction.objects.filter(id=read_i.id).update(
+            interaction_date=timezone.make_aware(
+                datetime.datetime(
+                    self.today.year, self.today.month, self.today.day, 15, 0, 0,
+                )
+            )
+        )
+
+        resp = self.client.get(self.url, {"period": "1d"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data["data"]
+
+        self.assertEqual(data["granularity"], "hourly")
+        self.assertEqual(len(data["daily"]), 24)
+
+        # 라벨 검증
+        self.assertEqual(data["daily"][0]["label"], "0시")
+        self.assertEqual(data["daily"][14]["label"], "14시")
+        self.assertEqual(data["daily"][23]["label"], "23시")
+
+        # 14시에 수집 기사가 있어야 한다
+        self.assertGreaterEqual(data["daily"][14]["articles_collected"], 1)
+        # 15시에 읽기가 있어야 한다
+        self.assertGreaterEqual(data["daily"][15]["articles_read"], 1)
+
+        # 카테고리 분포와 인기 기사도 정상 반환
+        self.assertIn("category_distribution", data)
+        self.assertIn("top_articles", data)
 
 
 # ============================================================
