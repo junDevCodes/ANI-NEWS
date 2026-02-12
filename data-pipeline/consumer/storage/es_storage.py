@@ -6,7 +6,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 _root = str(Path(__file__).resolve().parent.parent.parent)
 if _root not in sys.path:
@@ -76,13 +76,25 @@ class ElasticsearchStorage:
             return fallback[:19]
         return fallback
 
-    def save(self, message: Dict, db_id: Optional[int] = None) -> bool:
-        """Index a normalized message to Elasticsearch."""
+    def save(
+        self,
+        message: Dict,
+        db_id: Optional[int] = None,
+        embedding: Optional[List[float]] = None,
+    ) -> bool:
+        """정규화된 메시지를 Elasticsearch에 인덱싱한다.
+
+        Args:
+            message: normalize_message()를 거친 메시지 dict
+            db_id: PostgreSQL article ID (ES _id로 사용)
+            embedding: 임베딩 벡터 (1536차원, 있으면 dense_vector로 저장)
+        """
         try:
             es = self._get_client()
 
             normalized_date = self._normalize_write_date(message.get("published", ""))
 
+            category_code = message.get("category", "")
             doc = {
                 "id": db_id,
                 "title": message.get("title", ""),
@@ -90,8 +102,9 @@ class ElasticsearchStorage:
                 "content": message.get("content", "") or message.get("summary", ""),
                 "writer": message.get("author", ""),
                 "category_id": message.get("category_id"),
-                "category_name": message.get("category", ""),
-                "category_label": message.get("category_label", "") or message.get("category", ""),
+                "category_code": category_code,
+                "category_name": category_code,
+                "category_label": message.get("category_label", "") or category_code,
                 "source_name": message.get("source_name", ""),
                 "keywords": message.get("keywords", []),
                 "url": message.get("link", ""),
@@ -100,6 +113,10 @@ class ElasticsearchStorage:
             }
             if normalized_date:
                 doc["write_date"] = normalized_date
+
+            # 임베딩 벡터가 있으면 dense_vector 필드에 포함
+            if embedding:
+                doc["embedding"] = embedding
 
             kwargs = {"index": self._index_name, "document": doc}
             if db_id:
