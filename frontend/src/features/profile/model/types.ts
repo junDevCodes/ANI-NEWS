@@ -11,6 +11,8 @@ export interface ProfileResponse {
     nickname: string;
     role: "user" | "admin";
     date_joined: string;
+    custom_instructions: string;
+    response_language: "ko" | "en" | "auto";
   };
   meta: {
     request_id: string;

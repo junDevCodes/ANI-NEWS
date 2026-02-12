@@ -25,6 +25,16 @@ export const useAuthStore = defineStore("auth", () => {
   /** 로그인 모달 표시 여부 */
   const showLoginModal = ref(false);
 
+  // API 인터셉터에서 토큰 갱신 실패 시 reactive 상태를 동기화한다.
+  // (client.ts ↔ authStore 순환 의존 방지를 위해 커스텀 이벤트 사용)
+  if (typeof window !== "undefined") {
+    window.addEventListener("auth:token-expired", () => {
+      accessToken.value = null;
+      refreshToken.value = null;
+      error.value = null;
+    });
+  }
+
   // ============================================
   // Computed
   // ============================================
@@ -69,6 +79,9 @@ export const useAuthStore = defineStore("auth", () => {
       const profileStore = useProfileStore();
       await profileStore.loadProfile();
 
+      // 로그인 성공 → 인증 상태 변경 이벤트 발행 (탐색 피드 갱신 등)
+      window.dispatchEvent(new CustomEvent("auth:state-changed"));
+
       closeLoginModal();
       return true;
     } catch (err) {
@@ -93,6 +106,8 @@ export const useAuthStore = defineStore("auth", () => {
       });
     } finally {
       clearAuth();
+      // 로그아웃 → 인증 상태 변경 이벤트 발행 (탐색 피드 갱신 등)
+      window.dispatchEvent(new CustomEvent("auth:state-changed"));
     }
   }
 
