@@ -1,4 +1,4 @@
-﻿import {
+import {
   normalizeAccessToken,
   normalizeRefreshToken,
 } from "@/shared/lib/auth-tokens";
@@ -11,7 +11,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 const TOKEN_REFRESH_URL = "/auth/token/refresh";
 const ACCESS_TOKEN_KEY = "ani-access-token";
 const REFRESH_TOKEN_KEY = "ani-refresh-token";

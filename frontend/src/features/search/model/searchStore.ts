@@ -1,4 +1,4 @@
-﻿import { logError, logWarn } from "@/shared/lib/logger";
+import { logError, logWarn } from "@/shared/lib/logger";
 import { getApiErrorMessage } from "@/shared/lib/normalization";
 import type { ChatMessage, ChatSession } from "@/entities/chat";
 import type { SuggestionTag } from "@/entities/search";
@@ -116,7 +116,7 @@ export const useSearchStore = defineStore("search", () => {
 
     try {
       const baseURL =
-        import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+        import.meta.env.VITE_API_BASE_URL || "/api/v1";
       const response = await fetch(`${baseURL}/chat/messages`, {
         method: "POST",
         headers: {
