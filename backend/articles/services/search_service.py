@@ -76,11 +76,11 @@ class SearchService:
             "filter": [],
         }
         if category:
-            # ES 인덱스에는 category_id(정수)와 category_name(문자열)만 존재
-            # 프론트엔드에서 category CODE를 전송하므로, DB에서 ID로 변환하여 필터링
-            category_id = self._resolve_category_id(category)
-            if category_id is not None:
-                bool_query["filter"].append({"term": {"category_id": category_id}})
+            # 숫자면 category_id로, 문자열이면 category_code로 직접 필터링 (DB 조회 제거)
+            if str(category).isdigit():
+                bool_query["filter"].append({"term": {"category_id": int(category)}})
+            else:
+                bool_query["filter"].append({"term": {"category_code": category}})
 
         result = es.search(
             index=self.es_index,

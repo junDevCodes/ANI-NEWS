@@ -120,7 +120,10 @@ class Article(models.Model):
         offset = (page - 1) * limit
         queryset = cls._base_queryset()
         if category:
-            queryset = queryset.filter(category__code=category)
+            if str(category).isdigit():
+                queryset = queryset.filter(category_id=int(category))
+            else:
+                queryset = queryset.filter(category__code=category)
         total_count = queryset.count()
         order_by = "-view_count" if sort_by == "popular" else "-write_date"
         return list(queryset.order_by(order_by)[offset : offset + limit]), total_count
