@@ -71,6 +71,9 @@ NEWS_TRIGGER_KEYWORDS = [
     "알려줘", "찾아줘", "검색", "보여줘", "있어?", "어때?",
     "동향", "전망", "분석", "추이", "상황", "현황",
     "관련", "대한", "에 대해",
+    # 자연어 질문 패턴 — 트리거 보강
+    "뭐야", "어떻게", "무슨", "왜", "언제", "뭐가",
+    "있나", "있을까", "된 거", "링크", "줘", "줄래",
 ]
 
 # 카테고리 키워드 매핑 — 메시지에서 카테고리를 추론
@@ -254,13 +257,14 @@ class IntentClassifier:
                 confidence=min(0.6 + news_score * 0.1, 0.95),
             )
         elif news_score == 1:
-            # 트리거 1개 → 중간 확신
+            # 트리거 1개 → 카테고리 키워드 매칭 여부로 확신도 분기
+            has_category = self._infer_category(normalized) is not None
             return ClassifiedIntent(
                 intent=IntentType.NEWS_SEARCH,
                 keywords=self._extract_keywords_simple(normalized),
                 category=self._infer_category(normalized),
                 time_range=self._infer_time_range(normalized),
-                confidence=0.65,
+                confidence=0.75 if has_category else 0.65,
             )
 
         # 5. 짧은 메시지 (5자 이하)는 일반 대화로 추정
@@ -305,11 +309,15 @@ class IntentClassifier:
         for keyword in NEWS_TRIGGER_KEYWORDS:
             if keyword in text:
                 score += 1
-        # 카테고리 키워드가 포함되면 추가 점수
+        # 카테고리 키워드가 포함되면 추가 점수 (2개 이상이면 보너스)
+        cat_match_count = 0
         for cat_keywords in CATEGORY_KEYWORDS.values():
-            if any(kw.lower() in text for kw in cat_keywords):
-                score += 1
-                break
+            matched = sum(1 for kw in cat_keywords if kw.lower() in text)
+            cat_match_count += matched
+        if cat_match_count >= 2:
+            score += 2
+        elif cat_match_count == 1:
+            score += 1
         return score
 
     def _extract_keywords_simple(self, text: str) -> list:
@@ -428,6 +436,7 @@ class IntentClassifier:
                 "content": (
                     "사용자 메시지의 의도를 분류하라. "
                     "뉴스, 시사, 경제, 정치 등에 대한 질문은 news_search로 분류하라. "
+                    "특정 인물, 기업, 사건, 국가에 대한 질문도 news_search로 분류하라. "
                     "인사, 감사, 기능 질문 등은 general로 분류하라. "
                     "이전 대화의 후속 질문은 follow_up으로 분류하라."
                 ),
