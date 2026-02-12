@@ -14,6 +14,7 @@ services:
   # === Proxy (프로덕션: SSL 적용) ===
   nginx:
     ports:
+      - "80:80"
       - "443:443"
     volumes:
       - ./docker/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro

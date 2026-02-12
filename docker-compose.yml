@@ -136,6 +136,7 @@ services:
       - ani-network
 
   backend:
+    image: i14m104.p.ssafy.io:8088/ani-news/backend:latest
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
@@ -215,6 +216,7 @@ services:
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
       - /usr/bin/docker:/usr/bin/docker
+      - /home/ubuntu/SSAFY_2nd_Semester_1_PJT:/home/ubuntu/SSAFY_2nd_Semester_1_PJT
     networks:
       - ani-network
 
