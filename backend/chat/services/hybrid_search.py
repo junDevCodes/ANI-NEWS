@@ -57,7 +57,7 @@ class HybridSearchService:
     5. RRF 스코어 내림차순으로 정렬, limit 적용
 
     계약 준수 상수 (DATA_PIPELINE_CONTRACT.md):
-    - CATEGORY_FIELD = "category_name"
+    - CATEGORY_FIELD = "category_code"
     - DATE_FIELD = "write_date"
     - EMBEDDING_FIELD = "embedding"
     - EMBEDDING_DIMS = 1536

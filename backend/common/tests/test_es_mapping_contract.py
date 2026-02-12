@@ -88,11 +88,11 @@ class ESMappingContractCodeTest(TestCase):
         )
 
     def test_카테고리_필터_필드명_계약_일치(self):
-        """카테고리 필터가 계약서의 'category_name' 필드를 사용해야 한다"""
+        """카테고리 필터가 계약서의 'category_code' 필드를 사용해야 한다"""
         service = HybridSearchService()
         self.assertEqual(
-            service.CATEGORY_FIELD, "category_name",
-            "카테고리 필터 필드명이 'category_name'이어야 함",
+            service.CATEGORY_FIELD, "category_code",
+            "카테고리 필터 필드명이 'category_code'이어야 함",
         )
 
     def test_날짜_필터_필드명_계약_일치(self):
