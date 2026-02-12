@@ -1,5 +1,23 @@
 import { ArticleSummary } from "@/entities/article/model/types";
 
+/** 첨부파일 메타데이터 (서버 저장용) */
+export interface ChatAttachment {
+  name: string;
+  mimeType: string;
+  size: number;
+  thumbnailBase64?: string;
+}
+
+/** 전송 대기 중인 첨부파일 (프론트엔드 로컬 상태) */
+export interface PendingAttachment {
+  id: string;
+  file: File;
+  mimeType: string;
+  size: number;
+  previewUrl?: string;
+  error?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -7,6 +25,8 @@ export interface ChatMessage {
   timestamp: string;
   references?: ChatReference[];
   referencedArticles?: ArticleSummary[];
+  /** 메시지에 첨부된 파일 메타데이터 */
+  attachments?: ChatAttachment[];
 }
 
 export interface ChatSession {

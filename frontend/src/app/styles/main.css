@@ -96,11 +96,63 @@
 /* 채팅 마크다운 스타일 */
 @layer components {
   .chat-markdown {
-    @apply leading-relaxed;
+    @apply leading-relaxed text-slate-800 dark:text-slate-200;
+  }
+
+  /* 문단 간격 */
+  .chat-markdown p + p {
+    @apply mt-3;
+  }
+
+  /* 제목 스타일 */
+  .chat-markdown h1,
+  .chat-markdown h2,
+  .chat-markdown h3 {
+    @apply font-semibold text-slate-900 dark:text-white mt-4 mb-2;
+  }
+
+  .chat-markdown h1 {
+    @apply text-base;
+  }
+
+  .chat-markdown h2 {
+    @apply text-[15px];
+  }
+
+  .chat-markdown h3 {
+    @apply text-sm;
+  }
+
+  /* 목록 스타일 */
+  .chat-markdown ul,
+  .chat-markdown ol {
+    @apply my-2 pl-5 space-y-1;
+  }
+
+  .chat-markdown ul {
+    list-style-type: disc;
+  }
+
+  .chat-markdown ol {
+    list-style-type: decimal;
+  }
+
+  .chat-markdown li {
+    @apply text-sm leading-relaxed;
+  }
+
+  /* 인용문 */
+  .chat-markdown blockquote {
+    @apply my-2 pl-3 border-l-2 border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-400 italic;
+  }
+
+  /* 강조 */
+  .chat-markdown strong {
+    @apply font-semibold text-slate-900 dark:text-white;
   }
 
   .chat-code-block {
-    @apply my-2 p-3 rounded-lg bg-slate-100 dark:bg-slate-800 text-sm font-mono overflow-x-auto;
+    @apply my-3 p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-sm font-mono overflow-x-auto border border-slate-200 dark:border-slate-700/50;
   }
 
   .chat-code-block code {
@@ -108,10 +160,10 @@
   }
 
   .chat-inline-code {
-    @apply px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-sm font-mono text-slate-800 dark:text-slate-200;
+    @apply px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-sm font-mono text-slate-800 dark:text-slate-200;
   }
 
   .chat-link {
-    @apply text-primary hover:underline;
+    @apply text-primary hover:underline underline-offset-2;
   }
 }

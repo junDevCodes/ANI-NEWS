@@ -1,14 +1,21 @@
 ﻿import json
 import logging
+import re
 
 from django.http import StreamingHttpResponse
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.negotiation import BaseContentNegotiation
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from chat.serializers import ChatMessageRequestSerializer, ChatSessionDetailSerializer, ChatSessionListSerializer
+from chat.serializers import (
+    ChatMessageRequestSerializer,
+    ChatSessionDetailSerializer,
+    ChatSessionListSerializer,
+    MultimodalChatRequestSerializer,
+)
 from chat.services.article_ranker import ArticleRanker
 from chat.services.hybrid_search import HybridSearchService
 from chat.services.intent_classifier import IntentClassifier, IntentType
@@ -63,6 +70,35 @@ def _sse_event(event_type: str, data: dict) -> str:
 
 # DB에서 로드할 최대 메시지 수 (성능 보호)
 MAX_HISTORY_MESSAGES = 100
+DEFAULT_REFERENCE_ARTICLES = 5
+MAX_REFERENCE_ARTICLES = 10
+
+_ARTICLE_LIMIT_PATTERNS = (
+    re.compile(r"(?P<count>\d{1,2})\s*(?:개|건)\s*(?:만|만요)?"),
+    re.compile(r"(?P<count>\d{1,2})\s*개(?:의)?\s*(?:링크|기사|이슈|뉴스|항목)"),
+    re.compile(r"top\s*(?P<count>\d{1,2})", re.IGNORECASE),
+)
+
+
+def _extract_requested_article_limit(
+    message: str, default: int = DEFAULT_REFERENCE_ARTICLES,
+) -> int:
+    """질문에서 요청한 기사/링크 개수를 추출해 반환한다."""
+    if not message:
+        return default
+
+    candidates = []
+    for pattern in _ARTICLE_LIMIT_PATTERNS:
+        for match in pattern.finditer(message):
+            count = _safe_int(match.group("count"), 0)
+            if count > 0:
+                candidates.append(count)
+
+    if not candidates:
+        return default
+
+    requested = candidates[-1]
+    return max(1, min(requested, MAX_REFERENCE_ARTICLES))
 
 
 def _load_chat_history(session, exclude_system: bool = True) -> list:
@@ -142,6 +178,54 @@ def _save_partial_response(session, partial_content: str, refs: list):
         logger.warning("부분 응답 저장 실패", exc_info=True)
 
 
+def _complete_stream_in_background(llm_gen, session, accumulated: str, refs: list, msg_text: str = ""):
+    """클라이언트 연결 끊김 후 LLM 스트림을 백그라운드 스레드에서 완료한다.
+
+    SSE 제너레이터에서 GeneratorExit가 발생했지만 LLM 제너레이터가 아직
+    토큰을 생성 중일 때, 별도 스레드에서 남은 토큰을 모두 소비하여
+    완전한 응답을 DB에 저장한다.
+
+    Args:
+        llm_gen: 아직 소진되지 않은 LLM 스트림 제너레이터
+        session: ChatSession 인스턴스
+        accumulated: 연결 끊기기 전까지 누적된 텍스트
+        refs: 참조 기사 목록
+        msg_text: 원본 사용자 메시지 (토큰 카운팅용)
+    """
+    import threading
+
+    def _finish():
+        # accumulated + 남은 토큰을 하나의 변수에 누적하여 fallback 시에도 유실 방지
+        full_content = accumulated
+        try:
+            from django.db import connection
+            # 백그라운드 스레드는 이전 연결을 닫아 새 연결을 확보한다
+            connection.close()
+
+            for token in llm_gen:
+                full_content += token
+
+            ChatMessage = _get_message_model()
+            ChatMessage.objects.create(
+                session=session,
+                role="assistant",
+                content=full_content,
+                referenced_articles=refs,
+                tokens_used=LLMService.count_tokens(msg_text) + LLMService.count_tokens(full_content),
+            )
+            logger.info("백그라운드 스트림 완료 (세션=%d, %d자)", session.id, len(full_content))
+        except Exception:
+            logger.warning("백그라운드 스트림 완료 실패 — 부분 응답 저장", exc_info=True)
+            if full_content:
+                _save_partial_response(session, full_content, refs)
+        finally:
+            from django.db import connection
+            connection.close()
+
+    thread = threading.Thread(target=_finish, daemon=True, name=f"chat-bg-{session.id}")
+    thread.start()
+
+
 def _compact_session(session, old_messages):
     """오래된 메시지를 LLM으로 요약하여 session.context_summary에 저장한다."""
     service = LLMService()
@@ -200,6 +284,7 @@ class ChatMessageView(APIView):
             full = ""
             session = None
             refs = []
+            llm_gen = None  # 백그라운드 완료 판별용 — None이면 LLM 스트림 미시작 또는 정상 완료
             # 즉시 ack 이벤트 전송 — 프론트에서 "생성 중..." 애니메이션 즉시 표시
             yield _sse_event("ack", {"status": "processing"})
             try:
@@ -227,6 +312,8 @@ class ChatMessageView(APIView):
                 ChatMessage.objects.create(session=session, role="user", content=message)
 
                 # ============ RAG 파이프라인 ============
+                requested_article_limit = _extract_requested_article_limit(message)
+
                 # 1단계: 의도 분류
                 yield _sse_event("status", {"step": "intent_analysis"})
                 classifier = IntentClassifier()
@@ -287,7 +374,9 @@ class ChatMessageView(APIView):
                         ranker = ArticleRanker()
                         user_pref_dict = _get_user_preference_dict(request.user.id)
                         ranked_articles = ranker.rank(
-                            search_results, top_n=5, user_preferences=user_pref_dict,
+                            search_results,
+                            top_n=requested_article_limit,
+                            user_preferences=user_pref_dict,
                         )
 
                         # reference 이벤트 전송 (내부 링크 사용, ID 없으면 원본 URL)
@@ -309,16 +398,28 @@ class ChatMessageView(APIView):
                             "keywords": intent.keywords,
                         })
 
-                # 4단계: RAG 프롬프트 빌드
+                # 4단계: RAG 프롬프트 빌드 (맞춤 지시사항 포함)
                 builder = RAGPromptBuilder()
                 service = LLMService()
                 pref_str = service.get_user_preferences(request.user.id)
+                user_custom = getattr(request.user, 'custom_instructions', '') or ''
+                # 응답 언어 설정을 지시사항에 반영
+                resp_lang = getattr(request.user, 'response_language', 'ko') or 'ko'
+                lang_instruction = ""
+                if resp_lang == 'en':
+                    lang_instruction = "반드시 영어로 답변하라."
+                elif resp_lang == 'auto':
+                    lang_instruction = "사용자의 질문 언어와 동일한 언어로 답변하라."
+                combined_instructions = "\n".join(
+                    part for part in [user_custom.strip(), lang_instruction] if part
+                )
                 system_prompt = builder.build(
                     ranked_articles,
                     message,
                     intent,
                     user_preferences=pref_str,
                     context_summary=session.context_summary or "",
+                    custom_instructions=combined_instructions,
                 )
 
                 # 5단계: LLM 스트리밍 응답 생성
@@ -330,17 +431,20 @@ class ChatMessageView(APIView):
                     }
                     for item in ranked_articles
                 ]
-                for token in service.generate_stream(
+                llm_gen = service.generate_stream(
                     question=message,
                     system_prompt_override=system_prompt,
                     user_context=user_context,
                     chat_history=chat_history,
-                ):
+                )
+                for token in llm_gen:
                     full += token
                     yield _sse_event("token", {"token": token})
+                llm_gen = None  # 정상 완료 — 제너레이터 소진됨
 
                 # 토큰 카운팅: 입력(메시지) + 출력(응답) 합산
                 tokens_used = LLMService.count_tokens(message) + LLMService.count_tokens(full)
+                msg_len = len(full)
                 ChatMessage.objects.create(
                     session=session,
                     role="assistant",
@@ -348,18 +452,23 @@ class ChatMessageView(APIView):
                     referenced_articles=refs,
                     tokens_used=tokens_used,
                 )
+                full = ""  # DB 저장 완료 — done yield에서 GeneratorExit 시 이중 저장 방지
                 yield _sse_event("done", {
                     "session_id": session.id,
-                    "message_length": len(full),
+                    "message_length": msg_len,
                     "tokens_used": tokens_used,
                     "intent": intent.intent.value,
                     "articles_count": len(ranked_articles),
                 })
             except GeneratorExit:
-                # 클라이언트 연결 끊김 — 부분 응답 저장
-                if full and session:
+                # 클라이언트 연결 끊김
+                if session and llm_gen is not None:
+                    # LLM 제너레이터가 아직 살아있으면 백그라운드에서 완료
+                    _complete_stream_in_background(llm_gen, session, full, refs, message)
+                elif full and session:
+                    # LLM 스트림 전에 끊긴 경우 (검색/랭킹 단계) — 부분 저장
                     _save_partial_response(session, full, refs)
-                logger.info("글로벌 채팅 SSE 연결 끊김 (세션=%s, 부분응답=%d자)", getattr(session, 'id', '?'), len(full))
+                logger.info("글로벌 채팅 SSE 연결 끊김 (세션=%s)", getattr(session, 'id', '?'))
                 return
             except Exception:
                 logger.exception("global chat stream failed")
@@ -413,6 +522,7 @@ class ArticleChatView(APIView):
             # GeneratorExit 핸들링을 위해 상위 스코프에서 초기화
             full = ""
             session = None
+            llm_gen = None  # 백그라운드 완료 판별용
             # 즉시 ack 이벤트 전송 — 프론트에서 "생성 중..." 애니메이션 즉시 표시
             yield _sse_event("ack", {"status": "processing"})
             try:
@@ -448,28 +558,41 @@ class ArticleChatView(APIView):
                     "content": article.content,
                     "write_date": article.write_date.isoformat() if article.write_date else "",
                 }
-                for token in service.generate_stream(
+                # 맞춤 지시사항 + 응답 언어를 user_context로 주입
+                article_user_context = _build_article_chat_user_context(request.user)
+                article_refs = [{"title": article.title, "url": getattr(article, "url", "")}]
+                llm_gen = service.generate_stream(
                     question=message, context_type="article_specific", article_context=context,
+                    user_context=article_user_context,
                     chat_history=chat_history,
-                ):
+                )
+                for token in llm_gen:
                     full += token
                     yield _sse_event("token", {"token": token})
+                llm_gen = None  # 정상 완료 — 제너레이터 소진됨
+
                 # 토큰 카운팅: 입력(메시지) + 출력(응답) 합산
                 tokens_used = LLMService.count_tokens(message) + LLMService.count_tokens(full)
+                msg_len = len(full)
                 ChatMessage.objects.create(
                     session=session,
                     role="assistant",
                     content=full,
-                    referenced_articles=[{"title": article.title, "url": getattr(article, "url", "")}],
+                    referenced_articles=article_refs,
                     tokens_used=tokens_used,
                 )
-                yield _sse_event("done", {"session_id": session.id, "article_id": article.id, "message_length": len(full), "tokens_used": tokens_used})
+                full = ""  # DB 저장 완료 — done yield에서 GeneratorExit 시 이중 저장 방지
+                yield _sse_event("done", {"session_id": session.id, "article_id": article.id, "message_length": msg_len, "tokens_used": tokens_used})
             except GeneratorExit:
-                # 클라이언트 연결 끊김 — 부분 응답 저장
-                if full and session:
-                    article_refs = [{"title": article.title, "url": getattr(article, "url", "")}]
+                # 클라이언트 연결 끊김
+                article_refs = [{"title": article.title, "url": getattr(article, "url", "")}]
+                if session and llm_gen is not None:
+                    # LLM 제너레이터가 아직 살아있으면 백그라운드에서 완료
+                    _complete_stream_in_background(llm_gen, session, full, article_refs, message)
+                elif full and session:
+                    # LLM 스트림 전에 끊긴 경우 — 부분 저장
                     _save_partial_response(session, full, article_refs)
-                logger.info("기사 채팅 SSE 연결 끊김 (세션=%s, 부분응답=%d자)", getattr(session, 'id', '?'), len(full))
+                logger.info("기사 채팅 SSE 연결 끊김 (세션=%s)", getattr(session, 'id', '?'))
                 return
             except Exception:
                 logger.exception("article chat stream failed")
@@ -571,6 +694,22 @@ def _coerce_to_list(value) -> list:
     return []
 
 
+def _build_article_chat_user_context(user) -> str:
+    """기사 채팅용 사용자 맞춤 지시사항 컨텍스트를 빌드한다."""
+    parts = []
+    custom = getattr(user, 'custom_instructions', '') or ''
+    if custom.strip():
+        parts.append(
+            f"[사용자 맞춤 지시사항]\n{custom.strip()}"
+        )
+    resp_lang = getattr(user, 'response_language', 'ko') or 'ko'
+    if resp_lang == 'en':
+        parts.append("반드시 영어로 답변하라.")
+    elif resp_lang == 'auto':
+        parts.append("사용자의 질문 언어와 동일한 언어로 답변하라.")
+    return "\n".join(parts)
+
+
 def _get_user_preference_dict(user_id: int) -> dict:
     """사용자 선호 카테고리/키워드를 ArticleRanker용 dict로 반환한다.
 
@@ -594,6 +733,180 @@ def _get_user_preference_dict(user_id: int) -> dict:
     except Exception:
         logger.debug("사용자 선호 정보 로드 실패", exc_info=True)
         return {"categories": [], "keywords": []}
+
+
+def _generate_thumbnail_base64(uploaded_file) -> str:
+    """이미지 파일의 100x100 JPEG 썸네일을 base64로 반환한다."""
+    import base64
+    import io
+
+    try:
+        from PIL import Image
+
+        img = Image.open(uploaded_file)
+        img.thumbnail((100, 100))
+        if img.mode in ("RGBA", "P"):
+            img = img.convert("RGB")
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=60)
+        uploaded_file.seek(0)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        logger.debug("썸네일 생성 실패", exc_info=True)
+        uploaded_file.seek(0)
+        return ""
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["chat"],
+        summary="멀티모달 채팅 (첨부파일 분석)",
+        description='이미지/PDF/텍스트 첨부파일을 Gemini 멀티모달로 분석. SSE 스트리밍 응답. multipart/form-data.',
+    )
+)
+class MultimodalChatView(APIView):
+    """첨부파일 포함 멀티모달 채팅 SSE 엔드포인트"""
+
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+    throttle_scope = "chat_message"
+    content_negotiation_class = IgnoreClientContentNegotiation
+
+    def post(self, request):
+        serializer = MultimodalChatRequestSerializer(
+            data=request.data, context={"request": request}
+        )
+        if not serializer.is_valid():
+            return error_response(
+                code="VALIDATION_ERROR",
+                message="입력값이 유효하지 않습니다.",
+                details=_format_errors(serializer.errors),
+                status_code=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+
+        message = serializer.validated_data.get("message", "")
+        session_id = serializer.validated_data.get("session_id")
+        files = request.FILES.getlist("files")
+
+        def event_stream():
+            full = ""
+            session = None
+            llm_gen = None  # 백그라운드 완료 판별용
+
+            yield _sse_event("ack", {"status": "processing"})
+
+            try:
+                ChatSession = _get_session_model()
+                ChatMessage = _get_message_model()
+
+                # 세션 생성 또는 조회
+                if session_id:
+                    try:
+                        session = ChatSession.objects.get(
+                            id=session_id, user=request.user, deleted_at__isnull=True
+                        )
+                    except ChatSession.DoesNotExist:
+                        yield _sse_event("error", {
+                            "code": "CHAT_SESSION_NOT_FOUND",
+                            "message": "세션이 없습니다.",
+                        })
+                        return
+                else:
+                    title = message[:50] if message.strip() else "파일 분석"
+                    session = ChatSession.objects.create(
+                        user=request.user, title=title, is_active=True,
+                    )
+                    yield _sse_event("session_created", {
+                        "session_id": session.id, "title": session.title,
+                    })
+
+                # 첨부파일 메타데이터 생성 + 썸네일
+                attachments_meta = []
+                for f in files:
+                    meta = {
+                        "name": f.name,
+                        "mime_type": f.content_type,
+                        "size": f.size,
+                    }
+                    if f.content_type and f.content_type.startswith("image/"):
+                        thumb = _generate_thumbnail_base64(f)
+                        if thumb:
+                            meta["thumbnail_base64"] = thumb
+                    attachments_meta.append(meta)
+
+                # attachments 이벤트 전송
+                yield _sse_event("attachments", {"files": attachments_meta})
+
+                # 이전 대화 이력 로드
+                chat_history = _load_chat_history(session)
+
+                # 사용자 메시지 저장 (첨부파일 메타 포함)
+                ChatMessage.objects.create(
+                    session=session,
+                    role="user",
+                    content=message or "(첨부파일 분석 요청)",
+                    attachments=attachments_meta,
+                )
+
+                # 멀티모달 LLM 스트리밍
+                yield _sse_event("status", {"step": "generating"})
+                service = LLMService()
+
+                llm_gen = service.generate_multimodal_stream(
+                    question=message,
+                    files=files,
+                    chat_history=chat_history,
+                )
+                for token in llm_gen:
+                    full += token
+                    yield _sse_event("token", {"token": token})
+                llm_gen = None  # 정상 완료 — 제너레이터 소진됨
+
+                # AI 응답 저장
+                tokens_used = LLMService.count_tokens(message) + LLMService.count_tokens(full)
+                msg_len = len(full)
+                ChatMessage.objects.create(
+                    session=session,
+                    role="assistant",
+                    content=full,
+                    tokens_used=tokens_used,
+                )
+                full = ""  # DB 저장 완료 — done yield에서 GeneratorExit 시 이중 저장 방지
+
+                yield _sse_event("done", {
+                    "session_id": session.id,
+                    "message_length": msg_len,
+                    "tokens_used": tokens_used,
+                    "attachments_count": len(files),
+                })
+
+            except GeneratorExit:
+                if session and llm_gen is not None:
+                    # LLM 제너레이터가 아직 살아있으면 백그라운드에서 완료
+                    _complete_stream_in_background(llm_gen, session, full, [], message)
+                elif full and session:
+                    # LLM 스트림 전에 끊긴 경우 — 부분 저장
+                    _save_partial_response(session, full, [])
+                logger.info(
+                    "멀티모달 채팅 SSE 연결 끊김 (세션=%s)",
+                    getattr(session, "id", "?"),
+                )
+                return
+            except Exception:
+                logger.exception("multimodal chat stream failed")
+                if full and session:
+                    _save_partial_response(session, full, [])
+                yield _sse_event("error", {
+                    "code": "CHAT_STREAM_ERROR",
+                    "message": "AI 응답 생성 중 오류가 발생했습니다.",
+                })
+                return
+
+        response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+        response["Cache-Control"] = "no-cache"
+        response["X-Accel-Buffering"] = "no"
+        return response
 
 
 def _format_errors(errors):

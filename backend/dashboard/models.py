@@ -1,4 +1,10 @@
+﻿"""
+dashboard 앱 모델 모듈
+"""
+
+from django.conf import settings
 from django.db import models
+from django.db.models import Case, Count, Sum, When
 
 
 class DailyReportSnapshot(models.Model):
@@ -19,6 +25,92 @@ class DailyReportSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.report_date} 일일 리포트"
+
+
+class UserCategoryWeight(models.Model):
+    """사용자별 카테고리 가중치 (사전 집계)."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="category_weights",
+    )
+    category = models.ForeignKey(
+        "articles.Category",
+        on_delete=models.CASCADE,
+        related_name="user_weights",
+    )
+    weight = models.FloatField("가중치", default=0.0)
+    like_count = models.IntegerField("좋아요 수", default=0)
+    read_count = models.IntegerField("읽기 수", default=0)
+    total_duration_seconds = models.IntegerField("총 읽기 시간(초)", default=0)
+    updated_at = models.DateTimeField("갱신시각", auto_now=True)
+
+    class Meta:
+        db_table = "dashboard_user_category_weight"
+        unique_together = ["user", "category"]
+        verbose_name = "사용자 카테고리 가중치"
+        verbose_name_plural = "사용자 카테고리 가중치 목록"
+
+    def __str__(self):
+        return f"User({self.user_id})-Cat({self.category_id}): {self.weight:.2f}"
+
+    @classmethod
+    def recalculate_for_user(cls, user_id: int):
+        """인터랙션 테이블에서 사용자의 카테고리 가중치를 재계산한다."""
+        from django.apps import apps
+
+        interaction = apps.get_model("articles", "UserArticleInteraction")
+
+        rows = (
+            interaction.objects.filter(
+                user_id=user_id,
+                article__deleted_at__isnull=True,
+                article__category__isnull=False,
+            )
+            .values("article__category_id")
+            .annotate(
+                like_count=Count(Case(When(interaction_type="like", then=1))),
+                read_count=Count(Case(When(interaction_type="read", then=1))),
+                total_duration=Sum(
+                    Case(
+                        When(interaction_type="read", then="reading_duration_seconds"),
+                        default=0,
+                    ),
+                ),
+            )
+        )
+
+        raw_scores = {}
+        for row in rows:
+            category_id = row["article__category_id"]
+            likes = row["like_count"] or 0
+            reads = row["read_count"] or 0
+            duration_min = (row["total_duration"] or 0) / 60.0
+            raw = likes * 3 + reads + duration_min * 0.5
+            raw_scores[category_id] = {
+                "raw": raw,
+                "like_count": likes,
+                "read_count": reads,
+                "total_duration": row["total_duration"] or 0,
+            }
+
+        max_raw = max((value["raw"] for value in raw_scores.values()), default=0)
+        if max_raw == 0:
+            max_raw = 1
+
+        for category_id, data in raw_scores.items():
+            normalized_weight = data["raw"] / max_raw
+            cls.objects.update_or_create(
+                user_id=user_id,
+                category_id=category_id,
+                defaults={
+                    "weight": round(normalized_weight, 4),
+                    "like_count": data["like_count"],
+                    "read_count": data["read_count"],
+                    "total_duration_seconds": data["total_duration"],
+                },
+            )
 
 
 class PeriodicReportSnapshot(models.Model):

@@ -21,6 +21,7 @@ const FALLBACK_OVERVIEW: AnalyticsOverview = {
     monthlyArticleCount: 42,
     topCategory: "기술 & 경제",
     totalReadingMinutes: 200,
+    readingStreak: 0,
   },
   interestDistribution: [
     { category: "기술", ratio: 30, color: "#5b7be9" },
@@ -110,6 +111,7 @@ function normalizeOverview(
       monthlyArticleCount: Math.max(0, Number(summary.monthlyArticleCount) || 0),
       topCategory: summary.topCategory ?? null,
       totalReadingMinutes: Math.max(0, Number(summary.totalReadingMinutes) || 0),
+      readingStreak: Math.max(0, Number(summary.readingStreak) || 0),
     },
     interestDistribution,
     timeline,

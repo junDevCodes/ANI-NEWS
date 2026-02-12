@@ -2,6 +2,7 @@ import secrets
 import string
 
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxLengthValidator
 from django.db import models
 from django.utils import timezone
 
@@ -31,6 +32,22 @@ class User(AbstractUser):
     # 계정 잠금 해제 시간 (null이면 잠금 아님)
     locked_until = models.DateTimeField(
         '계정 잠금 해제 시간', null=True, blank=True
+    )
+    # AI 챗봇 맞춤 지시사항 (매 대화 시 시스템 프롬프트에 주입)
+    custom_instructions = models.TextField(
+        '맞춤 지시사항',
+        blank=True,
+        default='',
+        validators=[MaxLengthValidator(1500)],
+        help_text='AI 응답 시 적용할 맞춤 지시사항 (최대 1500자)',
+    )
+    # 선호 응답 언어
+    response_language = models.CharField(
+        '응답 언어',
+        max_length=10,
+        default='ko',
+        choices=[('ko', '한국어'), ('en', '영어'), ('auto', '자동')],
+        help_text='AI 응답 언어 (ko: 한국어, en: 영어, auto: 자동)',
     )
 
     # 이메일을 로그인 필드로 사용

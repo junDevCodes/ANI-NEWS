@@ -33,10 +33,10 @@ const isInternalLink = computed(() => props.reference.url.startsWith('/news/'))
   <RouterLink
     v-if="isInternalLink"
     :to="reference.url"
-    class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-150 group"
+    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 transition-all duration-150 group"
   >
     <!-- 기사 아이콘 -->
-    <span class="material-symbols-outlined text-lg text-slate-400 dark:text-slate-500 shrink-0">
+    <span class="material-symbols-outlined text-lg text-slate-400 dark:text-slate-500 shrink-0 group-hover:text-primary transition-colors">
       article
     </span>
 
@@ -53,9 +53,9 @@ const isInternalLink = computed(() => props.reference.url.startsWith('/news/'))
       </span>
     </div>
 
-    <!-- 내부 링크 아이콘 -->
+    <!-- 내부 링크 화살표 -->
     <span class="material-symbols-outlined text-base text-slate-300 dark:text-slate-600 group-hover:text-primary shrink-0 transition-colors">
-      article
+      chevron_right
     </span>
   </RouterLink>
 
@@ -65,10 +65,10 @@ const isInternalLink = computed(() => props.reference.url.startsWith('/news/'))
     :href="reference.url"
     target="_blank"
     rel="noopener noreferrer"
-    class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-150 group"
+    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 transition-all duration-150 group"
   >
     <!-- 기사 아이콘 -->
-    <Icon name="article" class="text-lg text-slate-400 dark:text-slate-500 shrink-0" />
+    <Icon name="article" class="text-lg text-slate-400 dark:text-slate-500 shrink-0 group-hover:text-primary transition-colors" />
 
     <!-- 제목 + 카테고리 -->
     <div class="flex-1 min-w-0">

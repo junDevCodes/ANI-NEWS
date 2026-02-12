@@ -8,6 +8,7 @@ import {
   fetchChatSessions,
 } from "@/entities/chat/api/chatApi";
 import type {
+  ChatAttachment,
   ChatMessage,
   ChatReference,
   ChatSession,
@@ -22,6 +23,8 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
 const MAX_STREAMING_LENGTH = 20_000;
+/** 멀티모달(파일 업로드) SSE 타임아웃 (120초 — 대용량 파일 업로드 고려) */
+const MULTIMODAL_TIMEOUT_MS = 120_000;
 
 interface SSEEventData {
   token?: string;
@@ -42,6 +45,13 @@ interface SSEEventData {
   // done 이벤트 필드
   intent?: string;
   articles_count?: number;
+  // attachments 이벤트 필드
+  files?: Array<{
+    name?: string;
+    mime_type?: string;
+    size?: number;
+    thumbnail_base64?: string;
+  }>;
 }
 
 export const useChatStore = defineStore("chat", () => {
@@ -212,6 +222,83 @@ export const useChatStore = defineStore("chat", () => {
     await sendMessageWithContent(inputMessage.value);
   }
 
+  async function sendMessageWithFiles(rawContent: string, files: File[]): Promise<void> {
+    const content = rawContent.trim();
+    if ((!content && files.length === 0) || isBusy.value) return;
+
+    isLoading.value = true;
+    error.value = null;
+    streamingContent.value = "";
+    streamingReferences.value = [];
+    pipelineStatus.value = { step: "idle" };
+    activeRequestId += 1;
+    const requestId = activeRequestId;
+
+    // 첨부파일 메타데이터 구성 (로컬 메시지용)
+    const attachmentsMeta: ChatAttachment[] = files.map((f) => ({
+      name: f.name,
+      mimeType: f.type,
+      size: f.size,
+    }));
+
+    messages.value.push({
+      id: generateMessageId(),
+      role: "user",
+      content: content || "(첨부파일 분석 요청)",
+      timestamp: new Date().toISOString(),
+      attachments: attachmentsMeta,
+    });
+
+    inputMessage.value = "";
+
+    // FormData 구성
+    const formData = new FormData();
+    formData.append("message", content);
+    if (currentSessionId.value !== null) {
+      formData.append("session_id", String(currentSessionId.value));
+    }
+    for (const file of files) {
+      formData.append("files", file);
+    }
+
+    try {
+      await sse.start(
+        "/chat/messages/multimodal",
+        formData,
+        {
+          onEvent(eventName: string, payload: string): boolean {
+            if (requestId !== activeRequestId) return true;
+            return handleSSEEvent(eventName, payload, requestId);
+          },
+          onError(err: Error): void {
+            if (requestId !== activeRequestId) return;
+            error.value = err.message;
+            logError("멀티모달 채팅 스트리밍 오류", { reason: err.message });
+          },
+          onStreamStart(): void {
+            if (requestId !== activeRequestId) return;
+            isLoading.value = false;
+            isStreaming.value = true;
+          },
+          onStreamEnd(): void {
+            if (requestId !== activeRequestId) return;
+            finalizeAssistantMessage(requestId);
+          },
+        },
+        MULTIMODAL_TIMEOUT_MS,
+      );
+    } catch (err) {
+      if (requestId !== activeRequestId) return;
+      error.value = getApiErrorMessage(err);
+      logError("멀티모달 채팅 전송 실패", { reason: error.value });
+    } finally {
+      if (requestId === activeRequestId) {
+        isLoading.value = false;
+        isStreaming.value = false;
+      }
+    }
+  }
+
   function handleSSEEvent(
     eventName: string,
     payload: string,
@@ -247,6 +334,22 @@ export const useChatStore = defineStore("chat", () => {
         category: data.category,
         count: data.count,
       };
+    }
+
+    // 서버에서 생성한 썸네일을 마지막 사용자 메시지에 반영
+    if (eventName === "attachments" && data.files) {
+      const lastUserMsg = [...messages.value].reverse().find((m) => m.role === "user");
+      if (lastUserMsg && lastUserMsg.attachments) {
+        const serverFiles = data.files;
+        for (const att of lastUserMsg.attachments) {
+          const match = serverFiles.find(
+            (sf) => sf.name === att.name && (sf.mime_type ?? "") === att.mimeType,
+          );
+          if (match?.thumbnail_base64 && !att.thumbnailBase64) {
+            att.thumbnailBase64 = match.thumbnail_base64;
+          }
+        }
+      }
     }
 
     if (eventName === "reference" && data.title && data.url) {
@@ -346,6 +449,7 @@ export const useChatStore = defineStore("chat", () => {
     removeSession,
     sendMessageWithContent,
     sendMessage,
+    sendMessageWithFiles,
     abort: () => sse.abort(),
   };
 });

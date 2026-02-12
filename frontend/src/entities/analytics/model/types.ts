@@ -2,6 +2,7 @@ export interface AnalyticsSummary {
   monthlyArticleCount: number;
   topCategory: string | null;
   totalReadingMinutes: number;
+  readingStreak: number;
 }
 
 export interface InterestDistributionItem {

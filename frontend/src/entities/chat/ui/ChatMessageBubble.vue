@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
  * ChatMessageBubble 컴포넌트
- * 사용자/AI 메시지 버블 (참조 기사 + 타임스탬프 포함)
+ * 사용자/AI 메시지 버블 (참조 기사 + 첨부파일 + TTS + 타임스탬프 포함)
  */
 import { renderMarkdownLite } from "@/shared/lib/markdownLite";
-import type { ChatMessage, ChatReference } from "@/entities/chat";
+import type { ChatAttachment, ChatMessage, ChatReference } from "@/entities/chat";
+import { formatFileSize, isImageFile } from "@/shared/lib/fileValidation";
+import { useSpeechSynthesis } from "@/shared/lib/hooks/useSpeechSynthesis";
 import Icon from "@/shared/ui/Icon.vue";
 import { computed } from "vue";
 import ChatReferenceCard from "./ChatReferenceCard.vue";
@@ -28,6 +30,12 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 // ============================================
+// TTS
+// ============================================
+
+const { isSupported: ttsSupported, isSpeaking, toggle: toggleTTS } = useSpeechSynthesis();
+
+// ============================================
 // Computed
 // ============================================
 
@@ -40,6 +48,11 @@ const messageReferences = computed<ChatReference[]>(() => {
   }
   return props.message.references ?? [];
 });
+
+/** 메시지 첨부파일 */
+const messageAttachments = computed<ChatAttachment[]>(
+  () => props.message.attachments ?? [],
+);
 
 /** 타임스탬프 포맷 */
 function formatTime(timestamp: string): string {
@@ -57,26 +70,53 @@ function formatTime(timestamp: string): string {
 
 <template>
   <div
-    :class="['flex gap-3 max-w-full', isUser ? 'justify-end' : 'justify-start']"
+    :class="['flex gap-3', isUser ? 'justify-end' : 'justify-start']"
     role="listitem"
   >
     <!-- AI 아바타 -->
     <div
       v-if="!isUser"
-      class="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-1"
+      class="shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-0.5"
     >
       <Icon name="smart_toy" class="text-lg text-primary" />
     </div>
 
     <!-- 메시지 본문 -->
-    <div :class="['max-w-[75%] min-w-0', isUser ? 'order-1' : '']">
+    <div :class="['min-w-0', isUser ? 'max-w-[80%]' : 'max-w-[85%] flex-1']">
+      <!-- 첨부파일 표시 (사용자 메시지) -->
+      <div
+        v-if="isUser && messageAttachments.length > 0"
+        class="flex flex-wrap gap-1.5 mb-1.5 justify-end"
+      >
+        <div
+          v-for="(att, idx) in messageAttachments"
+          :key="idx"
+          class="flex items-center gap-1.5 rounded-lg border border-slate-700 dark:border-slate-600 bg-slate-800 dark:bg-slate-700 px-2 py-1 text-xs text-slate-300"
+        >
+          <!-- 이미지 썸네일 -->
+          <img
+            v-if="att.thumbnailBase64 && isImageFile(att.mimeType)"
+            :src="`data:image/jpeg;base64,${att.thumbnailBase64}`"
+            :alt="att.name"
+            class="w-6 h-6 rounded object-cover"
+          />
+          <Icon
+            v-else
+            :name="att.mimeType === 'application/pdf' ? 'picture_as_pdf' : 'description'"
+            class="text-sm"
+          />
+          <span class="truncate max-w-[100px]">{{ att.name }}</span>
+          <span class="text-slate-500 text-[10px]">{{ formatFileSize(att.size) }}</span>
+        </div>
+      </div>
+
       <!-- 버블 -->
       <div
         :class="[
-          'px-4 py-3 text-sm leading-relaxed break-words',
+          'text-sm leading-relaxed break-words',
           isUser
-            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-2xl rounded-br-md'
-            : 'glass-card rounded-2xl rounded-bl-md',
+            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-2xl rounded-br-md px-5 py-3'
+            : 'glass-card rounded-2xl rounded-bl-md px-5 py-4',
         ]"
       >
         <!-- 사용자 메시지: 일반 텍스트 -->
@@ -100,8 +140,31 @@ function formatTime(timestamp: string): string {
         </template>
       </div>
 
+      <!-- AI 메시지 하단 액션 (TTS 버튼) -->
+      <div
+        v-if="!isUser && !isStreaming && ttsSupported"
+        class="flex items-center gap-1 mt-1"
+      >
+        <button
+          type="button"
+          :class="[
+            'p-1 rounded-md text-xs transition-colors',
+            isSpeaking
+              ? 'text-primary bg-primary/10'
+              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300',
+          ]"
+          :aria-label="isSpeaking ? '읽기 중지' : '음성으로 읽기'"
+          @click="toggleTTS(message.content)"
+        >
+          <Icon
+            :name="isSpeaking ? 'volume_up' : 'volume_down'"
+            class="text-base"
+          />
+        </button>
+      </div>
+
       <!-- 참조 기사 목록 -->
-      <div v-if="messageReferences.length > 0" class="mt-2 space-y-1.5">
+      <div v-if="messageReferences.length > 0" class="mt-2.5 space-y-1.5">
         <ChatReferenceCard
           v-for="(ref, idx) in messageReferences"
           :key="idx"
@@ -112,7 +175,7 @@ function formatTime(timestamp: string): string {
       <!-- 타임스탬프 -->
       <p
         :class="[
-          'text-[10px] text-slate-400 dark:text-slate-500 mt-1',
+          'text-[10px] text-slate-400 dark:text-slate-500 mt-1.5',
           isUser ? 'text-right' : 'text-left',
         ]"
       >

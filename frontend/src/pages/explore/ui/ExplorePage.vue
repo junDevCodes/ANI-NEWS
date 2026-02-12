@@ -33,10 +33,6 @@ function handleLikeClick(articleId: number): void {
   logInfo("탐색 페이지 좋아요 토글 요청", { articleId });
   exploreStore.toggleLike(articleId);
 }
-
-function handleStockClick(symbol: string): void {
-  logInfo("종목 상세 이동 요청", { symbol });
-}
 </script>
 
 <template>
@@ -95,11 +91,8 @@ function handleStockClick(symbol: string): void {
 
         <div class="col-span-12 lg:col-span-4 space-y-6">
           <WeatherWidget :weather="exploreStore.weather" />
-          <MarketOverview :indices="exploreStore.marketIndices" />
-          <TrendingStocks
-            :stocks="exploreStore.trendingStocks"
-            @stock-click="handleStockClick"
-          />
+          <MarketOverview :rates="exploreStore.exchangeRates" />
+          <TrendingStocks :crypto-prices="exploreStore.cryptoPrices" />
         </div>
       </div>
     </main>
