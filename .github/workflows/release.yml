@@ -1,0 +1,88 @@
+# ============================================================
+# 릴리스 워크플로 — 태그 푸시 시 GitHub Release 자동 생성
+# ============================================================
+#
+# 사용법:
+#   git tag v1.0.0
+#   git push origin v1.0.0
+#
+# Pre-release 태그 (자동 감지):
+#   v1.0.0-alpha.1, v1.0.0-beta.2, v1.0.0-rc.1
+#
+# 동작 순서:
+#   1. CI 파이프라인 전체 실행 (ci.yml 재사용)
+#   2. 프론트엔드 빌드 산출물 다운로드
+#   3. GitHub Release 생성 (자동 릴리스 노트 + 빌드 첨부)
+# ============================================================
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  # ============================================================
+  # CI 전체 실행 (테스트 + 빌드 검증)
+  # ============================================================
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # ============================================================
+  # GitHub Release 생성
+  # ============================================================
+  release:
+    name: Create Release
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 프론트엔드 빌드 산출물 다운로드
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+
+      - name: 빌드 아카이브 생성
+        run: tar -czf frontend-${{ github.ref_name }}.tar.gz -C dist .
+
+      - name: 릴리스 타입 판별
+        id: release_type
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [[ "$TAG" == *"-alpha"* ]] || \
+             [[ "$TAG" == *"-beta"* ]] || \
+             [[ "$TAG" == *"-rc"* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "Pre-release 태그 감지: $TAG"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "정식 릴리스 태그: $TAG"
+          fi
+
+      - name: GitHub Release 생성
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRERELEASE_FLAG=""
+          if [[ "${{ steps.release_type.outputs.prerelease }}" == "true" ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          gh release create "${{ github.ref_name }}" \
+            --generate-notes \
+            --title "${{ github.ref_name }}" \
+            $PRERELEASE_FLAG \
+            "frontend-${{ github.ref_name }}.tar.gz#Frontend Build (${{ github.ref_name }})"

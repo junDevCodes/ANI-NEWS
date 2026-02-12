@@ -1,0 +1,610 @@
+# ============================================================
+# ANI News Intelligence - Docker Compose 기본 서비스 정의 (개발 환경)
+# 이 파일만으로 개발 환경이 완전히 동작합니다.
+# ============================================================
+# 사용법:
+#   개발: docker compose --profile core up --build
+#   프로덕션: docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile core up -d
+# ============================================================
+
+# === Airflow 공통 환경변수 (YAML anchor) ===
+x-airflow-common: &airflow-common
+  build:
+    context: ./docker/airflow
+  image: i14m104.p.ssafy.io:8088/ani-news/ani-news-airflow:2.10.4
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: "postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}"
+    AIRFLOW__CELERY__RESULT_BACKEND: "db+postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}"
+    AIRFLOW__CELERY__BROKER_URL: "redis://:${REDIS_PASSWORD:-}@redis:6379/0"
+    AIRFLOW__CORE__FERNET_KEY: "${AIRFLOW_FERNET_KEY}"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    AIRFLOW__CORE__TEST_CONNECTION: "Enabled"
+    # 튜닝
+    AIRFLOW__CORE__PARALLELISM: 16
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 8
+    AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: 2
+    AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: 30
+    AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: 60
+    AIRFLOW__SCHEDULER__SCHEDULER_HEARTBEAT_SEC: 5
+    AIRFLOW__SCHEDULER__PARSING_PROCESSES: 2
+    # 로깅
+    AIRFLOW__LOGGING__BASE_LOG_FOLDER: "/opt/airflow/logs"
+    AIRFLOW__LOGGING__LOG_LEVEL: "INFO"
+    # 웹서버
+    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "non-sensitive-only"
+    AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: "Asia/Seoul"
+    AIRFLOW__WEBSERVER__BASE_URL: "http://i14m104.p.ssafy.io/airflow"
+    # HDFS
+    HDFS_URL: "http://hdfs-namenode:9870"
+    HDFS_USER: "hdfs"
+    # Pipeline DB (used by data-pipeline/config.py)
+    DB_HOST: "postgres"
+    DB_PORT: "5432"
+    DB_NAME: "${POSTGRES_DB:-custom_news}"
+    DB_USERNAME: "${POSTGRES_USER:-ssafy}"
+    DB_PASSWORD: "${POSTGRES_PASSWORD:-ssafy}"
+    # Elasticsearch
+    ES_URL: "http://elasticsearch:9200"
+    # Kafka
+    KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+    KAFKA_TOPIC_HDFS_SYNC: "${KAFKA_TOPIC_HDFS_SYNC:-news.hdfs-sync}"
+    # Java/Spark
+    JAVA_HOME: "/usr/lib/jvm/java-17-openjdk-amd64"
+    SPARK_HOME: "/opt/spark"
+    PIPELINE_DIR: "/opt/airflow/data-pipeline"
+    BATCH_DIR: "/opt/airflow/data-pipeline/batch"
+    BACKEND_DIR: "/opt/airflow/backend"
+    # LLM/Embedding
+    LLM_TIMEOUT_SECONDS: "${LLM_TIMEOUT_SECONDS:-20}"
+    GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+    GMS_KEY: "${GMS_KEY:-}"
+    GMS_OPENAI_BASE_URL: "${GMS_OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}"
+    GMS_EMBEDDING_MODEL: "${GMS_EMBEDDING_MODEL:-text-embedding-3-small}"
+    GMS_EMBEDDING_DIMENSIONS: "${GMS_EMBEDDING_DIMENSIONS:-1536}"
+    REPORT_KEYWORD_TOKENIZER: "${REPORT_KEYWORD_TOKENIZER:-auto}"
+    REPORT_KEYWORD_MIN_LEN: "${REPORT_KEYWORD_MIN_LEN:-2}"
+    REPORT_MISSING_SCAN_DAYS: "${REPORT_MISSING_SCAN_DAYS:-30}"
+    AIRFLOW_DAG_REPORT_GENERATE_ID: "${AIRFLOW_DAG_REPORT_GENERATE_ID:-report_generate_dag}"
+    AIRFLOW_DAG_REPORT_MISSING_SCAN_ID: "${AIRFLOW_DAG_REPORT_MISSING_SCAN_ID:-report_missing_scan_dag}"
+  volumes: &airflow-volumes
+    - airflow_logs:/opt/airflow/logs
+    - airflow_plugins:/opt/airflow/plugins
+    - ./data-pipeline/dags:/opt/airflow/dags
+    - ./data-pipeline:/opt/airflow/data-pipeline
+    - ./backend:/opt/airflow/backend
+  networks:
+    - ani-network
+
+services:
+  # ============================================================
+  # Proxy
+  # ============================================================
+  nginx:
+    image: i14m104.p.ssafy.io:8088/ani-news/nginx:alpine
+    container_name: ani-nginx
+    profiles: ["core"]
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - ani-network
+
+  # ============================================================
+  # Core Services
+  # ============================================================
+  postgres:
+    image: i14m104.p.ssafy.io:8088/ani-news/pgvector/pgvector:pg16
+    container_name: ani-postgres
+    profiles: ["core"]
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB}"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048M
+    networks:
+      - ani-network
+
+  redis:
+    image: i14m104.p.ssafy.io:8088/ani-news/redis:7.2-alpine
+    container_name: ani-redis
+    profiles: ["core"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ani-network
+
+  backend:
+    image: i14m104.p.ssafy.io:8088/ani-news/backend:latest
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+      target: dev
+    container_name: ani-backend
+    profiles: ["core"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+      DB_HOST: postgres
+      DB_NAME: "${POSTGRES_DB:-custom_news}"
+      DB_USER: "${POSTGRES_USER:-ssafy}"
+      DB_PASSWORD: "${POSTGRES_PASSWORD:-ssafy}"
+      DB_PORT: "5432"
+      REDIS_URL: "redis://redis:6379/0"
+      ES_URL: "http://elasticsearch:9200"
+      LLM_TIMEOUT_SECONDS: "${LLM_TIMEOUT_SECONDS:-20}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      GOOGLE_ADMIN_EMAILS: "${GOOGLE_ADMIN_EMAILS:-}"
+      AIRFLOW_API_URL: "${AIRFLOW_API_URL:-http://airflow-webserver:8080}"
+      AIRFLOW_API_USERNAME: "${AIRFLOW_API_USERNAME:-admin}"
+      AIRFLOW_API_PASSWORD: "${AIRFLOW_API_PASSWORD:-admin}"
+      AIRFLOW_DAG_DAILY_REPORT_ID: "${AIRFLOW_DAG_DAILY_REPORT_ID:-daily_report_dag}"
+      AIRFLOW_DAG_REPORT_GENERATE_ID: "${AIRFLOW_DAG_REPORT_GENERATE_ID:-report_generate_dag}"
+      AIRFLOW_DAG_REPORT_MISSING_SCAN_ID: "${AIRFLOW_DAG_REPORT_MISSING_SCAN_ID:-report_missing_scan_dag}"
+      REPORT_MISSING_SCAN_DAYS: "${REPORT_MISSING_SCAN_DAYS:-30}"
+      GMS_KEY: "${GMS_KEY:-}"
+      GMS_OPENAI_BASE_URL: "${GMS_OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}"
+      GMS_EMBEDDING_MODEL: "${GMS_EMBEDDING_MODEL:-text-embedding-3-small}"
+      GMS_EMBEDDING_DIMENSIONS: "${GMS_EMBEDDING_DIMENSIONS:-1536}"
+    volumes:
+      - ./backend:/app
+      - ./data-pipeline:/app/data-pipeline
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health/ready/"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: "no"
+    networks:
+      - ani-network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      target: dev
+    container_name: ani-frontend
+    profiles: ["core"]
+    environment:
+      VITE_API_BASE_URL: "http://localhost/api/v1"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    restart: "no"
+    networks:
+      - ani-network
+
+  # ============================================================
+  # CI/CD
+  # ============================================================
+  jenkins:
+    image: i14m104.p.ssafy.io:8088/ani-news/jenkins/jenkins:lts
+    container_name: ani-jenkins
+    profiles: ["cicd"]
+    user: root
+    environment:
+      JENKINS_OPTS: "--prefix=/jenkins"
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/bin/docker:/usr/bin/docker
+      - /home/ubuntu/SSAFY_2nd_Semester_1_PJT:/home/ubuntu/SSAFY_2nd_Semester_1_PJT
+    networks:
+      - ani-network
+
+  # ============================================================
+  # Monitoring
+  # ============================================================
+  prometheus:
+    image: i14m104.p.ssafy.io:8088/ani-news/prom/prometheus:v2.51.0
+    container_name: ani-prometheus
+    profiles: ["monitoring"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.external-url=/prometheus'
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/prometheus/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ani-network
+
+  grafana:
+    image: i14m104.p.ssafy.io:8088/ani-news/grafana/grafana:11.3.0
+    container_name: ani-grafana
+    profiles: ["monitoring"]
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:-admin}"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: "/var/lib/grafana/dashboards/overview.json"
+      GF_SERVER_ROOT_URL: "http://i14m104.p.ssafy.io/grafana"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+    volumes:
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ani-network
+
+  node_exporter:
+    image: i14m104.p.ssafy.io:8088/ani-news/prom/node-exporter:latest
+    container_name: ani-node-exporter
+    profiles: ["monitoring"]
+    ports:
+      - "9100:9100"
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+    networks:
+      - ani-network
+
+  # ============================================================
+  # Search (Elasticsearch + Kibana)
+  # ============================================================
+  elasticsearch:
+    build:
+      context: .
+      dockerfile: docker/elasticsearch/Dockerfile
+    container_name: ani-elasticsearch
+    profiles: ["core"]
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms512m -Xmx512m}"
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048M
+    networks:
+      - ani-network
+
+  kibana:
+    image: i14m104.p.ssafy.io:8088/ani-news/docker.elastic.co/kibana/kibana:8.17.0
+    container_name: ani-kibana
+    profiles: ["pipeline"]
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_HOST=0.0.0.0
+      - SERVER_NAME=kibana.i14m104.p.ssafy.io
+      - SERVER_BASEPATH=/kibana
+      - SERVER_PUBLICBASEURL=http://i14m104.p.ssafy.io/kibana
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - ani-network
+
+  es-init:
+    image: i14m104.p.ssafy.io:8088/ani-news/curlimages/curl:latest
+    container_name: ani-es-init
+    profiles: ["core"]
+    restart: "no"
+    volumes:
+      - ./docker/elasticsearch/init-index.sh:/init.sh:ro
+    command: ["sh", "/init.sh"]
+    environment:
+      ES_HOST: "http://elasticsearch:9200"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - ani-network
+
+  # ============================================================
+  # Pipeline (Kafka + KRaft)
+  # ============================================================
+  kafka:
+    image: i14m104.p.ssafy.io:8088/ani-news/confluentinc/cp-kafka:7.7.1
+    container_name: ani-kafka
+    profiles: ["pipeline"]
+    environment:
+      # KRaft 설정
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:29093"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      # 리스너 설정
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://localhost:9092,INTERNAL://kafka:29092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      # 토픽 설정
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+      # 단일 노드 설정
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # 성능 튜닝
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+      KAFKA_LOG_CLEANUP_POLICY: "delete"
+      KAFKA_MESSAGE_MAX_BYTES: 1048576
+      KAFKA_COMPRESSION_TYPE: "lz4"
+      # 메모리
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+      # 클러스터 ID (KRaft 필수)
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1024M
+    networks:
+      - ani-network
+
+  schema-registry:
+    image: i14m104.p.ssafy.io:8088/ani-news/confluentinc/cp-schema-registry:7.7.1
+    container_name: ani-schema-registry
+    profiles: ["pipeline"]
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: "kafka:29092"
+      SCHEMA_REGISTRY_LISTENERS: "http://0.0.0.0:8081"
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: "BACKWARD"
+    ports:
+      - "8081:8081"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - ani-network
+
+  kafka-init:
+    image: i14m104.p.ssafy.io:8088/ani-news/confluentinc/cp-kafka:7.7.1
+    container_name: ani-kafka-init
+    profiles: ["pipeline"]
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./docker/kafka/init-topics.sh:/init-topics.sh:ro
+    environment:
+      KAFKA_BOOTSTRAP_SERVER: "kafka:29092"
+    command: ["bash", "/init-topics.sh"]
+    networks:
+      - ani-network
+
+  # ============================================================
+  # Batch (HDFS + Airflow)
+  # ============================================================
+  hdfs-namenode:
+    image: i14m104.p.ssafy.io:8088/ani-news/bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: ani-hdfs-namenode
+    hostname: hdfs-namenode
+    profiles: ["pipeline"]
+    environment:
+      - CLUSTER_NAME=${HDFS_CLUSTER_NAME}
+      - CORE_CONF_fs_defaultFS=hdfs://hdfs-namenode:8020
+      - HDFS_CONF_dfs_replication=1
+      - HDFS_NAMENODE_HOSTNAME=hdfs-namenode
+      - HDFS_CONF_dfs_webhdfs_enabled=true
+      - HDFS_CONF_dfs_permissions_enabled=false
+    ports:
+      - "9870:9870"
+      - "8020:8020"
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9870/"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    networks:
+      - ani-network
+
+  hdfs-datanode:
+    image: i14m104.p.ssafy.io:8088/ani-news/bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: ani-hdfs-datanode
+    hostname: hdfs-datanode
+    profiles: ["pipeline"]
+    environment:
+      - CLUSTER_NAME=${HDFS_CLUSTER_NAME}
+      - CORE_CONF_fs_defaultFS=hdfs://hdfs-namenode:8020
+      - HDFS_CONF_dfs_replication=1
+      - HDFS_CONF_dfs_datanode_hostname=hdfs-datanode
+      - HDFS_CONF_dfs_webhdfs_enabled=true
+      - HDFS_CONF_dfs_permissions_enabled=false
+    ports:
+      - "9864:9864"
+      - "9866:9866"
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+    depends_on:
+      hdfs-namenode:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9864/"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    networks:
+      - ani-network
+
+  hdfs-init:
+    image: i14m104.p.ssafy.io:8088/ani-news/bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: ani-hdfs-init
+    profiles: ["pipeline"]
+    restart: "no"
+    depends_on:
+      hdfs-namenode:
+        condition: service_healthy
+      hdfs-datanode:
+        condition: service_healthy
+    command: >
+      sh -c "
+        sleep 10 &&
+        hdfs dfs -mkdir -p /user/news/realtime /user/news/backup
+          /user/news/bronze /user/news/silver /user/news/gold &&
+        hdfs dfs -chmod 777 /user/news/realtime /user/news/backup
+          /user/news/bronze /user/news/silver /user/news/gold &&
+        hdfs dfs -chown hdfs:hdfs /user/news/realtime /user/news/backup
+          /user/news/bronze /user/news/silver /user/news/gold
+      "
+    environment:
+      - CORE_CONF_fs_defaultFS=hdfs://hdfs-namenode:8020
+    networks:
+      - ani-network
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: ani-airflow-webserver
+    profiles: ["pipeline"]
+    command: webserver
+    ports:
+      - "8181:8080"
+    environment:
+      <<: *airflow-env
+      AIRFLOW__WEBSERVER__BASE_URL: "http://localhost:8181"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ani-network
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: ani-airflow-scheduler
+    profiles: ["pipeline"]
+    command: scheduler
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ani-network
+
+  airflow-worker:
+    <<: *airflow-common
+    container_name: ani-airflow-worker
+    profiles: ["pipeline"]
+    command: airflow celery worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3072M
+    networks:
+      - ani-network
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: ani-airflow-init
+    profiles: ["pipeline"]
+    restart: "no"
+    command: db migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ani-network
+
+volumes:
+  pg_data:
+  redis_data:
+  frontend_node_modules:
+  jenkins_home:
+  prometheus_data:
+  grafana_data:
+  esdata:
+  hadoop_namenode:
+  hadoop_datanode:
+  airflow_logs:
+  airflow_plugins:
+  kafka_data:
+
+networks:
+  ani-network:
+    driver: bridge
+

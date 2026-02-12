@@ -1,0 +1,42 @@
+# ============================================================
+# ANI News Intelligence - Prometheus 스크래핑 설정
+# ============================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# 알림 관리자 (추후 활성화)
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+# 스크래핑 타겟
+scrape_configs:
+  # Prometheus 자체 메트릭
+  - job_name: "prometheus"
+    metrics_path: "/prometheus/metrics"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # 호스트 시스템 메트릭 (node_exporter)
+  - job_name: "node_exporter"
+    static_configs:
+      - targets: ["node_exporter:9100"]
+
+  # Django 백엔드 (django-prometheus 활성화 시)
+  - job_name: "backend"
+    metrics_path: "/api/v1/health/ready/"
+    static_configs:
+      - targets: ["backend:8000"]
+
+  # Elasticsearch 메트릭
+  - job_name: "elasticsearch"
+    metrics_path: "/_prometheus/metrics"
+    static_configs:
+      - targets: ["elasticsearch:9200"]
+    # ES prometheus 플러그인 미설치 시 연결 실패는 무시
+    scrape_timeout: 10s

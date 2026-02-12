@@ -1,0 +1,1 @@
+export type {SearchState, SuggestionTag} from './model/types'

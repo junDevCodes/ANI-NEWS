@@ -1,0 +1,6 @@
+[
+  {"model": "market.marketindex", "pk": 1, "fields": {"name": "KOSPI", "value": "2650.00", "change": "15.30", "change_percent": "0.5800", "display_order": 0, "is_active": true, "updated_at": "2026-02-06T09:00:00+09:00", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "market.marketindex", "pk": 2, "fields": {"name": "KOSDAQ", "value": "870.50", "change": "-3.20", "change_percent": "-0.3700", "display_order": 1, "is_active": true, "updated_at": "2026-02-06T09:00:00+09:00", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "market.marketindex", "pk": 3, "fields": {"name": "NASDAQ", "value": "18200.00", "change": "120.50", "change_percent": "0.6700", "display_order": 2, "is_active": true, "updated_at": "2026-02-06T09:00:00+09:00", "created_at": "2026-01-01T00:00:00+09:00"}},
+  {"model": "market.marketindex", "pk": 4, "fields": {"name": "S&P500", "value": "5450.00", "change": "25.80", "change_percent": "0.4800", "display_order": 3, "is_active": true, "updated_at": "2026-02-06T09:00:00+09:00", "created_at": "2026-01-01T00:00:00+09:00"}}
+]
