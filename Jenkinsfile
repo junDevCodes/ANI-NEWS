@@ -96,13 +96,7 @@ pipeline {
                             cp ${DEPLOY_DIR}/.env /tmp/.env.backup
                         fi
 
-                        # 소스 코드 동기화 (기존 파일 삭제 후 복사)
-                        # .git, node_modules 등은 제외
-                        find ${DEPLOY_DIR} -mindepth 1 -maxdepth 1 \
-                            ! -name '.env' \
-                            ! -name '.git' \
-                            -exec rm -rf {} + 2>/dev/null || true
-
+                        # 소스 코드 동기화 (덮어쓰기만, 기존 서버 파일 유지)
                         cp -a ${WORKSPACE}/. ${DEPLOY_DIR}/
 
                         # .env 복원
@@ -691,7 +685,7 @@ pipeline {
                         echo '=== Airflow 헬스체크 (시작까지 최대 4분 대기) ==='
                         retry(24) {
                             sleep(time: 10, unit: 'SECONDS')
-                            sh 'curl -sf http://ani-airflow-webserver:8080/health || exit 1'
+                            sh 'curl -sf http://ani-airflow-webserver:8080/airflow/health || exit 1'
                         }
                         echo '✅ Airflow 정상'
                     }
