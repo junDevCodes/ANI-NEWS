@@ -28,6 +28,7 @@ interface SSEEventData {
   sessionId?: number;
   title?: string;
   url?: string;
+  article_id?: number;
   category?: string;
   source?: string;
   rank?: number;
@@ -251,6 +252,7 @@ export const useChatStore = defineStore("chat", () => {
       streamingReferences.value.push({
         title: data.title,
         url: data.url,
+        articleId: data.article_id,
         category: data.category,
         source: data.source,
         rank: data.rank,

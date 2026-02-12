@@ -55,8 +55,9 @@ defineEmits<{
           alt="출처 로고"
           class="w-4 h-4 rounded-full"
         />
+        <span class="material-symbols-outlined text-xs text-slate-400">favorite</span>
         <span class="text-[10px] text-slate-400">
-          {{ article.sourceCount }} 출처
+          {{ article.likeCount }}
         </span>
       </div>
       <Icon

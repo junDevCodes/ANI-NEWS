@@ -55,8 +55,8 @@ export function normalizeExploreArticles(payload: unknown): ExploreArticle[] {
           toSafeAssetUrl(imageUrl) ??
           "https://placehold.co/640x360?text=No+Image",
         sourceLogoUrl: toSafeAssetUrl(sourceLogoUrl) ?? undefined,
-        sourceCount:
-          pickNumber(attrs, "sourceCount", "source_count", "like_count") ?? 0,
+        likeCount:
+          pickNumber(attrs, "like_count", "likeCount", "sourceCount") ?? 0,
         publishedAt:
           pickString(attrs, "publishedAt", "published_at", "write_date") ??
           "방금 전",

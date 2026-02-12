@@ -72,7 +72,9 @@ def _load_chat_history(session, exclude_system: bool = True) -> list:
     - 메시지 수 <= COMPACT_THRESHOLD(20): 전체 이력 반환
     - 메시지 수 > COMPACT_THRESHOLD: context_summary + 최근 RECENT_MESSAGES_KEEP(10)개 반환
 
-    DB 보호: 최대 MAX_HISTORY_MESSAGES(100)개만 로드하여 대량 메시지 세션에서도 성능 보장.
+    성능 최적화:
+    - 메시지가 MAX_HISTORY_MESSAGES(100)를 초과해도 최근 100개만 DB에서 로드
+    - 500개 메시지 세션에서도 응답 시간 일정 유지
 
     Returns:
         [{"role": "user"|"assistant"|"system", "content": "..."}, ...]
@@ -91,15 +93,19 @@ def _load_chat_history(session, exclude_system: bool = True) -> list:
             for msg in qs
         ]
 
-    # 임계값 초과: 역순으로 최근 MAX_HISTORY_MESSAGES개만 로드 후 정렬
+    # 임계값 초과: 최근 메시지만 DB에서 로드 (메모리 최적화)
     recent_keep = LLMService.RECENT_MESSAGES_KEEP
-    limited_qs = qs.order_by("-created_at")[:MAX_HISTORY_MESSAGES]
-    all_messages = list(reversed(list(limited_qs)))
-    old_messages = all_messages[:-recent_keep] if len(all_messages) > recent_keep else []
-    recent_messages = all_messages[-recent_keep:]
+    load_limit = min(total_count, MAX_HISTORY_MESSAGES)
 
-    # 오래된 메시지가 있으면 항상 요약 갱신
-    # (기존 요약이 있으면 _compact_session이 누적 요약으로 처리)
+    # 역순으로 load_limit개만 가져온 뒤 다시 시간순 정렬
+    # qs를 재활용하되 정렬만 역순으로 변경
+    loaded_messages = list(qs.order_by("-created_at")[:load_limit])
+    loaded_messages.reverse()  # 시간순 정렬
+
+    old_messages = loaded_messages[:-recent_keep] if len(loaded_messages) > recent_keep else []
+    recent_messages = loaded_messages[-recent_keep:]
+
+    # 오래된 메시지가 있으면 요약 갱신
     if old_messages:
         _compact_session(session, old_messages)
 
@@ -163,7 +169,13 @@ def _compact_session(session, old_messages):
         logger.info("세션 %d: 대화 요약 갱신 및 %d개 메시지 삭제 완료", session.id, len(old_messages))
 
 
-@extend_schema_view(post=extend_schema(tags=["chat"], summary="글로벌 채팅"))
+@extend_schema_view(
+    post=extend_schema(
+        tags=["chat"],
+        summary="글로벌 채팅 (RAG 파이프라인)",
+        description='뉴스 기반 AI 챗봇. 의도 분류→하이브리드 검색→랭킹→RAG 프롬프트→스트리밍 5단계 파이프라인. SSE 스트리밍 응답.',
+    )
+)
 class ChatMessageView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_scope = "chat_message"
@@ -249,11 +261,14 @@ class ChatMessageView(APIView):
                             search_results, top_n=5, user_preferences=user_pref_dict,
                         )
 
-                        # reference 이벤트 전송
+                        # reference 이벤트 전송 (내부 링크 사용, ID 없으면 원본 URL)
                         for item in ranked_articles:
+                            article_id = item.article.id
+                            ref_url = f"/news/{article_id}" if article_id else item.article.url
                             yield _sse_event("reference", {
                                 "title": item.article.title,
-                                "url": item.article.url,
+                                "url": ref_url,
+                                "article_id": int(article_id) if article_id else None,
                                 "category": item.article.category,
                                 "source": item.article.source,
                                 "rank": item.rank,
@@ -274,7 +289,10 @@ class ChatMessageView(APIView):
                 # 5단계: LLM 스트리밍 응답 생성
                 yield _sse_event("status", {"step": "generating"})
                 refs = [
-                    {"title": item.article.title, "url": item.article.url}
+                    {
+                        "title": item.article.title,
+                        "url": f"/news/{item.article.id}" if item.article.id else item.article.url,
+                    }
                     for item in ranked_articles
                 ]
                 for token in service.generate_stream(
@@ -325,7 +343,13 @@ class ChatMessageView(APIView):
         return response
 
 
-@extend_schema_view(post=extend_schema(tags=["chat"], summary="기사 기반 채팅"))
+@extend_schema_view(
+    post=extend_schema(
+        tags=["chat"],
+        summary="기사 기반 채팅",
+        description='특정 기사 컨텍스트를 포함한 AI 대화. SSE 스트리밍 응답.',
+    )
+)
 class ArticleChatView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_scope = "chat_article"
@@ -513,13 +537,21 @@ def _coerce_to_list(value) -> list:
 
 
 def _get_user_preference_dict(user_id: int) -> dict:
-    """사용자 선호 카테고리/키워드를 ArticleRanker용 dict로 반환한다."""
+    """사용자 선호 카테고리/키워드를 ArticleRanker용 dict로 반환한다.
+
+    get_my_favorite_category/key_word는 {이름: 횟수} dict를 반환하므로
+    ArticleRanker가 기대하는 리스트 형태로 변환한다.
+
+    Returns:
+        {"categories": ["경제", ...], "keywords": ["삼성", ...]}
+    """
     try:
         from django.apps import apps
 
         Article = apps.get_model("articles", "Article")
         categories = Article.get_my_favorite_category(user_id)
         keywords = Article.get_my_favorite_key_word(user_id)
+
         return {
             "categories": _coerce_to_list(categories),
             "keywords": _coerce_to_list(keywords),
