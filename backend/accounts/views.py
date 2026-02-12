@@ -5,13 +5,14 @@ accounts 앱 뷰 모듈
 """
 
 import logging
+import time as _time
 from datetime import timedelta
 
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
@@ -54,10 +55,22 @@ LOCK_DURATION_MINUTES = 5
 @extend_schema_view(
     post=extend_schema(
         tags=['auth'],
-        summary='회원가입',
-        description='새로운 사용자를 등록합니다.',
+        summary='회원가입 (이메일 인증 1단계)',
+        description='새로운 사용자를 등록합니다. 인증 코드가 이메일로 발송됩니다.',
         request=RegisterSerializer,
         responses={201: UserResponseSerializer},
+        examples=[
+            OpenApiExample(
+                '회원가입 요청',
+                value={
+                    'email': 'user@example.com',
+                    'password': 'Test1234!',
+                    'password_confirm': 'Test1234!',
+                    'nickname': '뉴스러버',
+                },
+                request_only=True,
+            ),
+        ],
     )
 )
 class RegisterView(APIView):
@@ -227,8 +240,34 @@ class EmailVerifyView(APIView):
     post=extend_schema(
         tags=['auth'],
         summary='로그인',
-        description='이메일/비밀번호로 로그인하여 JWT 토큰을 발급합니다.',
+        description='이메일/비밀번호로 로그인하여 JWT 토큰(access + refresh)을 발급합니다. 5회 연속 실패 시 5분간 계정 잠금.',
         request=LoginSerializer,
+        examples=[
+            OpenApiExample(
+                '로그인 요청',
+                value={'email': 'user@example.com', 'password': 'Test1234!'},
+                request_only=True,
+            ),
+            OpenApiExample(
+                '로그인 성공 응답',
+                value={
+                    'success': True,
+                    'data': {
+                        'tokens': {
+                            'access': 'eyJhbGciOiJIUzI1NiIs...',
+                            'refresh': 'eyJhbGciOiJIUzI1NiIs...',
+                        },
+                        'user': {
+                            'id': 1,
+                            'email': 'user@example.com',
+                            'nickname': '뉴스러버',
+                            'role': 'user',
+                        },
+                    },
+                },
+                response_only=True,
+            ),
+        ],
     )
 )
 class LoginView(APIView):
@@ -737,6 +776,17 @@ def _exchange_google_code(code):
         # 이메일 검증 확인
         if not payload.get('email_verified', False):
             logger.warning("Google ID Token 검증 실패: 이메일 미인증")
+            return None
+
+        # exp 만료 검증: 현재 시각 이전이면 만료된 토큰
+        if payload.get('exp', 0) < _time.time():
+            logger.warning("Google ID Token 검증 실패: 토큰 만료됨")
+            return None
+
+        # iss 발급자 검증: Google 공식 발급자만 허용
+        valid_issuers = ('accounts.google.com', 'https://accounts.google.com')
+        if payload.get('iss') not in valid_issuers:
+            logger.warning("Google ID Token 검증 실패: Issuer 불일치")
             return None
 
         return {
