@@ -47,7 +47,7 @@ pipeline {
         DEPLOY_PROFILES = '--profile core --profile pipeline --profile monitoring'
 
         // Health Check
-        HEALTH_URL = 'http://ani-backend:8000/api/v1/health/ready/'
+        HEALTH_URL = 'http://ani-backend:8000/api/v1/health/'
     }
 
     options {
