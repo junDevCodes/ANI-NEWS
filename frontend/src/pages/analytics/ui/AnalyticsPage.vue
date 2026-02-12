@@ -2,7 +2,7 @@
 import type { InterestDistributionItem, KeywordCloudItem } from "@/entities/analytics";
 import { useAnalyticsStore } from "@/features/analytics";
 import { logInfo } from "@/shared/lib/logger";
-import { TheHeader, TheSideNav } from "@/shared/ui";
+import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
 import { computed, onMounted } from "vue";
 
 interface DistributionSegment extends InterestDistributionItem {
@@ -192,7 +192,7 @@ function categoryBadgeClass(category: string): string {
           class="flex items-center justify-center py-20"
         >
           <div class="flex flex-col items-center gap-3 text-slate-400 dark:text-slate-500">
-            <span class="material-symbols-outlined text-4xl animate-spin">progress_activity</span>
+            <Icon name="progress_activity" class="text-4xl animate-spin" />
             <p class="text-sm font-medium">통계를 불러오는 중...</p>
           </div>
         </div>
@@ -202,7 +202,7 @@ function categoryBadgeClass(category: string): string {
           v-else-if="analyticsStore.error"
           class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 px-4 py-3 text-sm flex items-center gap-2"
         >
-          <span class="material-symbols-outlined text-base">warning</span>
+          <Icon name="warning" class="text-base" />
           API 연결에 실패해 샘플 통계를 표시 중입니다. ({{ analyticsStore.error }})
         </div>
 
@@ -211,7 +211,7 @@ function categoryBadgeClass(category: string): string {
           v-else-if="analyticsStore.isEmpty"
           class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200 px-6 py-10 text-center"
         >
-          <span class="material-symbols-outlined text-5xl mb-3 block">auto_stories</span>
+          <Icon name="auto_stories" class="text-5xl mb-3" />
           <p class="text-lg font-bold">아직 읽은 기사가 없어요</p>
           <p class="mt-1 text-sm opacity-80">
             기사를 읽으면 나만의 뉴스 인사이트가 여기에 표시됩니다.
@@ -232,11 +232,10 @@ function categoryBadgeClass(category: string): string {
           >
             <p class="text-xs font-medium text-white/80">{{ card.label }}</p>
             <p class="mt-1 text-4xl font-black tracking-tight">{{ card.value }}</p>
-            <span
-              class="material-symbols-outlined absolute right-4 bottom-3 text-6xl text-white/20"
-            >
-              {{ card.icon }}
-            </span>
+            <Icon
+              :name="card.icon"
+              class="absolute right-4 bottom-3 text-6xl text-white/20"
+            />
           </article>
         </div>
 
@@ -361,7 +360,7 @@ function categoryBadgeClass(category: string): string {
                     timelinePlaceholderGradients[index % timelinePlaceholderGradients.length],
                   ]"
                 >
-                  <span class="material-symbols-outlined text-white/80">article</span>
+                  <Icon name="article" class="text-white/80" />
                 </div>
               </div>
             </li>

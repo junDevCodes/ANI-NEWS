@@ -126,10 +126,11 @@ class PostgreSQLStorage:
                             SET
                                 category_id = COALESCE(category_id, %s),
                                 source_id = COALESCE(source_id, %s),
+                                image_url = COALESCE(NULLIF(%s, ''), image_url),
                                 updated_at = NOW()
                             WHERE id = %s
                             """,
-                            (category_id, source_id, db_id),
+                            (category_id, source_id, (message.get("image_url") or "")[:500], db_id),
                         )
                     logger.debug("중복 URL, 기존 ID 반환(id=%d): %s", db_id, url[:60])
                     return db_id

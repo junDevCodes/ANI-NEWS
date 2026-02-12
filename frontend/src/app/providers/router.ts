@@ -21,9 +21,10 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: "/chat",
+    path: "/chat/:id?",
     name: "Chat",
     component: () => import("@/pages/chat"),
+    props: true,
     meta: {
       title: "AI 채팅 - ANI",
     },

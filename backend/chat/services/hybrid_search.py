@@ -10,9 +10,11 @@ DATA_PIPELINE_CONTRACT.md에 정의된 필드명/타입을 준수한다.
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import reduce
 from typing import Any, Dict, List, Optional
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 logger = logging.getLogger("chat")
@@ -57,14 +59,14 @@ class HybridSearchService:
     5. RRF 스코어 내림차순으로 정렬, limit 적용
 
     계약 준수 상수 (DATA_PIPELINE_CONTRACT.md):
-    - CATEGORY_FIELD = "category_name"
+    - CATEGORY_FIELD = "category_code"
     - DATE_FIELD = "write_date"
     - EMBEDDING_FIELD = "embedding"
     - EMBEDDING_DIMS = 1536
     """
 
     # ---- 계약 준수 상수 (DATA_PIPELINE_CONTRACT.md) ----
-    CATEGORY_FIELD = "category_name"
+    CATEGORY_FIELD = "category_code"
     DATE_FIELD = "write_date"
     EMBEDDING_FIELD = "embedding"
     EMBEDDING_DIMS = 1536
@@ -74,11 +76,24 @@ class HybridSearchService:
     TEXT_SEARCH_FIELDS = ["title^3", "content^1", "keywords^2"]
     RRF_K = 60          # RRF 상수 (MS 논문 권장값)
     KNN_NUM_CANDIDATES = 100  # kNN 후보 수
+    VECTOR_FALLBACK_NOTICE = (
+        "일치하는 항목이 없습니다. 검색 결과와 비슷한 항목을 보여드리겠습니다."
+    )
 
     def __init__(self):
         self.es_url = getattr(settings, "ES_URL", "http://localhost:9200")
         self.es_index = getattr(settings, "ES_INDEX_NAME", "news")
         self._es_client = None  # 지연 초기화: 커넥션 풀링 재사용
+        self._last_search_meta: Dict[str, Any] = {
+            "text_failed": False,
+            "vector_failed": False,
+            "used_vector_fallback": False,
+            "notice_message": "",
+        }
+
+    def get_last_search_meta(self) -> Dict[str, Any]:
+        """가장 최근 검색의 실행 메타 정보를 반환한다."""
+        return dict(self._last_search_meta)
 
     @property
     def _es(self):
@@ -104,6 +119,7 @@ class HybridSearchService:
         time_range: Optional[str] = None,
         limit: int = 20,
         enable_vector: bool = True,
+        pg_fallback: bool = False,
     ) -> List[SearchResult]:
         """하이브리드 검색을 실행한다.
 
@@ -113,41 +129,67 @@ class HybridSearchService:
             time_range: 시간 범위 ("today", "week", "month")
             limit: 최대 결과 수
             enable_vector: 벡터 검색 활성화 여부
+            pg_fallback: ES 검색 실패 시 PostgreSQL fallback 사용 여부
 
         Returns:
             RRF 스코어 내림차순으로 정렬된 SearchResult 리스트
         """
-        if not keywords:
+        self._last_search_meta = {
+            "text_failed": False,
+            "vector_failed": False,
+            "used_vector_fallback": False,
+            "notice_message": "",
+        }
+
+        # 키워드, 카테고리, 시간 필터 모두 없으면 검색 불가
+        if not keywords and not category and not time_range:
             return []
 
-        query_text = " ".join(keywords)
+        query_text = " ".join(keywords) if keywords else ""
         filters = self._build_filters(category, time_range)
 
-        try:
-            # 텍스트 검색
-            text_results = self._search_text(query_text, filters, limit)
-        except Exception:
-            logger.warning("ES 텍스트 검색 실패", exc_info=True)
-            text_results = []
-
+        text_results = []
         knn_results = []
-        if enable_vector:
+
+        # 키워드가 있을 때만 ES 텍스트/벡터 검색 실행
+        if query_text:
             try:
-                # 쿼리 임베딩 생성
-                query_embedding = self._generate_query_embedding(query_text)
-                if query_embedding:
-                    knn_results = self._search_knn(query_embedding, filters, limit)
+                text_results = self._search_text(query_text, filters, limit)
             except Exception:
-                logger.warning("ES 벡터 검색 실패", exc_info=True)
+                logger.warning("ES 텍스트 검색 실패", exc_info=True)
+                self._last_search_meta["text_failed"] = True
 
-        # 양쪽 결과가 없으면 빈 리스트
-        if not text_results and not knn_results:
-            return []
+            if enable_vector:
+                try:
+                    query_embedding = self._generate_query_embedding(query_text)
+                    if query_embedding:
+                        knn_results = self._search_knn(query_embedding, filters, limit)
+                except Exception:
+                    logger.warning("ES 벡터 검색 실패", exc_info=True)
+                    self._last_search_meta["vector_failed"] = True
 
-        # RRF 스코어 퓨전
-        fused = self._fuse_scores_rrf(text_results, knn_results)
+        # 텍스트 검색이 실패했거나 결과가 없고 벡터 결과만 있는 경우 안내 메시지 제공
+        if (
+            self._last_search_meta["text_failed"]
+            or (query_text and not text_results)
+        ) and knn_results:
+            self._last_search_meta["used_vector_fallback"] = True
+            self._last_search_meta["notice_message"] = self.VECTOR_FALLBACK_NOTICE
 
-        return fused[:limit]
+        # ES 결과가 있으면 RRF 퓨전 반환
+        if text_results or knn_results:
+            fused = self._fuse_scores_rrf(text_results, knn_results)
+            return fused[:limit]
+
+        # ES 결과 없음 → PG fallback 시도
+        if pg_fallback:
+            logger.info(
+                "ES 검색 결과 없음 — PG fallback 실행 (keywords=%s, category=%s)",
+                keywords, category,
+            )
+            return self._search_postgresql(keywords or [], category, time_range, limit)
+
+        return []
 
     # ============================================================
     # ES 텍스트 검색 (multi_match, Nori)
@@ -406,3 +448,74 @@ class HybridSearchService:
             highlight_title=(highlight.get("title") or [""])[0],
             highlight_content=(highlight.get("content") or [""])[0],
         )
+
+    # ============================================================
+    # PostgreSQL Fallback 검색 (ES 실패/미설정 시)
+    # ============================================================
+
+    def _search_postgresql(
+        self,
+        keywords: List[str],
+        category: Optional[str],
+        time_range: Optional[str],
+        limit: int,
+    ) -> List[SearchResult]:
+        """PostgreSQL에서 기사를 검색한다 (ES fallback).
+
+        키워드가 있으면 title/content에서 icontains로 OR 검색하고,
+        카테고리/시간 필터가 있으면 AND로 결합한다.
+        키워드 없이 카테고리/시간 필터만 있으면 최신 기사를 반환한다.
+
+        Returns:
+            SearchResult 리스트 (최신순 정렬)
+        """
+        try:
+            from django.apps import apps
+            Article = apps.get_model("articles", "Article")
+        except LookupError:
+            logger.warning("Article 모델을 찾을 수 없음 — PG fallback 건너뜀")
+            return []
+
+        qs = Article.objects.filter(deleted_at__isnull=True)
+
+        # 키워드 OR 검색 (title/content icontains)
+        if keywords:
+            keyword_q = reduce(
+                lambda a, b: a | b,
+                [Q(title__icontains=kw) | Q(content__icontains=kw) for kw in keywords],
+            )
+            qs = qs.filter(keyword_q)
+
+        # 카테고리 필터
+        if category:
+            qs = qs.filter(category__code=category)
+
+        # 시간 범위 필터
+        if time_range:
+            gte_date_str = self._time_range_to_date(time_range)
+            if gte_date_str:
+                qs = qs.filter(write_date__gte=gte_date_str)
+
+        # 최적화: 필요한 FK만 select_related
+        qs = qs.select_related("category", "source").order_by("-write_date")[:limit]
+
+        results = []
+        for article in qs:
+            results.append(SearchResult(
+                id=str(article.id),
+                title=article.title or "",
+                summary=article.summary or "",
+                content=(article.content or "")[:2000],
+                url=article.url or "",
+                category=article.category.code if article.category else "",
+                source=article.source.name if article.source else "",
+                write_date=(
+                    article.write_date.isoformat()
+                    if article.write_date else ""
+                ),
+                keywords=[],
+                image_url=article.image_url or "",
+            ))
+
+        logger.info("PG fallback 검색 결과: %d건", len(results))
+        return results

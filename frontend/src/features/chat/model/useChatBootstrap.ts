@@ -9,6 +9,11 @@ export function useChatBootstrap() {
   const lastBootstrapKey = ref("");
 
   async function bootstrapFromRouteQuery(): Promise<void> {
+    const routeParamId = route.params?.id;
+    if (typeof routeParamId === "string" && routeParamId.trim().length > 0) {
+      return;
+    }
+
     const queryValue = route.query.q;
     if (typeof queryValue !== "string") return;
 

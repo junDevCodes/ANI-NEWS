@@ -245,3 +245,89 @@ class IntentClassifierLLMTest(TestCase):
             "keywords": "삼성전자",
         })
         self.assertEqual(result.keywords, ["삼성전자"])
+
+
+# ============================================================
+# FOLLOW_UP 의도 분류 강화 테스트
+# ============================================================
+
+class FollowUpClassificationTest(TestCase):
+    """FOLLOW_UP 의도 분류 강화 검증 — 요약/정리/맥락 참조 패턴"""
+
+    def setUp(self):
+        self.classifier = IntentClassifier(api_key="")
+        self.history = [
+            {"role": "user", "content": "삼성전자 뉴스 알려줘"},
+            {"role": "assistant", "content": "삼성전자의 최근 소식입니다..."},
+        ]
+
+    def test_요약_요청_FOLLOW_UP_분류(self):
+        """'요약좀', '요약해줘' 등이 대화 이력 있을 때 FOLLOW_UP으로 분류되어야 한다"""
+        messages = ["저거 요약좀", "아니 요약해줘", "위에 정리해줘"]
+        for msg in messages:
+            result = self.classifier.classify(msg, chat_history=self.history)
+            self.assertEqual(
+                result.intent, IntentType.FOLLOW_UP,
+                f"'{msg}'이 FOLLOW_UP으로 분류되어야 함",
+            )
+
+    def test_맥락_참조_FOLLOW_UP_분류(self):
+        """'저거', '그거', '아까' 등 이전 맥락 참조가 FOLLOW_UP으로 분류되어야 한다"""
+        messages = ["저거 뭐야", "그거 자세히", "아까 말한 거"]
+        for msg in messages:
+            result = self.classifier.classify(msg, chat_history=self.history)
+            self.assertEqual(
+                result.intent, IntentType.FOLLOW_UP,
+                f"'{msg}'이 FOLLOW_UP으로 분류되어야 함",
+            )
+
+    def test_뉴스의도_강한_후속은_NEWS_SEARCH(self):
+        """후속 패턴이 있어도 뉴스 의도가 강하면 NEWS_SEARCH로 분류되어야 한다"""
+        # "요약 말고 반도체 뉴스 보여줘"
+        # → "요약" 후속 패턴 매칭 + "뉴스"+"보여줘"+cat("반도체") → 뉴스 의도 강함
+        result = self.classifier.classify(
+            "요약 말고 반도체 뉴스 보여줘", chat_history=self.history,
+        )
+        self.assertEqual(result.intent, IntentType.NEWS_SEARCH)
+
+    def test_대화이력_없으면_요약도_FOLLOW_UP_아님(self):
+        """대화 이력이 없으면 '요약해줘'도 FOLLOW_UP으로 분류하면 안 된다"""
+        result = self.classifier.classify("요약해줘")
+        self.assertNotEqual(result.intent, IntentType.FOLLOW_UP)
+
+
+# ============================================================
+# 메타 쿼리 키워드 추출 테스트
+# ============================================================
+
+class MetaQueryKeywordExtractionTest(TestCase):
+    """'최신 5개 뉴스 가져와줘' 같은 메타 쿼리 키워드 추출 검증"""
+
+    def setUp(self):
+        self.classifier = IntentClassifier(api_key="")
+
+    def test_최신_뉴스_가져와줘_시간범위_추론(self):
+        """'최신'이 time_range='week'으로 추론되어야 한다"""
+        result = self.classifier.classify("최신 뉴스 가져와줘")
+        self.assertEqual(result.time_range, "week")
+
+    def test_숫자_단위_키워드에서_제외(self):
+        """'5개', '3건' 등 숫자+단위가 키워드에서 제외되어야 한다"""
+        result = self.classifier.classify("최신 5개 뉴스 기사 가져와줘")
+        for kw in result.keywords:
+            self.assertFalse(
+                kw.startswith(("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")),
+                f"숫자 키워드 '{kw}'가 제외되어야 함",
+            )
+
+    def test_액션_동사_키워드에서_제외(self):
+        """'가져와줘', '보여줘' 등 액션 동사가 키워드에서 제외되어야 한다"""
+        result = self.classifier.classify("최신 뉴스 가져와줘")
+        action_words = {"가져와줘", "가져와", "보여줘", "알려줘", "찾아줘"}
+        for kw in result.keywords:
+            self.assertNotIn(kw, action_words, f"액션 동사 '{kw}'가 키워드에 포함됨")
+
+    def test_메타_쿼리_뉴스_검색_의도(self):
+        """'최신 뉴스 보여줘' 같은 메타 쿼리가 NEWS_SEARCH로 분류되어야 한다"""
+        result = self.classifier.classify("최신 5개 뉴스 기사 가져와줘")
+        self.assertEqual(result.intent, IntentType.NEWS_SEARCH)

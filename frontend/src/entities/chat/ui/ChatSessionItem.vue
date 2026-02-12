@@ -4,6 +4,7 @@
  * 세션 목록의 개별 세션 항목 (제목 + 상대시간 + 삭제)
  */
 import type { ChatSession } from '@/entities/chat'
+import Icon from '@/shared/ui/Icon.vue'
 
 // ============================================
 // Props 정의
@@ -90,9 +91,7 @@ function formatRelativeTime(dateStr: string): string {
       aria-label="세션 삭제"
       @click.stop="emit('delete', session)"
     >
-      <span class="material-symbols-outlined text-base text-slate-400 hover:text-red-500">
-        delete
-      </span>
+      <Icon name="delete" class="text-base text-slate-400 hover:text-red-500" />
     </button>
   </div>
 </template>

@@ -229,5 +229,145 @@ class NewsConsumerTest(unittest.TestCase):
         consumer._hdfs_storage.close.assert_called_once()
 
 
+class EmbeddingEnrichmentTest(unittest.TestCase):
+    """임베딩 인리치먼트 통합 테스트."""
+
+    def _make_message(self, title="AI 반도체 뉴스", link="https://test.com/emb1"):
+        return {
+            "title": title,
+            "link": link,
+            "summary": "AI 반도체 관련 테스트 요약",
+            "published": "2026-02-06T10:00:00",
+            "author": "테스터",
+            "category": "IT_science",
+            "source_name": "테스트 매체",
+            "content": "AI 반도체 기술의 발전에 대한 본문입니다.",
+        }
+
+    def _make_consumer_with_embedding(self):
+        """임베딩 서비스가 주입된 컨슈머를 생성한다."""
+        consumer = NewsConsumer(
+            skip_pg=False, skip_es=False, skip_hdfs=True,
+            db_config={"host": "localhost"},
+        )
+        # 임베딩 서비스 직접 주입 (GMS_KEY 없이 테스트용)
+        mock_emb_service = MagicMock()
+        mock_emb_service._prepare_text.return_value = "AI 반도체 뉴스\nAI 반도체 뉴스\n\n본문"
+        mock_emb_service.generate_embedding.return_value = [0.1] * 1536
+        mock_emb_service.save_embedding.return_value = True
+        consumer._embedding_service = mock_emb_service
+        return consumer, mock_emb_service
+
+    def test_임베딩_인리치먼트_성공시_PG와_ES에_전달(self):
+        """PG 저장 성공 후 임베딩을 생성하여 PG UPDATE + ES 문서에 포함한다."""
+        consumer, mock_emb = self._make_consumer_with_embedding()
+        consumer._pg_storage.save = MagicMock(return_value=42)
+        consumer._es_storage.save = MagicMock(return_value=True)
+
+        result = consumer.process_message(self._make_message())
+
+        # PG 저장 성공
+        self.assertTrue(result.pg_success)
+        self.assertEqual(42, result.pg_id)
+
+        # 임베딩 생성 및 PG 저장 호출 확인
+        mock_emb._prepare_text.assert_called_once()
+        mock_emb.generate_embedding.assert_called_once()
+        mock_emb.save_embedding.assert_called_once_with(42, [0.1] * 1536)
+        self.assertEqual(1, consumer.stats["embedding_success"])
+
+        # ES 저장에 임베딩 전달 확인
+        es_call_kwargs = consumer._es_storage.save.call_args
+        self.assertEqual([0.1] * 1536, es_call_kwargs.kwargs.get("embedding"))
+
+    def test_임베딩_실패해도_ES_저장은_진행(self):
+        """임베딩 생성 실패 시에도 ES 저장은 정상 진행되어야 한다."""
+        consumer, mock_emb = self._make_consumer_with_embedding()
+        consumer._pg_storage.save = MagicMock(return_value=42)
+        consumer._es_storage.save = MagicMock(return_value=True)
+        mock_emb.generate_embedding.side_effect = RuntimeError("GMS 타임아웃")
+
+        result = consumer.process_message(self._make_message())
+
+        # PG 성공, 임베딩 실패, ES 성공
+        self.assertTrue(result.pg_success)
+        self.assertTrue(result.es_success)
+        self.assertEqual(1, consumer.stats["embedding_failed"])
+        self.assertEqual(1, consumer.stats["es_success"])
+        # ES에 embedding=None 전달
+        es_call_kwargs = consumer._es_storage.save.call_args
+        self.assertIsNone(es_call_kwargs.kwargs.get("embedding"))
+
+    def test_임베딩_None_반환시_실패_카운트(self):
+        """임베딩 서비스가 None 반환 시 실패로 카운트한다."""
+        consumer, mock_emb = self._make_consumer_with_embedding()
+        consumer._pg_storage.save = MagicMock(return_value=42)
+        consumer._es_storage.save = MagicMock(return_value=True)
+        mock_emb.generate_embedding.return_value = None
+
+        result = consumer.process_message(self._make_message())
+
+        self.assertEqual(1, consumer.stats["embedding_failed"])
+        # ES는 embedding=None으로 정상 저장
+        self.assertTrue(result.es_success)
+
+    def test_GMS_KEY_없으면_임베딩_스킵(self):
+        """GMS_KEY가 없으면 임베딩을 건너뛰고 embedding_skipped 카운트 증가."""
+        consumer = NewsConsumer(
+            skip_pg=False, skip_es=False, skip_hdfs=True,
+            db_config={"host": "localhost"},
+            # gms_key 미제공 → _embedding_service = None
+        )
+        consumer._pg_storage.save = MagicMock(return_value=42)
+        consumer._es_storage.save = MagicMock(return_value=True)
+
+        result = consumer.process_message(self._make_message())
+
+        self.assertIsNone(consumer._embedding_service)
+        self.assertEqual(1, consumer.stats["embedding_skipped"])
+        # ES는 embedding 없이 저장
+        es_call_kwargs = consumer._es_storage.save.call_args
+        self.assertIsNone(es_call_kwargs.kwargs.get("embedding"))
+
+    def test_PG_실패시_임베딩_스킵(self):
+        """PG 저장 실패(pg_id 없음) 시 임베딩 생성을 건너뛴다."""
+        consumer, mock_emb = self._make_consumer_with_embedding()
+        consumer._pg_storage.save = MagicMock(side_effect=Exception("DB down"))
+        consumer._es_storage.save = MagicMock(return_value=True)
+
+        result = consumer.process_message(self._make_message())
+
+        # PG 실패 → pg_id None → 임베딩 스킵
+        self.assertFalse(result.pg_success)
+        self.assertIsNone(result.pg_id)
+        mock_emb.generate_embedding.assert_not_called()
+        self.assertEqual(1, consumer.stats["embedding_skipped"])
+
+    def test_임베딩_서비스_close_호출(self):
+        """close() 시 임베딩 서비스도 함께 닫아야 한다."""
+        consumer, mock_emb = self._make_consumer_with_embedding()
+        consumer._pg_storage.close = MagicMock()
+        consumer._es_storage.close = MagicMock()
+
+        consumer.close()
+
+        mock_emb.close.assert_called_once()
+
+    def test_임베딩_벡터가_ES_doc에_실제_포함되는지_확인(self):
+        """ES save 호출 시 embedding 키워드 인자로 벡터가 전달되는지 검증."""
+        consumer, mock_emb = self._make_consumer_with_embedding()
+        consumer._pg_storage.save = MagicMock(return_value=99)
+        consumer._es_storage.save = MagicMock(return_value=True)
+
+        expected_embedding = [0.1] * 1536
+        consumer.process_message(self._make_message())
+
+        # es_storage.save() 호출 시 embedding 키워드 인자 검증
+        call_args = consumer._es_storage.save.call_args
+        self.assertEqual(expected_embedding, call_args.kwargs["embedding"])
+        # db_id도 전달 검증
+        self.assertEqual(99, call_args.kwargs["db_id"])
+
+
 if __name__ == "__main__":
     unittest.main()
