@@ -89,11 +89,6 @@ services:
         max-size: "50m"
         max-file: "5"
 
-  frontend:
-    build:
-      target: prod
-    restart: unless-stopped
-
   # === CI/CD (프로덕션) ===
   jenkins:
     restart: unless-stopped
