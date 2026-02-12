@@ -180,9 +180,9 @@ class FilterBuildTest(TestCase):
     def test_카테고리_필터_구성(self):
         """카테고리가 주어지면 term 필터가 포함되어야 한다"""
         filters = self.service._build_filters(category="economy", time_range=None)
-        # category_name term 필터 존재 확인
+        # category_code term 필터 존재 확인
         has_category = any(
-            "term" in f and f["term"].get("category_name") == "economy"
+            "term" in f and f["term"].get("category_code") == "economy"
             for f in filters
         )
         self.assertTrue(has_category, "카테고리 term 필터가 있어야 함")
