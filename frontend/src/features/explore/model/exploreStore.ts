@@ -32,7 +32,7 @@ const FALLBACK_ARTICLES: ExploreArticle[] = [
     summary: "시스템 연결이 복구될 때까지 임시 기사 데이터를 제공합니다.",
     imageUrl: "https://placehold.co/640x360?text=ANI+Article",
     sourceLogoUrl: "https://placehold.co/64x64?text=A",
-    sourceCount: 3,
+    likeCount: 3,
     publishedAt: "방금 전",
     category: "경제",
   },

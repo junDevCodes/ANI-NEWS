@@ -92,7 +92,7 @@ defineEmits<{
             </div>
             <div class="flex items-center gap-2">
               <span class="text-xs font-semibold text-slate-500">
-                {{ article.sourceCount }} 출처
+                {{ article.likeCount }} 좋아요
               </span>
               <img
                 v-if="article.sourceLogoUrl"
@@ -113,7 +113,7 @@ defineEmits<{
                 class="w-5 h-5 rounded-full object-cover"
               />
               <span class="text-xs font-semibold text-slate-500">
-                {{ article.sourceCount }} 출처
+                {{ article.likeCount }} 좋아요
               </span>
             </div>
             <div class="flex items-center gap-4 text-slate-400">
