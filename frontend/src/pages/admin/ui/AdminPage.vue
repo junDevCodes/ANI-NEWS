@@ -278,12 +278,12 @@ const categoryColors = [
           <div class="flex items-center gap-6">
             <!-- 파이 차트 -->
             <div
-              class="w-32 h-32 rounded-full flex-shrink-0"
+              class="w-32 h-32 rounded-full flex-shrink-0 flex items-center justify-center"
               :style="{
                 background: pieGradient,
               }"
             >
-              <div class="w-16 h-16 rounded-full bg-white dark:bg-slate-900 m-auto mt-8" />
+              <div class="w-16 h-16 rounded-full bg-white dark:bg-slate-900" />
             </div>
 
             <!-- 범례 -->

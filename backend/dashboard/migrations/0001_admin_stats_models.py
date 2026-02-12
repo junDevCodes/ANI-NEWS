@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ("articles", "0006_merge_20260212_1026"),
+        ("articles", "0005_ensure_default_categories"),
     ]
 
     operations = [

@@ -62,7 +62,7 @@ class Command(BaseCommand):
                 )
                 return
         else:
-            end_date = (timezone.now() - datetime.timedelta(days=1)).date()
+            end_date = timezone.localdate() - datetime.timedelta(days=1)
 
         range_days = options["range"]
         dry_run = options["dry_run"]
@@ -191,10 +191,11 @@ class Command(BaseCommand):
         )
 
         active_chatters = (
-            ChatSession.objects.filter(
+            ChatMessage.objects.filter(
                 created_at__date=target_date,
+                role="user",
             )
-            .values("user_id")
+            .values("session__user_id")
             .distinct()
             .count()
         )

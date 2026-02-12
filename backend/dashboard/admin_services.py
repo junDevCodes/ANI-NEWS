@@ -31,7 +31,7 @@ class AdminStatsService:
     @staticmethod
     def get_overview() -> dict:
         """오늘 vs 어제 비교 + 변동률 + 누적 지표를 반환한다."""
-        today = timezone.now().date()
+        today = timezone.localdate()
         yesterday = today - datetime.timedelta(days=1)
 
         today_stats = AdminStatsService._get_day_stats(today)
@@ -169,7 +169,7 @@ class AdminStatsService:
             if p:
                 dau_val = p.dau
                 new_val = p.new_users
-            elif current == to_date and current == timezone.now().date():
+            elif current == to_date and current == timezone.localdate():
                 # 당일: 실시간 보완
                 rt = AdminStatsService._compute_realtime_stats(current)
                 dau_val = rt["dau"]
