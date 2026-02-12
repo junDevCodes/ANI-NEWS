@@ -65,6 +65,11 @@ class ChatMessage(models.Model):
     referenced_articles = models.JSONField(
         '참조 기사', default=list, blank=True
     )
+    # 첨부파일 메타데이터 (이름, MIME 타입, 크기, 썸네일 등)
+    attachments = models.JSONField(
+        '첨부파일', default=list, blank=True,
+        help_text='[{name, mime_type, size, thumbnail_base64?}]',
+    )
     # AI 응답에 사용된 토큰 수
     tokens_used = models.IntegerField('토큰 사용량', default=0)
     # AI 응답의 신뢰도 점수 (0~1)

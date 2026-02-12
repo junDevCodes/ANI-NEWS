@@ -16,6 +16,7 @@ load_dotenv()
 KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 KAFKA_TOPIC_NEWS = os.getenv("KAFKA_TOPIC_NEWS", "news")
 KAFKA_TOPIC_DLQ = os.getenv("KAFKA_TOPIC_DLQ", "news.dlq")
+KAFKA_TOPIC_HDFS_SYNC = os.getenv("KAFKA_TOPIC_HDFS_SYNC", "news.hdfs-sync")
 KAFKA_TOPIC_ENRICHED = os.getenv("KAFKA_TOPIC_ENRICHED", "news.enriched")
 KAFKA_TOPIC_QUALITY_ALERTS = os.getenv("KAFKA_TOPIC_QUALITY_ALERTS", "news.quality-alerts")
 

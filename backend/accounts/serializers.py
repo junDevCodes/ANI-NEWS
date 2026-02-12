@@ -101,13 +101,18 @@ class UserResponseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'email', 'nickname', 'role', 'date_joined']
+        fields = [
+            'id', 'email', 'nickname', 'role', 'date_joined',
+            'custom_instructions', 'response_language',
+        ]
         extra_kwargs = {
             'id': {'help_text': '사용자 고유 ID'},
             'email': {'help_text': '이메일 주소'},
             'nickname': {'help_text': '사용자 닉네임'},
             'role': {'help_text': '사용자 역할 (user, admin)'},
             'date_joined': {'help_text': '가입 일시 (ISO 8601)'},
+            'custom_instructions': {'help_text': 'AI 맞춤 지시사항 (최대 1500자)'},
+            'response_language': {'help_text': '선호 응답 언어 (ko, en, auto)'},
         }
 
 
@@ -160,11 +165,20 @@ class TokenRefreshRequestSerializer(serializers.Serializer):
 # ============================================================
 
 class UserUpdateSerializer(serializers.Serializer):
-    """닉네임 수정 요청 시리얼라이저"""
+    """사용자 프로필/설정 수정 요청 시리얼라이저"""
 
     nickname = serializers.CharField(
-        min_length=2, max_length=20,
+        min_length=2, max_length=20, required=False,
         help_text='새 닉네임 (한글/영문/숫자, 2~20자, 중복 불가)',
+    )
+    custom_instructions = serializers.CharField(
+        max_length=1500, required=False, allow_blank=True,
+        help_text='AI 맞춤 지시사항 (최대 1500자, 빈 문자열로 초기화 가능)',
+    )
+    response_language = serializers.ChoiceField(
+        choices=[('ko', '한국어'), ('en', '영어'), ('auto', '자동')],
+        required=False,
+        help_text='선호 응답 언어 (ko, en, auto)',
     )
 
     def validate_nickname(self, value):
@@ -181,6 +195,12 @@ class UserUpdateSerializer(serializers.Serializer):
         if qs.exists():
             raise serializers.ValidationError("이미 사용 중인 닉네임입니다.")
         return value
+
+    def validate(self, data):
+        """최소 1개 이상의 필드가 포함되어야 한다."""
+        if not data:
+            raise serializers.ValidationError("수정할 항목이 없습니다.")
+        return data
 
 
 # ============================================================

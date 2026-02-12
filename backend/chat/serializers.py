@@ -33,6 +33,86 @@ class ChatMessageRequestSerializer(serializers.Serializer):
 
 
 # ============================================================
+# 멀티모달 첨부파일 관련 상수
+# ============================================================
+
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+ALLOWED_PDF_TYPES = {"application/pdf"}
+ALLOWED_TEXT_TYPES = {"text/plain", "text/csv", "text/markdown", "application/json"}
+ALLOWED_MIME_TYPES = ALLOWED_IMAGE_TYPES | ALLOWED_PDF_TYPES | ALLOWED_TEXT_TYPES
+
+MAX_IMAGE_SIZE = 10 * 1024 * 1024   # 10MB
+MAX_PDF_SIZE = 20 * 1024 * 1024     # 20MB
+MAX_TEXT_SIZE = 5 * 1024 * 1024      # 5MB
+MAX_FILES_PER_MESSAGE = 5
+
+
+def validate_uploaded_file(uploaded_file):
+    """첨부파일 MIME 타입 및 크기를 검증한다."""
+    mime = getattr(uploaded_file, 'content_type', '')
+    size = getattr(uploaded_file, 'size', 0)
+
+    if mime not in ALLOWED_MIME_TYPES:
+        raise serializers.ValidationError(
+            f"지원하지 않는 파일 형식입니다: {mime}"
+        )
+
+    if mime in ALLOWED_IMAGE_TYPES and size > MAX_IMAGE_SIZE:
+        raise serializers.ValidationError(
+            f"이미지 파일 크기가 10MB를 초과합니다 ({size} bytes)"
+        )
+    elif mime in ALLOWED_PDF_TYPES and size > MAX_PDF_SIZE:
+        raise serializers.ValidationError(
+            f"PDF 파일 크기가 20MB를 초과합니다 ({size} bytes)"
+        )
+    elif mime in ALLOWED_TEXT_TYPES and size > MAX_TEXT_SIZE:
+        raise serializers.ValidationError(
+            f"텍스트 파일 크기가 5MB를 초과합니다 ({size} bytes)"
+        )
+
+    return uploaded_file
+
+
+class MultimodalChatRequestSerializer(serializers.Serializer):
+    """멀티모달 채팅 요청 시리얼라이저 (첨부파일 포함)"""
+
+    message = serializers.CharField(
+        max_length=2000,
+        required=False,
+        allow_blank=True,
+        default='',
+        help_text='사용자 메시지 (첨부파일만 전송 시 빈 문자열 허용)',
+    )
+    session_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text='기존 세션 ID (없으면 새 세션 생성)',
+    )
+
+    def validate(self, attrs):
+        """메시지 또는 파일 중 하나는 반드시 존재해야 한다."""
+        request = self.context.get('request')
+        files = request.FILES.getlist('files') if request else []
+
+        if not attrs.get('message', '').strip() and not files:
+            raise serializers.ValidationError(
+                "메시지 또는 첨부파일 중 하나는 반드시 포함해야 합니다."
+            )
+
+        if len(files) > MAX_FILES_PER_MESSAGE:
+            raise serializers.ValidationError(
+                f"첨부파일은 최대 {MAX_FILES_PER_MESSAGE}개까지 가능합니다."
+            )
+
+        # 각 파일 유효성 검증
+        for f in files:
+            validate_uploaded_file(f)
+
+        return attrs
+
+
+# ============================================================
 # 채팅 메시지 시리얼라이저
 # ============================================================
 
@@ -50,6 +130,12 @@ class ChatMessageSerializer(serializers.Serializer):
         read_only=True,
         default=[],
         help_text='참조 기사 목록 [{id, title, url, source_name}, ...]',
+    )
+    attachments = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True,
+        default=[],
+        help_text='첨부파일 메타데이터 [{name, mime_type, size, thumbnail_base64?}, ...]',
     )
     tokens_used = serializers.IntegerField(
         read_only=True, default=0,

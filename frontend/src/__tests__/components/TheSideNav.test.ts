@@ -10,6 +10,9 @@ vi.mock("vue-router", () => ({
   useRouter: () => ({
     push: mockPush,
   }),
+  useRoute: () => ({
+    path: "/test-no-match",
+  }),
 }));
 
 describe("TheSideNav", () => {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { SUGGESTION_TAGS } from "@/features/search/model/searchStore";
 import type { SuggestionTag } from "@/entities/search/model/types";
+import { useSpeechRecognition } from "@/shared/lib/hooks/useSpeechRecognition";
 import { logInfo } from "@/shared/lib/logger";
 import { SuggestionTags, TheHeader, TheSideNav } from "@/shared/ui";
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import HeroSection from "./HeroSection.vue";
 import SearchBox from "./SearchBox.vue";
@@ -12,6 +13,29 @@ const router = useRouter();
 const searchQuery = ref("");
 const isSubmitting = ref(false);
 const searchBoxRef = ref<InstanceType<typeof SearchBox> | null>(null);
+
+// ============================================
+// 음성 인식 (STT)
+// ============================================
+
+const {
+  isSupported: isSttSupported,
+  isListening,
+  transcript,
+  toggleListening,
+  stopListening,
+} = useSpeechRecognition();
+
+// STT 결과를 검색어에 반영
+watch(transcript, (text) => {
+  if (text) {
+    searchQuery.value = text;
+  }
+});
+
+// ============================================
+// 핸들러
+// ============================================
 
 function handleNotificationClick(): void {
   logInfo("알림 패널 요청");
@@ -22,6 +46,10 @@ async function handleSearch(): Promise<void> {
   if (!normalized) {
     return;
   }
+
+  // STT 진행 중이면 중지
+  stopListening();
+
   isSubmitting.value = true;
   try {
     await router.push({
@@ -40,16 +68,14 @@ async function handleSearch(): Promise<void> {
   }
 }
 
-function handleAttachClick(): void {
-  logInfo("파일 첨부 버튼 클릭");
+/** 첨부 버튼 클릭 → /chat 페이지로 이동 (파일 첨부는 채팅에서 지원) */
+async function handleAttachClick(): Promise<void> {
+  await router.push({ name: "Chat" });
 }
 
-function handleWebSearchClick(): void {
-  logInfo("웹 검색 토글 버튼 클릭");
-}
-
+/** 마이크 버튼 클릭 → STT 토글 */
 function handleVoiceClick(): void {
-  logInfo("음성 입력 버튼 클릭");
+  toggleListening();
 }
 
 async function handleTagClick(tag: SuggestionTag): Promise<void> {
@@ -74,9 +100,10 @@ async function handleTagClick(tag: SuggestionTag): Promise<void> {
           v-model="searchQuery"
           :is-loading="isSubmitting"
           :disabled="isSubmitting"
+          :is-listening="isListening"
+          :is-stt-supported="isSttSupported"
           @submit="handleSearch"
           @attach-click="handleAttachClick"
-          @web-search-click="handleWebSearchClick"
           @voice-click="handleVoiceClick"
         />
         <SuggestionTags

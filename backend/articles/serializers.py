@@ -196,6 +196,7 @@ class ArticleDetailSerializer(ArticleListSerializer):
         attrs = super().get_attributes(obj)
         attrs['content'] = obj.content
         attrs['original_url'] = getattr(obj, 'url', '')
+        attrs['ai_summary'] = getattr(obj, 'ai_summary', None)
         return attrs
 
     def get_relationships(self, obj):
@@ -319,3 +320,17 @@ class ArticleLikeResponseSerializer(serializers.Serializer):
     article_id = serializers.IntegerField(help_text='기사 고유 ID')
     is_liked = serializers.BooleanField(help_text='좋아요 상태 (true: 좋아요, false: 좋아요 취소)')
     like_count = serializers.IntegerField(help_text='총 좋아요 수')
+
+
+# ============================================================
+# 읽기 시간 보고 시리얼라이저
+# ============================================================
+
+class ReadingTimeRequestSerializer(serializers.Serializer):
+    """읽기 시간 보고 요청 시리얼라이저"""
+
+    duration_seconds = serializers.IntegerField(
+        min_value=0,
+        max_value=3600,
+        help_text='읽기 시간 (초, 0~3600)',
+    )

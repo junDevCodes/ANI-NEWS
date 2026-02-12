@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * SearchBox 컴포넌트
- * AI 검색 입력창 (글래스모피즘 디자인)
+ * AI 검색 입력창 (글래스모피즘 디자인 + STT 음성 입력)
  */
 import { ref, watch, onMounted } from 'vue'
 import { Icon, IconButton } from '@/shared/ui'
@@ -19,12 +19,18 @@ interface Props {
   isLoading?: boolean
   /** 비활성화 여부 */
   disabled?: boolean
+  /** 음성 인식 중 여부 */
+  isListening?: boolean
+  /** 음성 인식 지원 여부 */
+  isSttSupported?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   placeholder: '뉴스, 경제, 정치 등 궁금한 것을 검색하세요...',
   isLoading: false,
-  disabled: false
+  disabled: false,
+  isListening: false,
+  isSttSupported: false,
 })
 
 // ============================================
@@ -35,7 +41,6 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   submit: []
   attachClick: []
-  webSearchClick: []
   voiceClick: []
 }>()
 
@@ -63,6 +68,7 @@ function handleInput(event: Event): void {
  * 엔터키 처리 (Shift+Enter는 줄바꿈)
  */
 function handleKeyDown(event: KeyboardEvent): void {
+  if (event.isComposing) return;
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()
     if (!props.disabled && props.modelValue.trim()) {
@@ -135,19 +141,29 @@ defineExpose({
       <div class="flex items-center justify-between px-3 pb-2 pt-1">
         <!-- 좌측 버튼 그룹 -->
         <div class="flex items-center gap-1">
-          <!-- 첨부 버튼 -->
+          <!-- 첨부 버튼 (클릭 시 /chat으로 이동하여 파일 첨부) -->
           <IconButton icon="add" label="첨부" size="md" variant="ghost" aria-label="파일 첨부"
             @click="$emit('attachClick')" />
-
-          <!-- 웹 검색 버튼 -->
-          <IconButton icon="public" label="웹 검색" size="md" variant="ghost" aria-label="웹 검색 활성화"
-            @click="$emit('webSearchClick')" />
         </div>
 
         <!-- 우측 버튼 그룹 -->
         <div class="flex items-center gap-2">
-          <!-- 음성 입력 버튼 -->
-          <IconButton icon="mic" size="md" variant="ghost" aria-label="음성으로 검색" @click="$emit('voiceClick')" />
+          <!-- 음성 입력 버튼 (STT 지원 시만 표시) -->
+          <button
+            v-if="isSttSupported"
+            type="button"
+            :disabled="disabled"
+            :class="[
+              'flex items-center justify-center w-9 h-9 rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed',
+              isListening
+                ? 'bg-red-500 text-white animate-pulse'
+                : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800',
+            ]"
+            :aria-label="isListening ? '음성 인식 중지' : '음성으로 검색'"
+            @click="$emit('voiceClick')"
+          >
+            <Icon :name="isListening ? 'mic' : 'mic_none'" class="text-lg" />
+          </button>
 
           <!-- 검색 버튼 -->
           <button type="button" :disabled="disabled || !modelValue.trim()"

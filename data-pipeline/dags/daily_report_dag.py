@@ -26,7 +26,7 @@ except ImportError:
 
 LOCAL_TZ = pendulum.timezone("Asia/Seoul") if HAS_AIRFLOW else None
 
-BATCH_DIR = os.getenv("BATCH_DIR", "/opt/airflow/batch")
+BATCH_DIR = os.getenv("BATCH_DIR", "/opt/airflow/data-pipeline/batch")
 BACKEND_DIR = os.getenv("BACKEND_DIR", "/opt/airflow/backend")
 REPORT_OUTPUT_DIR = os.path.join(BATCH_DIR, "daily_reports")
 
@@ -46,7 +46,7 @@ REPORT_DATE_TEMPLATE = (
     'else (execution_date.in_timezone("Asia/Seoul") - macros.timedelta(days=1)).strftime("%Y-%m-%d") }}'
 )
 USE_DB_OPTION_TEMPLATE = (
-    '{{ "--use-db" if dag_run and dag_run.conf and dag_run.conf.get("use_db", false) else "" }}'
+    '{{ "--use-db" if (not dag_run) or (not dag_run.conf) or dag_run.conf.get("use_db", true) else "" }}'
 )
 
 

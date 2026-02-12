@@ -4,6 +4,7 @@ import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
 import { onMounted, onUnmounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useNewsDetailStore } from "@/features/news-detail";
+import AiSummaryCard from "./AiSummaryCard.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -13,21 +14,47 @@ const store = useNewsDetailStore();
 // Lifecycle
 // ============================================
 
+/** visibilitychange 핸들러: 탭 전환 시 읽기 타이머 일시정지/재개 */
+function handleVisibilityChange(): void {
+    if (document.hidden) {
+        store.pauseReadingTimer();
+    } else {
+        store.startReadingTimer();
+    }
+}
+
 onMounted(() => {
     const articleId = Number(route.params.id);
     if (!isNaN(articleId)) {
         void store.loadArticle(articleId);
     }
+    // 읽기 타이머 시작
+    store.startReadingTimer();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 });
 
-onUnmounted(() => {
+onUnmounted(async () => {
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
+    // 읽기 시간 보고 완료 후 스토어 초기화 (순서 보장)
+    const articleId = Number(route.params.id);
+    if (!isNaN(articleId)) {
+        await store.sendReadingTime(articleId);
+    }
     store.reset();
 });
 
-watch(() => route.params.id, () => {
-    const articleId = Number(route.params.id);
+watch(() => route.params.id, (newId, oldId) => {
+    // 이전 기사 읽기 시간 보고 (기사 간 이동 시)
+    const oldArticleId = Number(oldId);
+    if (!isNaN(oldArticleId)) {
+        void store.sendReadingTime(oldArticleId);
+    }
+    // 타이머 초기화 후 새 기사 로드
+    store.pauseReadingTimer();
+    const articleId = Number(newId);
     if (!isNaN(articleId)) {
         void store.loadArticle(articleId);
+        store.startReadingTimer();
     }
 });
 
@@ -193,25 +220,16 @@ function formatDate(dateString: string): string {
                     </div>
                 </div>
 
-                <!-- 대표 이미지 -->
-                <div v-if="store.attrs.image_url" class="mb-8 rounded-2xl overflow-hidden shadow-lg">
-                    <img :src="store.attrs.image_url" :alt="store.attrs.title" class="w-full h-auto object-cover" />
-                </div>
-
-                <!-- 요약 -->
-                <div v-if="store.attrs.summary"
-                    class="mb-8 p-6 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                    <p class="text-lg leading-relaxed text-slate-700 dark:text-slate-300 font-medium">
-                        {{ store.attrs.summary }}
-                    </p>
-                </div>
-
-                <!-- 본문 -->
-                <div class="mb-10 prose prose-slate dark:prose-invert max-w-none">
-                    <p class="text-base leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line">
-                        {{ store.attrs.content }}
-                    </p>
-                </div>
+                <!-- AI 요약 카드 -->
+                <AiSummaryCard
+                    :structured="store.aiSummaryStructured"
+                    :legacy-text="store.aiSummaryLegacy"
+                    :is-loading="store.isSummarizing"
+                    :has-error="store.summarizeError"
+                    :image-url="store.attrs?.image_url ?? null"
+                    :title="store.attrs?.title ?? ''"
+                    class="mb-8"
+                />
 
                 <!-- 키워드 -->
                 <div v-if="store.rels.keywords.length > 0" class="mb-8">

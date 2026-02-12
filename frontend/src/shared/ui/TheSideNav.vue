@@ -2,7 +2,7 @@
 import { useAuthStore } from "@/entities/auth/model/authStore";
 import type { NavItem } from "@/shared/model";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import { useProfileStore } from "@/features/profile";
 
@@ -14,6 +14,7 @@ const props = defineProps<Props>();
 
 const authStore = useAuthStore();
 const profileStore = useProfileStore();
+const route = useRoute();
 const router = useRouter();
 const isDesktop = ref<boolean>(
   typeof window === "undefined" ? true : window.innerWidth >= 1024,
@@ -77,8 +78,18 @@ const visibleNavItems = computed(() =>
   navItems.value.filter((item) => authStore.isAuthenticated || !item.isAuth),
 );
 
+/** 현재 라우트를 기반으로 활성 네비게이션 아이템을 자동 감지한다. */
 function isActive(itemId: string): boolean {
-  return props.activeId === itemId;
+  // 부모에서 명시적으로 전달한 경우 우선 사용
+  if (props.activeId) {
+    return props.activeId === itemId;
+  }
+  // 자동 감지: 라우트 경로 기반
+  const item = navItems.value.find((n) => n.id === itemId);
+  if (!item?.to) return false;
+  // 홈은 정확히 "/" 일 때만 활성
+  if (item.to === "/") return route.path === "/";
+  return route.path.startsWith(item.to);
 }
 
 function handleNavClick(item: NavItem): void {

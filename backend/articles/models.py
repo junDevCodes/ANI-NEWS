@@ -5,9 +5,11 @@ from typing import List
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Avg, Case, Count, IntegerField, Prefetch, When
+from django.db.models import Avg, Case, Count, F, IntegerField, Prefetch, When
 from django.db.models.functions import TruncDate
 from django.utils import timezone
+
+from common.url_utils import canonicalize_url
 
 try:
     from pgvector.django import CosineDistance, VectorField
@@ -70,9 +72,17 @@ class Article(models.Model):
     write_date = models.DateTimeField("작성일시")
     content = models.TextField("본문")
     url = models.CharField("원문 URL", max_length=500, unique=True)
+    canonical_url = models.CharField(
+        "정규화 URL",
+        max_length=700,
+        unique=True,
+        null=True,
+        blank=True,
+    )
     image_url = models.CharField("이미지 URL", max_length=500, blank=True, default="")
     view_count = models.IntegerField("조회수", default=0)
     like_count = models.IntegerField("좋아요수", default=0)
+    ai_summary = models.TextField("AI 요약", null=True, blank=True, default=None)
     if VectorField:
         embedding = VectorField(dimensions=1536, null=True, blank=True)
     else:
@@ -284,6 +294,7 @@ class Article(models.Model):
             category=category_obj,
             content=content,
             url=url,
+            canonical_url=canonicalize_url(url) or url,
             embedding=embedding or None,
         )
         for kw_name in keywords or []:
@@ -379,6 +390,7 @@ class UserArticleInteraction(models.Model):
     article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="interactions")
     interaction_type = models.CharField("상호작용 유형", max_length=10, choices=INTERACTION_TYPES)
     interaction_date = models.DateTimeField("상호작용 시각", auto_now_add=True)
+    reading_duration_seconds = models.IntegerField("읽기 시간(초)", default=0)
     created_at = models.DateTimeField("생성시각", auto_now_add=True)
 
     class Meta:
@@ -403,6 +415,22 @@ class UserArticleInteraction(models.Model):
     @classmethod
     def delete_like(cls, user, article):
         cls.objects.filter(user=user, article=article, interaction_type="like").delete()
+
+    @classmethod
+    def update_reading_duration(cls, user, article, seconds: int):
+        """읽기 시간을 누적 업데이트한다.
+
+        1회 보고 최대 3600초(1시간) 제한 — 탭 방치 방지.
+        """
+        clamped = max(0, min(seconds, 3600))
+        if clamped == 0:
+            return
+        obj, _ = cls.objects.get_or_create(
+            user=user, article=article, interaction_type="read",
+        )
+        cls.objects.filter(id=obj.id).update(
+            reading_duration_seconds=F("reading_duration_seconds") + clamped,
+        )
 
     @classmethod
     def is_liked_by_user(cls, user, article) -> bool:

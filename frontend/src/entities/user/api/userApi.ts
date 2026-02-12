@@ -21,3 +21,19 @@ export async function updateUserProfile(data: {
   const response = await apiClient.patch<ProfileResponse>("/auth/user", data);
   return response.data;
 }
+
+/** 설정 업데이트 요청 타입 */
+export interface UpdateSettingsPayload {
+  custom_instructions?: string;
+  response_language?: "ko" | "en" | "auto";
+}
+
+/**
+ * 사용자 설정 업데이트 (맞춤 지시사항, 응답 언어)
+ */
+export async function updateUserSettings(
+  data: UpdateSettingsPayload,
+): Promise<ProfileResponse> {
+  const response = await apiClient.patch<ProfileResponse>("/auth/user", data);
+  return response.data;
+}
