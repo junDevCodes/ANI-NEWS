@@ -10,6 +10,7 @@ import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { IconButton, Tooltip } from ".";
 import Avatar from "./Avatar.vue";
+import Icon from "./Icon.vue";
 
 // ============================================
 // Router / Store 연결
@@ -68,9 +69,7 @@ async function handleLogout() {
         <!-- 로고 아이콘 -->
         <div
           class="w-8 h-8 bg-slate-900 dark:bg-white rounded-lg flex items-center justify-center text-white dark:text-slate-900">
-          <span class="material-symbols-outlined text-[22px] font-bold">
-            query_stats
-          </span>
+          <Icon name="query_stats" class="text-[22px] font-bold" />
         </div>
         <!-- 브랜드명 -->
         <h1 class="text-xl font-black tracking-tighter text-slate-900 dark:text-white">

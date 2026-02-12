@@ -4,6 +4,7 @@
  * 채팅 메시지 입력창 (자동 높이 조절 + Shift+Enter 줄바꿈)
  */
 import { onMounted, ref, watch } from "vue";
+import Icon from "@/shared/ui/Icon.vue";
 
 // ============================================
 // Props 정의
@@ -150,7 +151,7 @@ defineExpose({
             d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
           />
         </svg>
-        <span v-else class="material-symbols-outlined text-lg"> send </span>
+        <Icon v-else name="send" class="text-lg" />
       </button>
     </div>
   </div>

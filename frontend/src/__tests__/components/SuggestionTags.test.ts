@@ -32,7 +32,7 @@ describe("SuggestionTags", () => {
         props: { tags: SUGGESTION_TAGS },
       });
 
-      const icons = wrapper.findAll(".material-symbols-outlined");
+      const icons = wrapper.findAll(".icon-glyph");
       expect(icons).toHaveLength(SUGGESTION_TAGS.length);
 
       icons.forEach((icon, index) => {
@@ -45,7 +45,7 @@ describe("SuggestionTags", () => {
         props: { tags: SUGGESTION_TAGS },
       });
 
-      const icons = wrapper.findAll(".material-symbols-outlined");
+      const icons = wrapper.findAll(".icon-glyph");
       icons.forEach((icon, index) => {
         expect(icon.classes()).toContain(SUGGESTION_TAGS[index].iconColor);
       });
