@@ -89,7 +89,6 @@ class ElasticsearchStorage:
                 "summary": message.get("summary", ""),
                 "content": message.get("content", "") or message.get("summary", ""),
                 "writer": message.get("author", ""),
-                "write_date": normalized_date,
                 "category_id": message.get("category_id"),
                 "category_name": message.get("category", ""),
                 "category_label": message.get("category_label", "") or message.get("category", ""),
