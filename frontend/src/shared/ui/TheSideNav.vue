@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { useAuthStore } from "@/entities/auth/model/authStore";
 import type { NavItem } from "@/shared/model";
-import { computed } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import { useProfileStore } from "@/features/profile";
@@ -15,6 +15,16 @@ const props = defineProps<Props>();
 const authStore = useAuthStore();
 const profileStore = useProfileStore();
 const router = useRouter();
+const isDesktop = ref<boolean>(
+  typeof window === "undefined" ? true : window.innerWidth >= 1024,
+);
+
+function updateViewportMode(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  isDesktop.value = window.innerWidth >= 1024;
+}
 
 /** 네비게이션 아이템 (admin 메뉴는 관리자에게만 표시) */
 const navItems = computed<NavItem[]>(() => {
@@ -76,10 +86,29 @@ function handleNavClick(item: NavItem): void {
     void router.push(item.to);
   }
 }
+
+onMounted(() => {
+  if (typeof window === "undefined") {
+    return;
+  }
+  updateViewportMode();
+  window.addEventListener("resize", updateViewportMode);
+});
+
+onBeforeUnmount(() => {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.removeEventListener("resize", updateViewportMode);
+});
 </script>
 
 <template>
-  <nav class="fixed left-0 top-1/2 -translate-y-1/2 z-10 hidden lg:flex flex-col gap-6 pl-3 pr-1" aria-label="메인 네비게이션">
+  <nav
+    v-if="isDesktop"
+    class="fixed left-0 top-1/2 -translate-y-1/2 z-10 flex flex-col gap-6 pl-3 pr-1"
+    aria-label="메인 네비게이션"
+  >
     <div class="flex flex-col gap-2 p-1.5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm">
       <button v-for="item in visibleNavItems" :key="item.id" type="button" :class="[
         'p-2.5 rounded-lg transition-colors duration-150',
@@ -93,15 +122,17 @@ function handleNavClick(item: NavItem): void {
     </div>
   </nav>
 
-  <nav class="z-10 lg:hidden bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 px-2 pb-safe"
-    aria-label="모바일 네비게이션">
+  <nav
+    v-else
+    class="z-10 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 px-2 pb-safe"
+    aria-label="모바일 네비게이션"
+  >
     <div class="flex items-center justify-around h-14">
       <button v-for="item in visibleNavItems" :key="item.id" type="button" :class="[
         'flex flex-col items-center justify-center gap-0.5 px-4 py-1.5 transition-colors duration-150',
         isActive(item.id)
           ? 'text-slate-900 dark:text-white'
           : 'text-slate-400 dark:text-slate-500',
-        authStore.isAuthenticated || !item.isAuth ? '' : 'hidden',
       ]" @click="handleNavClick(item)">
         <Icon :name="item.icon" />
         <span class="text-[10px] mt-0.5">{{ item.label }}</span>

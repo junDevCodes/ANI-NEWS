@@ -60,7 +60,7 @@ describe("TheHeader", () => {
         global: { stubs: globalStubs },
       });
 
-      const logoIcon = wrapper.find(".material-symbols-outlined");
+      const logoIcon = wrapper.find(".icon-glyph");
       expect(logoIcon.exists()).toBe(true);
       expect(logoIcon.text()).toBe("query_stats");
     });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAuthStore } from "@/entities/auth/model/authStore";
+import Icon from "@/shared/ui/Icon.vue";
 import { useToast } from "@/shared/lib/useToast";
 import { nextTick, ref, watch } from "vue";
 
@@ -153,7 +154,7 @@ watch(
             <button type="button"
               class="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors z-10"
               aria-label="닫기" @click="close">
-              <span class="material-symbols-outlined text-xl">close</span>
+              <Icon name="close" class="text-xl" />
             </button>
 
             <!-- 모달 콘텐츠 (space-y를 이 div에서 관리) -->
@@ -162,9 +163,7 @@ watch(
               <div class="flex items-center gap-2.5 justify-center">
                 <div
                   class="w-9 h-9 bg-slate-900 dark:bg-white rounded-lg flex items-center justify-center text-white dark:text-slate-900">
-                  <span class="material-symbols-outlined text-[24px] font-bold">
-                    query_stats
-                  </span>
+                  <Icon name="query_stats" class="text-[24px] font-bold" />
                 </div>
                 <span class="text-2xl font-black tracking-tighter text-slate-900 dark:text-white">
                   ANI
