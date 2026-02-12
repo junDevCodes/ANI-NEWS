@@ -1,8 +1,7 @@
-﻿"""
-dashboard ??酉?紐⑤뱢
+"""
+dashboard 뷰 모듈.
 
-?ъ슜????쒕낫??API瑜??뺤쓽?⑸땲??
-移댄뀒怨좊━ ?좏샇?? ?ㅼ썙???좏샇?? ?쎄린 ?대젰, 醫뗭븘??湲곗궗 ?깆쓣 ?쒓났?⑸땲??
+사용자 대시보드와 관리자 리포트 API를 정의한다.
 """
 
 import logging
@@ -36,11 +35,11 @@ from dashboard.serializers import (
 )
 from dashboard.services import AnalyticsOverviewService
 
-logger = logging.getLogger('django')
+logger = logging.getLogger("django")
 
 
 def _format_serializer_errors(errors):
-    """Serializer ?ㅻ쪟瑜?怨듯넻 error_response ?뺤떇?쇰줈 蹂?섑븳??"""
+    """Serializer 오류를 공통 error_response 형식으로 변환한다."""
     details = []
     for field, messages in errors.items():
         if isinstance(messages, (list, tuple)):
@@ -52,154 +51,151 @@ def _format_serializer_errors(errors):
 
 
 # ============================================================
-# 紐⑤뜽 ?숈쟻 ?꾪룷???ы띁
+# 모델 동적 로드 헬퍼
 # ============================================================
 
+
 def _get_article_model():
-    """湲곗궗 紐⑤뜽???숈쟻?쇰줈 媛?몄샃?덈떎."""
+    """기사 모델을 동적으로 가져온다."""
     from django.apps import apps
+
     try:
-        return apps.get_model('articles', 'Article')
+        return apps.get_model("articles", "Article")
     except LookupError:
         return None
 
 
 def _get_session_model():
-    """梨꾪똿 ?몄뀡 紐⑤뜽???숈쟻?쇰줈 媛?몄샃?덈떎."""
+    """채팅 세션 모델을 동적으로 가져온다."""
     from django.apps import apps
+
     try:
-        return apps.get_model('chat', 'ChatSession')
+        return apps.get_model("chat", "ChatSession")
     except LookupError:
         return None
 
 
 def _get_message_model():
-    """梨꾪똿 硫붿떆吏 紐⑤뜽???숈쟻?쇰줈 媛?몄샃?덈떎."""
+    """채팅 메시지 모델을 동적으로 가져온다."""
     from django.apps import apps
+
     try:
-        return apps.get_model('chat', 'ChatMessage')
+        return apps.get_model("chat", "ChatMessage")
     except LookupError:
         return None
 
 
 # ============================================================
-# ??쒕낫??酉?
+# 대시보드 뷰
 # ============================================================
+
 
 @extend_schema_view(
     get=extend_schema(
-        tags=['dashboard'],
-        summary='??쒕낫???곗씠??議고쉶',
-        description='?ъ슜??留욎땄 ??쒕낫???곗씠?곕? 議고쉶?⑸땲??',
+        tags=["dashboard"],
+        summary="대시보드 데이터 조회",
+        description="사용자 맞춤 대시보드 데이터를 조회한다.",
     )
 )
 class DashboardView(APIView):
-    """??쒕낫??API"""
+    """대시보드 API."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         """
-        ??쒕낫???곗씠??議고쉶
+        대시보드 데이터를 조회한다.
 
-        ?ъ슜?먯쓽 ?ㅼ쓬 ?곗씠?곕? 醫낇빀?섏뿬 諛섑솚?⑸땲??
-        - 移댄뀒怨좊━ ?좏샇??(醫뗭븘??湲곕컲)
-        - ?ㅼ썙???좏샇??(醫뗭븘??湲곗궗 ?ㅼ썙??鍮덈룄)
-        - ?쎄린 ?대젰 (理쒓렐 7??
-        - 醫뗭븘??湲곗궗 (理쒓렐 10媛?
-        - 梨꾪똿 ?듦퀎
+        사용자 기준으로 다음 데이터를 종합해 반환한다.
+        - 카테고리 선호도(좋아요 기사 기반)
+        - 키워드 선호도(좋아요 기사 키워드 빈도)
+        - 읽기 이력(최근 7일)
+        - 좋아요 기사(최근 10개)
+        - 채팅 통계
         """
         user_id = request.user.id
-        Article = _get_article_model()
+        article_model = _get_article_model()
 
-        # 移댄뀒怨좊━ ?좏샇??
+        # 카테고리 선호도
         category_preferences = {}
-        if Article and hasattr(Article, 'get_my_favorite_category'):
+        if article_model and hasattr(article_model, "get_my_favorite_category"):
             try:
-                category_preferences = Article.get_my_favorite_category(
-                    user_id
-                )
-            except Exception as e:
-                logger.warning(f"移댄뀒怨좊━ ?좏샇??議고쉶 ?ㅻ쪟: {e}")
+                category_preferences = article_model.get_my_favorite_category(user_id)
+            except Exception as exc:
+                logger.warning("카테고리 선호도 조회 오류: %s", exc)
 
-        # ?ㅼ썙???좏샇??
+        # 키워드 선호도
         keyword_preferences = {}
-        if Article and hasattr(Article, 'get_my_favorite_key_word'):
+        if article_model and hasattr(article_model, "get_my_favorite_key_word"):
             try:
-                keyword_preferences = Article.get_my_favorite_key_word(
-                    user_id
-                )
-            except Exception as e:
-                logger.warning(f"?ㅼ썙???좏샇??議고쉶 ?ㅻ쪟: {e}")
+                keyword_preferences = article_model.get_my_favorite_key_word(user_id)
+            except Exception as exc:
+                logger.warning("키워드 선호도 조회 오류: %s", exc)
 
-        # ?쎄린 ?대젰 (理쒓렐 7??
+        # 읽기 이력(최근 7일)
         reading_history = {}
-        if Article and hasattr(Article, 'get_number_of_written_articles'):
+        if article_model and hasattr(article_model, "get_number_of_written_articles"):
             try:
-                reading_history = Article.get_number_of_written_articles(
-                    user_id
-                )
-            except Exception as e:
-                logger.warning(f"?쎄린 ?대젰 議고쉶 ?ㅻ쪟: {e}")
+                reading_history = article_model.get_number_of_written_articles(user_id)
+            except Exception as exc:
+                logger.warning("읽기 이력 조회 오류: %s", exc)
 
-        # 醫뗭븘??湲곗궗 (理쒓렐 10媛?
+        # 좋아요 기사(최근 10개)
         liked_articles = []
-        if Article and hasattr(Article, 'get_favorite_articles'):
+        if article_model and hasattr(article_model, "get_favorite_articles"):
             try:
-                liked_articles = Article.get_favorite_articles(user_id)
-            except Exception as e:
-                logger.warning(f"醫뗭븘??湲곗궗 議고쉶 ?ㅻ쪟: {e}")
+                liked_articles = article_model.get_favorite_articles(user_id)
+            except Exception as exc:
+                logger.warning("좋아요 기사 조회 오류: %s", exc)
 
-        # 梨꾪똿 ?듦퀎
+        # 채팅 통계
         chat_stats = self._get_chat_stats(user_id)
 
-        # ?쒕━?쇰씪?댁쫰
         dashboard_data = {
-            'category_preferences': category_preferences,
-            'keyword_preferences': keyword_preferences,
-            'reading_history': reading_history,
-            'liked_articles': liked_articles,
-            'chat_stats': chat_stats,
+            "category_preferences": category_preferences,
+            "keyword_preferences": keyword_preferences,
+            "reading_history": reading_history,
+            "liked_articles": liked_articles,
+            "chat_stats": chat_stats,
         }
-
         serializer = DashboardSerializer(dashboard_data)
 
         return success_response(
             data=serializer.data,
-            message="?좎???痍⑦뼢???쒓컖?뷀븳 ??쒕낫?쒖엯?덈떎.",
+            message="사용자 취향에 최적화된 대시보드입니다.",
             request=request,
         )
 
     def _get_chat_stats(self, user_id: int) -> dict:
         """
-        梨꾪똿 愿???듦퀎瑜?議고쉶?⑸땲??
+        채팅 관련 통계를 조회한다.
 
         Args:
-            user_id: ?ъ슜??ID
+            user_id: 사용자 ID
 
         Returns:
-            dict: 梨꾪똿 ?듦퀎 (total_sessions, total_messages)
+            dict: 채팅 통계(total_sessions, total_messages)
         """
-        ChatSession = _get_session_model()
-        ChatMessage = _get_message_model()
+        chat_session_model = _get_session_model()
+        chat_message_model = _get_message_model()
 
         stats = {
-            'total_sessions': 0,
-            'total_messages': 0,
+            "total_sessions": 0,
+            "total_messages": 0,
         }
 
-        if ChatSession:
+        if chat_session_model:
             try:
-                sessions = ChatSession.objects.filter(user_id=user_id)
-                # soft delete ?꾪꽣
-                if hasattr(ChatSession, 'deleted_at'):
+                sessions = chat_session_model.objects.filter(user_id=user_id)
+                # soft delete 필터
+                if hasattr(chat_session_model, "deleted_at"):
                     sessions = sessions.filter(deleted_at__isnull=True)
-                stats['total_sessions'] = sessions.count()
+                stats["total_sessions"] = sessions.count()
 
-                # ?숈씪 荑쇰━???ъ궗?⑺븯??硫붿떆吏 ??議고쉶 (以묐났 荑쇰━ 諛⑹?)
-                if ChatMessage:
-                    session_ids = sessions.values_list('id', flat=True)
-                    stats['total_messages'] = ChatMessage.objects.filter(
+                # 동일 쿼리셋으로 세션 ID를 가져와 메시지 수를 집계한다.
+                if chat_message_model:
+                    session_ids = sessions.values_list("id", flat=True)
+                    stats["total_messages"] = chat_message_model.objects.filter(
                         session_id__in=session_ids
                     ).count()
             except Exception:
@@ -209,132 +205,140 @@ class DashboardView(APIView):
 
 
 # ============================================================
-# ??쒕낫???듦퀎 酉?
+# 대시보드 통계 뷰
 # ============================================================
+
 
 @extend_schema_view(
     get=extend_schema(
-        tags=['dashboard'],
-        summary='??쒕낫???듦퀎 議고쉶',
-        description='?ъ슜?먯쓽 ?붿빟 ?듦퀎 ?곗씠?곕? 議고쉶?⑸땲??',
+        tags=["dashboard"],
+        summary="대시보드 통계 조회",
+        description="사용자의 요약 통계 데이터를 조회한다.",
     )
 )
 class DashboardStatsView(APIView):
-    """??쒕낫???듦퀎 API"""
+    """대시보드 통계 API."""
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         """
-        ??쒕낫???붿빟 ?듦퀎 議고쉶
+        대시보드 요약 통계를 조회한다.
 
-        ?꾩껜 ?쎌? 湲곗궗 ?? 醫뗭븘???? 二쇱슂 愿??移댄뀒怨좊━ ??
-        媛꾨왂???듦퀎 ?곗씠?곕? 諛섑솚?⑸땲??
+        전체 읽은 기사 수, 좋아요 수, 주요 관심 카테고리 및
+        간략한 통계 데이터를 반환한다.
         """
         user_id = request.user.id
-        Article = _get_article_model()
+        article_model = _get_article_model()
 
         stats = {
-            'total_read': 0,
-            'total_liked': 0,
-            'top_category': None,
-            'top_keyword': None,
-            'weekly_read_count': 0,
+            "total_read": 0,
+            "total_liked": 0,
+            "top_category": None,
+            "top_keyword": None,
+            "weekly_read_count": 0,
         }
 
-        if not Article:
+        if not article_model:
             return success_response(data=stats, request=request)
 
-        # ?꾩껜 ?쎌? 湲곗궗 ??
+        # 전체 읽은 기사 수/좋아요 수
         try:
             from django.apps import apps
-            UserArticleInteraction = apps.get_model(
-                'articles', 'UserArticleInteraction'
+
+            user_article_interaction = apps.get_model(
+                "articles", "UserArticleInteraction"
             )
-            stats['total_read'] = UserArticleInteraction.objects.filter(
-                user_id=user_id,
-                interaction_type='read',
-            ).values('article_id').distinct().count()
+            stats["total_read"] = (
+                user_article_interaction.objects.filter(
+                    user_id=user_id,
+                    interaction_type="read",
+                )
+                .values("article_id")
+                .distinct()
+                .count()
+            )
 
-            stats['total_liked'] = UserArticleInteraction.objects.filter(
+            stats["total_liked"] = user_article_interaction.objects.filter(
                 user_id=user_id,
-                interaction_type='like',
+                interaction_type="like",
             ).count()
-        except (LookupError, Exception) as e:
-            logger.warning(f"?곹샇?묒슜 ?듦퀎 議고쉶 ?ㅻ쪟: {e}")
+        except (LookupError, Exception) as exc:
+            logger.warning("상호작용 통계 조회 오류: %s", exc)
 
-        # 二쇱슂 愿??移댄뀒怨좊━
-        if hasattr(Article, 'get_my_favorite_category'):
+        # 주요 관심 카테고리
+        if hasattr(article_model, "get_my_favorite_category"):
             try:
-                categories = Article.get_my_favorite_category(user_id)
+                categories = article_model.get_my_favorite_category(user_id)
                 if categories:
-                    stats['top_category'] = next(iter(categories))
+                    stats["top_category"] = next(iter(categories))
             except Exception:
                 pass
 
-        # 二쇱슂 愿???ㅼ썙??
-        if hasattr(Article, 'get_my_favorite_key_word'):
+        # 주요 관심 키워드
+        if hasattr(article_model, "get_my_favorite_key_word"):
             try:
-                keywords = Article.get_my_favorite_key_word(user_id)
+                keywords = article_model.get_my_favorite_key_word(user_id)
                 if keywords:
-                    stats['top_keyword'] = next(iter(keywords))
+                    stats["top_keyword"] = next(iter(keywords))
             except Exception:
                 pass
 
-        # 二쇨컙 ?쎌? 湲곗궗 ??
-        if hasattr(Article, 'get_number_of_written_articles'):
+        # 주간 읽은 기사 수
+        if hasattr(article_model, "get_number_of_written_articles"):
             try:
-                weekly = Article.get_number_of_written_articles(user_id)
-                stats['weekly_read_count'] = sum(weekly.values())
+                weekly = article_model.get_number_of_written_articles(user_id)
+                stats["weekly_read_count"] = sum(weekly.values())
             except Exception:
                 pass
 
-        return success_response(
-            data=stats,
-            request=request,
-        )
+        return success_response(data=stats, request=request)
 
 
 # ============================================================
-# Analytics Overview 酉?
+# Analytics Overview 뷰
 # ============================================================
+
 
 @extend_schema_view(
     get=extend_schema(
-        tags=['analytics'],
-        summary='?ъ슜??遺꾩꽍 媛쒖슂 議고쉶',
-        description='?몄쬆???ъ슜?먯쓽 ?댁뒪 ?뚮퉬 ?듦퀎(?붿빟, 愿??遺꾪룷, ??꾨씪?? ?ㅼ썙???대씪?곕뱶)瑜?議고쉶?⑸땲??',
+        tags=["analytics"],
+        summary="사용자 분석 개요 조회",
+        description=(
+            "인증된 사용자의 뉴스 소비 통계(요약, 관심 분포, 타임라인, "
+            "키워드 클라우드)를 조회한다."
+        ),
         responses={200: AnalyticsOverviewSerializer},
     )
 )
 class AnalyticsOverviewView(APIView):
-    """Analytics Overview API
+    """
+    Analytics Overview API.
 
-    ?몄쬆???ъ슜?먯쓽 ?댁뒪 ?뚮퉬 ?듦퀎瑜?吏묎퀎?섏뿬 諛섑솚?⑸땲??
-    罹먯떆 TTL: 15遺?
+    인증된 사용자의 뉴스 소비 통계를 집계해 반환한다.
+    캐시 TTL: 15분
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        """遺꾩꽍 媛쒖슂 ?곗씠??議고쉶"""
+        """분석 개요 데이터를 조회한다."""
         user_id = request.user.id
 
-        # 罹먯떆 議고쉶
+        # 캐시 조회
         cache_key = analytics_overview_key(user_id)
         cached = cache_get(cache_key)
         if cached is not None:
             return success_response(data=cached, request=request)
 
-        # ?쒕퉬???몄텧
+        # 서비스 호출
         service = AnalyticsOverviewService(user_id)
         overview = service.get_overview()
 
-        # ?쒕━?쇰씪?댁쫰
         serializer = AnalyticsOverviewSerializer(overview)
         data = serializer.data
 
-        # 罹먯떆 ???
+        # 캐시 저장
         cache_set(cache_key, data, TTL_ANALYTICS)
 
         return success_response(data=data, request=request)
@@ -342,14 +346,14 @@ class AnalyticsOverviewView(APIView):
 
 @extend_schema_view(
     get=extend_schema(
-        tags=['dashboard'],
-        summary='愿由ъ옄 ?쇱씪 由ы룷???④굔 議고쉶',
-        description='?붿껌 ?좎쭨 湲곗? ?쇱씪 由ы룷??JSON??議고쉶?쒕떎.',
+        tags=["dashboard"],
+        summary="관리자 일일 리포트 조회",
+        description="요청 날짜 기준 일일 리포트 JSON을 조회한다.",
         responses={200: DailyReportSnapshotSerializer},
     )
 )
 class AdminDailyReportView(APIView):
-    """愿由ъ옄 ?쇱씪 由ы룷??議고쉶 API."""
+    """관리자 일일 리포트 조회 API."""
 
     permission_classes = [IsAdminRole]
 
@@ -358,7 +362,7 @@ class AdminDailyReportView(APIView):
         if not raw_date:
             return error_response(
                 code="VALIDATION_ERROR",
-                message="date ?뚮씪誘명꽣媛 ?꾩슂?⑸땲??",
+                message="date 파라미터가 필요합니다.",
                 details=[{"field": "date", "reason": "required"}],
                 request=request,
             )
@@ -368,7 +372,7 @@ class AdminDailyReportView(APIView):
         except ValueError:
             return error_response(
                 code="VALIDATION_ERROR",
-                message="date ?뺤떇? YYYY-MM-DD ?댁뼱???⑸땲??",
+                message="date 형식은 YYYY-MM-DD 이어야 합니다.",
                 details=[{"field": "date", "reason": "invalid_format"}],
                 request=request,
             )
@@ -386,14 +390,14 @@ class AdminDailyReportView(APIView):
 
 @extend_schema_view(
     get=extend_schema(
-        tags=['dashboard'],
-        summary='愿由ъ옄 湲곌컙 由ы룷???④굔 議고쉶',
-        description='?붿껌 ?좎쭨 湲곗? 二?????由ы룷??JSON??議고쉶?쒕떎.',
+        tags=["dashboard"],
+        summary="관리자 기간 리포트 조회",
+        description="요청 날짜 기준 주/월/년 리포트 JSON을 조회한다.",
         responses={200: PeriodicReportSnapshotSerializer},
     )
 )
 class AdminPeriodicReportView(APIView):
-    """愿由ъ옄 湲곌컙 由ы룷??議고쉶 API."""
+    """관리자 기간 리포트 조회 API."""
 
     permission_classes = [IsAdminRole]
 
@@ -410,7 +414,9 @@ class AdminPeriodicReportView(APIView):
                 next_month = start.replace(month=start.month + 1, day=1)
             return start, next_month - timedelta(days=1)
         if period == "year":
-            return base_date.replace(month=1, day=1), base_date.replace(month=12, day=31)
+            return base_date.replace(month=1, day=1), base_date.replace(
+                month=12, day=31
+            )
         return None, None
 
     def get(self, request):
@@ -420,7 +426,7 @@ class AdminPeriodicReportView(APIView):
         if raw_period not in {"week", "month", "year"}:
             return error_response(
                 code="VALIDATION_ERROR",
-                message="period ?뚮씪誘명꽣??week/month/year 以??섎굹?ъ빞 ?⑸땲??",
+                message="period 파라미터는 week/month/year 중 하나여야 합니다.",
                 details=[{"field": "period", "reason": "invalid_choice"}],
                 request=request,
             )
@@ -428,7 +434,7 @@ class AdminPeriodicReportView(APIView):
         if not raw_date:
             return error_response(
                 code="VALIDATION_ERROR",
-                message="date ?뚮씪誘명꽣媛 ?꾩슂?⑸땲??",
+                message="date 파라미터가 필요합니다.",
                 details=[{"field": "date", "reason": "required"}],
                 request=request,
             )
@@ -438,7 +444,7 @@ class AdminPeriodicReportView(APIView):
         except ValueError:
             return error_response(
                 code="VALIDATION_ERROR",
-                message="date ?뺤떇? YYYY-MM-DD ?댁뼱???⑸땲??",
+                message="date 형식은 YYYY-MM-DD 이어야 합니다.",
                 details=[{"field": "date", "reason": "invalid_format"}],
                 request=request,
             )
@@ -464,9 +470,9 @@ class AdminPeriodicReportView(APIView):
 
 @extend_schema_view(
     post=extend_schema(
-        tags=['dashboard'],
-        summary='愿由ъ옄 ?쇱씪 由ы룷??鍮꾨룞湲??앹꽦 ?붿껌',
-        description='?붿껌 ?좎쭨???쇱씪 由ы룷???앹꽦 DAG瑜?鍮꾨룞湲곕줈 ?먯뿉 ?깅줉?쒕떎.',
+        tags=["dashboard"],
+        summary="관리자 일일 리포트 비동기 생성 요청",
+        description="요청 날짜의 일일 리포트 생성 DAG를 비동기로 큐에 등록한다.",
         request=AdminDailyReportGenerateRequestSerializer,
         responses={
             202: AdminDailyReportGenerateResponseSerializer,
@@ -475,7 +481,7 @@ class AdminPeriodicReportView(APIView):
     )
 )
 class AdminDailyReportGenerateView(APIView):
-    """愿由ъ옄 ?쇱씪 由ы룷??鍮꾨룞湲??앹꽦 ?붿껌 API."""
+    """관리자 일일 리포트 비동기 생성 요청 API."""
 
     permission_classes = [IsAdminRole]
 
@@ -484,7 +490,7 @@ class AdminDailyReportGenerateView(APIView):
         if not serializer.is_valid():
             return error_response(
                 code="VALIDATION_ERROR",
-                message="?붿껌 媛믪씠 ?щ컮瑜댁? ?딆뒿?덈떎.",
+                message="요청 값이 올바르지 않습니다.",
                 details=_format_serializer_errors(serializer.errors),
                 status_code=status.HTTP_400_BAD_REQUEST,
                 request=request,
@@ -494,15 +500,19 @@ class AdminDailyReportGenerateView(APIView):
         use_db = serializer.validated_data["use_db"]
         dag_run_id = f"daily-report-{report_date.strftime('%Y%m%d')}"
 
-        airflow_api_url = str(getattr(settings, "AIRFLOW_API_URL", "")).strip().rstrip("/")
-        airflow_dag_id = str(getattr(settings, "AIRFLOW_DAG_DAILY_REPORT_ID", "daily_report_dag")).strip()
+        airflow_api_url = (
+            str(getattr(settings, "AIRFLOW_API_URL", "")).strip().rstrip("/")
+        )
+        airflow_dag_id = str(
+            getattr(settings, "AIRFLOW_DAG_DAILY_REPORT_ID", "daily_report_dag")
+        ).strip()
         airflow_username = str(getattr(settings, "AIRFLOW_API_USERNAME", "")).strip()
         airflow_password = str(getattr(settings, "AIRFLOW_API_PASSWORD", "")).strip()
 
         if not airflow_api_url:
             return error_response(
                 code="CONFIG_ERROR",
-                message="AIRFLOW_API_URL ?ㅼ젙???꾩슂?⑸땲??",
+                message="AIRFLOW_API_URL 설정이 필요합니다.",
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 request=request,
             )
@@ -515,7 +525,11 @@ class AdminDailyReportGenerateView(APIView):
                 "use_db": bool(use_db),
             },
         }
-        auth = (airflow_username, airflow_password) if airflow_username and airflow_password else None
+        auth = (
+            (airflow_username, airflow_password)
+            if airflow_username and airflow_password
+            else None
+        )
 
         try:
             airflow_response = requests.post(
@@ -525,10 +539,10 @@ class AdminDailyReportGenerateView(APIView):
                 timeout=10,
             )
         except requests.RequestException as exc:
-            logger.warning("Airflow DAG ?몃━嫄??붿껌 ?ㅽ뙣: %s", exc)
+            logger.warning("Airflow DAG 트리거 요청 실패: %s", exc)
             return error_response(
                 code="AIRFLOW_UNAVAILABLE",
-                message="?쇱씪 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎.",
+                message="일일 리포트 생성 요청에 실패했습니다.",
                 details=[{"field": "airflow", "reason": "request_failed"}],
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 request=request,
@@ -541,7 +555,9 @@ class AdminDailyReportGenerateView(APIView):
 
         if airflow_response.status_code in (status.HTTP_200_OK, status.HTTP_201_CREATED):
             response_data["status"] = "queued"
-            response_serializer = AdminDailyReportGenerateResponseSerializer(response_data)
+            response_serializer = AdminDailyReportGenerateResponseSerializer(
+                response_data
+            )
             return success_response(
                 data=response_serializer.data,
                 status_code=status.HTTP_202_ACCEPTED,
@@ -550,7 +566,9 @@ class AdminDailyReportGenerateView(APIView):
 
         if airflow_response.status_code == status.HTTP_409_CONFLICT:
             response_data["status"] = "already_queued"
-            response_serializer = AdminDailyReportGenerateResponseSerializer(response_data)
+            response_serializer = AdminDailyReportGenerateResponseSerializer(
+                response_data
+            )
             return success_response(
                 data=response_serializer.data,
                 status_code=status.HTTP_200_OK,
@@ -558,14 +576,16 @@ class AdminDailyReportGenerateView(APIView):
             )
 
         logger.warning(
-            "Airflow DAG ?몃━嫄??묐떟 ?ㅻ쪟(status=%s): %s",
+            "Airflow DAG 트리거 응답 오류(status=%s): %s",
             airflow_response.status_code,
             airflow_response.text[:300],
         )
         return error_response(
             code="AIRFLOW_TRIGGER_FAILED",
-            message="?쇱씪 由ы룷???앹꽦 ?붿껌???ㅽ뙣?덉뒿?덈떎.",
-            details=[{"field": "airflow", "reason": f"status_{airflow_response.status_code}"}],
+            message="일일 리포트 생성 요청에 실패했습니다.",
+            details=[
+                {"field": "airflow", "reason": f"status_{airflow_response.status_code}"}
+            ],
             status_code=status.HTTP_502_BAD_GATEWAY,
             request=request,
         )
@@ -575,7 +595,7 @@ class AdminDailyReportGenerateView(APIView):
     post=extend_schema(
         tags=["dashboard"],
         summary="관리자 리포트 비동기 생성 요청",
-        description="요청 기간/날짜의 리포트 생성 DAG를 비동기로 큐에 등록합니다.",
+        description="요청 기간/날짜의 리포트 생성 DAG를 비동기로 큐에 등록한다.",
         request=AdminReportGenerateRequestSerializer,
         responses={
             202: AdminReportGenerateResponseSerializer,
@@ -605,7 +625,9 @@ class AdminReportGenerateView(APIView):
         use_spark = serializer.validated_data["use_spark"]
         dag_run_id = f"report-{period}-{report_date.strftime('%Y%m%d')}"
 
-        airflow_api_url = str(getattr(settings, "AIRFLOW_API_URL", "")).strip().rstrip("/")
+        airflow_api_url = (
+            str(getattr(settings, "AIRFLOW_API_URL", "")).strip().rstrip("/")
+        )
         airflow_dag_id = str(
             getattr(settings, "AIRFLOW_DAG_REPORT_GENERATE_ID", "report_generate_dag")
         ).strip()
@@ -630,7 +652,11 @@ class AdminReportGenerateView(APIView):
                 "use_spark": bool(use_spark),
             },
         }
-        auth = (airflow_username, airflow_password) if airflow_username and airflow_password else None
+        auth = (
+            (airflow_username, airflow_password)
+            if airflow_username and airflow_password
+            else None
+        )
 
         try:
             airflow_response = requests.post(
@@ -681,7 +707,9 @@ class AdminReportGenerateView(APIView):
         return error_response(
             code="AIRFLOW_TRIGGER_FAILED",
             message="리포트 생성 요청에 실패했습니다.",
-            details=[{"field": "airflow", "reason": f"status_{airflow_response.status_code}"}],
+            details=[
+                {"field": "airflow", "reason": f"status_{airflow_response.status_code}"}
+            ],
             status_code=status.HTTP_502_BAD_GATEWAY,
             request=request,
         )
