@@ -214,11 +214,7 @@ const dashboardUpdatedText = computed(() => {
         <div>
           <CategoryDistributionChart
             v-if="store.contentStats"
-            :data="Array.from({ length: 30 }, (_, i) => ({
-              category: `Category ${i + 1}`,
-              count: Math.floor(Math.random() * 100) + 10,
-              ratio: 0 // Dummy ratio, not used in chart
-            }))"
+            :data="store.contentStats.category_distribution"
           />
         </div>
       </section>
