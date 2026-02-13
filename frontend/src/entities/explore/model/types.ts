@@ -19,7 +19,7 @@ export interface ExploreArticle {
   id: number;
   title: string;
   summary?: string;
-  imageUrl: string;
+  imageUrl?: string;
   sourceLogoUrl?: string;
   publishedAt: string;
   category?: ArticleCategory;

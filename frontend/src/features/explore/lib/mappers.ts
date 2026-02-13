@@ -50,9 +50,7 @@ export function normalizeExploreArticles(payload: unknown): ExploreArticle[] {
         id,
         title,
         summary: pickString(attrs, "summary") ?? undefined,
-        imageUrl:
-          toSafeAssetUrl(imageUrl) ??
-          "https://placehold.co/640x360?text=No+Image",
+        imageUrl: toSafeAssetUrl(imageUrl) ?? undefined,
         sourceLogoUrl: toSafeAssetUrl(sourceLogoUrl) ?? undefined,
         publishedAt:
           pickString(attrs, "publishedAt", "published_at", "write_date") ??
