@@ -347,19 +347,37 @@ class ChatMessageView(APIView):
                     if search_meta.get("used_vector_fallback"):
                         fallback_notice = str(search_meta.get("notice_message") or "")
 
-                    # 첫 검색 결과 없으면 필터 완화하여 재검색
-                    if not search_results and intent.keywords:
-                        logger.info(
-                            "첫 검색 결과 없음 — 필터 완화 재검색 (keywords=%s)",
-                            intent.keywords,
-                        )
-                        search_results = search_service.search(
-                            keywords=intent.keywords,
-                            category=None,
-                            time_range=None,
-                            limit=20,
-                            pg_fallback=True,
-                        )
+                    # 검색 결과 없으면 시간 범위를 점진적으로 완화하여 재검색
+                    # today → 3days → week → month → (카테고리 제거) → 전체
+                    if not search_results and (intent.keywords or intent.category or search_time_range):
+                        current_range = search_time_range
+                        current_category = intent.category
+
+                        while not search_results:
+                            next_range = HybridSearchService.get_next_time_range(current_range)
+
+                            if next_range is not None:
+                                # 시간 범위 한 단계 완화
+                                current_range = next_range
+                            elif current_category is not None:
+                                # 시간 범위 소진 → 카테고리 필터 제거 + month로 재시도
+                                current_category = None
+                                current_range = "month"
+                            else:
+                                # 모든 필터 소진 — 루프 종료
+                                break
+
+                            logger.info(
+                                "검색 결과 없음 — 필터 완화 재검색 (keywords=%s, time_range=%s, category=%s)",
+                                intent.keywords, current_range, current_category,
+                            )
+                            search_results = search_service.search(
+                                keywords=intent.keywords,
+                                category=current_category,
+                                time_range=current_range,
+                                limit=20,
+                                pg_fallback=True,
+                            )
 
                     if search_results:
                         status_payload = {

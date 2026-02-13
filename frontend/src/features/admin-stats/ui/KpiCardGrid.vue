@@ -43,9 +43,7 @@ function changeColor(value: number): string {
           {{ kpi.label }}
         </span>
         <div class="p-1.5 bg-blue-50 rounded-md">
-           <span class="material-symbols-outlined text-sm text-blue-600">
-            {{ kpi.icon }}
-          </span>
+           <Icon :name="kpi.icon" class="text-sm text-blue-600" />
         </div>
       </div>
       <div class="text-xl font-bold text-gray-900 mt-1">

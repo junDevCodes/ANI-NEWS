@@ -143,9 +143,7 @@ const dashboardUpdatedText = computed(() => {
       class="flex items-center justify-center py-32"
     >
       <div class="text-center">
-        <span class="material-symbols-outlined text-5xl animate-spin text-blue-500">
-          progress_activity
-        </span>
+        <Icon name="progress_activity" class="text-5xl animate-spin text-blue-500" />
         <p class="mt-4 text-gray-500">통계 로드 중...</p>
       </div>
     </div>
@@ -155,7 +153,7 @@ const dashboardUpdatedText = computed(() => {
       v-else-if="store.error && !store.overview"
       class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center"
     >
-      <span class="material-symbols-outlined text-5xl text-amber-500">warning</span>
+      <Icon name="warning" class="text-5xl text-amber-500" />
       <p class="mt-3 text-gray-700">{{ store.error }}</p>
       <button
         class="mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
@@ -175,7 +173,7 @@ const dashboardUpdatedText = computed(() => {
         <!-- Platform Total Users -->
         <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex items-center gap-4">
           <div class="p-3 bg-indigo-50 rounded-xl">
-            <span class="material-symbols-outlined text-2xl text-indigo-600">group</span>
+            <Icon name="group" class="text-2xl text-indigo-600" />
           </div>
           <div>
             <div class="text-sm text-gray-500">누적 사용자</div>
@@ -188,7 +186,7 @@ const dashboardUpdatedText = computed(() => {
         <!-- Platform Total Articles -->
         <div class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 flex items-center gap-4">
            <div class="p-3 bg-teal-50 rounded-xl">
-            <span class="material-symbols-outlined text-2xl text-teal-600">article</span>
+            <Icon name="article" class="text-2xl text-teal-600" />
           </div>
           <div>
             <div class="text-sm text-gray-500">누적 기사 (Platform)</div>

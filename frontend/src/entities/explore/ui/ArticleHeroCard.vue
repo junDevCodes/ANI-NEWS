@@ -6,10 +6,9 @@
 import type { ExploreArticle } from '@/entities/explore'
 import { Icon } from '@/shared/ui';
 import { getCategoryStyle } from '@/shared/lib/categoryStyle';
+import { ref } from 'vue';
 
-// ============================================
-// Props 정의
-// ============================================
+const showImage = ref(true);
 
 interface Props {
   /** 기사 데이터 */
@@ -30,6 +29,19 @@ defineEmits<{
   click: [articleId: number]
   likeClick: [articleId: number]
 }>()
+const formatDate = (dateString: string) => {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  return new Intl.DateTimeFormat('ko-KR', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    hour12: false,
+    timeZone: 'Asia/Seoul',
+  }).format(date)
+}
 </script>
 
 <template>
@@ -62,7 +74,7 @@ defineEmits<{
           :class="{ 'justify-end': reversed }"
         >
           <Icon name="schedule" class="text-xs" />
-          <span>게시됨 {{ article.publishedAt }}</span>
+          <span>게시됨 {{ formatDate(article.publishedAt) }}</span>
         </div>
 
         <!-- 요약 -->
@@ -139,11 +151,12 @@ defineEmits<{
         class="w-full md:w-[320px] h-[210px] rounded-2xl overflow-hidden shadow-sm relative"
       >
         <img
-          v-if="article.imageUrl"
+          v-if="article.imageUrl && showImage"
           :src="article.imageUrl"
           :alt="article.title"
           referrerpolicy="no-referrer"
           class="w-full h-full object-cover transition-opacity duration-300"
+          @error="showImage = false"
         />
         <template v-else>
           <!-- 그라디언트 + 아이콘 -->
