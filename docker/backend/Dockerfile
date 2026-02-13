@@ -3,8 +3,11 @@
 # 타겟: dev (개발), prod (프로덕션)
 # ============================================================
 
+# 레지스트리 프리픽스 (개발: "" = Docker Hub, 프로덕션: 사설 레지스트리)
+ARG REGISTRY_PREFIX=i14m104.p.ssafy.io:8088/ani-news/
+
 # === 공통 베이스 ===
-FROM i14m104.p.ssafy.io:8088/ani-news/python:3.11-slim AS base
+FROM ${REGISTRY_PREFIX}python:3.11-slim AS base
 
 WORKDIR /app
 
