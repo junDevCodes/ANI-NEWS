@@ -44,7 +44,6 @@ const periods = [
   { label: "1일", value: "1d", dashboardPeriod: "daily" },
   { label: "7일", value: "7d", dashboardPeriod: "week" },
   { label: "30일", value: "30d", dashboardPeriod: "month" },
-  { label: "90일", value: "90d", dashboardPeriod: "month" },
   { label: "1년", value: "365d", dashboardPeriod: "year" },
 ] as const;
 

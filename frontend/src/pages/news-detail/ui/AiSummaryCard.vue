@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ref } from "vue";
 import { Icon } from "@/shared/ui";
 import type { AiSummaryStructured } from "@/entities/article/model/types";
 
@@ -11,19 +10,6 @@ defineProps<{
   imageUrl: string | null;
   title: string;
 }>();
-
-const showImage = ref(true);
-
-function handleImageLoad(event: Event) {
-  const img = event.target as HTMLImageElement;
-  if (img.naturalWidth < 100 || img.naturalHeight < 100) {
-    showImage.value = false;
-  }
-}
-
-function handleImageError() {
-  showImage.value = false;
-}
 
 function changeColor(change: string): string {
   if (change === "up") return "text-red-500";
@@ -91,10 +77,10 @@ function changeIcon(change: string): string {
         <!-- Summary + Thumbnail -->
         <div
           class="flex gap-4 mb-4"
-          :class="{ 'flex-col sm:flex-row': imageUrl && showImage }"
+          :class="{ 'flex-col sm:flex-row': imageUrl}"
         >
           <div
-            v-if="imageUrl && showImage"
+            v-if="imageUrl"
             class="shrink-0"
           >
             <img
@@ -102,8 +88,6 @@ function changeIcon(change: string): string {
               :alt="title"
               referrerpolicy="no-referrer"
               class="w-full sm:w-40 h-28 object-cover rounded-lg"
-              @load="handleImageLoad"
-              @error="handleImageError"
             />
           </div>
           <p
@@ -167,10 +151,10 @@ function changeIcon(change: string): string {
       <template v-else-if="legacyText">
         <div
           class="flex gap-4"
-          :class="{ 'flex-col sm:flex-row': imageUrl && showImage }"
+          :class="{ 'flex-col sm:flex-row': imageUrl }"
         >
           <div
-            v-if="imageUrl && showImage"
+            v-if="imageUrl"
             class="shrink-0"
           >
             <img
@@ -178,8 +162,6 @@ function changeIcon(change: string): string {
               :alt="title"
               referrerpolicy="no-referrer"
               class="w-full sm:w-40 h-28 object-cover rounded-lg"
-              @load="handleImageLoad"
-              @error="handleImageError"
             />
           </div>
           <p

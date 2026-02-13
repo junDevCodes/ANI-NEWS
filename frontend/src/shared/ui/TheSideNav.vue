@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
     class="fixed left-0 top-1/2 -translate-y-1/2 z-10 flex flex-col gap-6 pl-3 pr-1"
     aria-label="메인 네비게이션"
   >
-    <div class="flex flex-col gap-2 p-1.5 rounded-xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md shadow-sm">
+    <div class="flex flex-col gap-2 p-1.5 rounded-xl bg-transparent dark:bg-slate-900/80 backdrop-blur-sm shadow-sm">
       <button v-for="item in visibleNavItems" :key="item.id" type="button" :class="[
         'p-2.5 rounded-lg transition-colors duration-150',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
