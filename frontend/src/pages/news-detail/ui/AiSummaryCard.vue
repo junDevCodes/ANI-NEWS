@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ref } from "vue";
 import { Icon } from "@/shared/ui";
 import type { AiSummaryStructured } from "@/entities/article/model/types";
 
