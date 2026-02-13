@@ -46,6 +46,7 @@ defineEmits<{
         v-if="article.imageUrl && showImage"
         :src="article.imageUrl"
         :alt="article.title"
+        referrerpolicy="no-referrer"
         class="w-full h-full object-cover transition-opacity duration-300"
         @error="handleImageError"
       />
@@ -80,6 +81,7 @@ defineEmits<{
           v-if="article.sourceLogoUrl"
           :src="article.sourceLogoUrl"
           alt="출처 로고"
+          referrerpolicy="no-referrer"
           class="w-4 h-4 rounded-full"
           @error="($event.target as HTMLImageElement).style.display = 'none'"
         />

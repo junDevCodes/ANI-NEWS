@@ -91,6 +91,7 @@ defineEmits<{
               v-if="article.sourceLogoUrl"
               :src="article.sourceLogoUrl"
               alt="출처 로고"
+              referrerpolicy="no-referrer"
               class="w-5 h-5 rounded-full object-cover"
               @error="($event.target as HTMLImageElement).style.display = 'none'"
             />
@@ -117,6 +118,7 @@ defineEmits<{
               v-if="article.sourceLogoUrl"
               :src="article.sourceLogoUrl"
               alt="출처 로고"
+              referrerpolicy="no-referrer"
               class="w-5 h-5 rounded-full object-cover"
               @error="($event.target as HTMLImageElement).style.display = 'none'"
             />
@@ -147,6 +149,7 @@ defineEmits<{
           v-if="article.imageUrl && showImage"
           :src="article.imageUrl"
           :alt="article.title"
+          referrerpolicy="no-referrer"
           class="w-full h-full object-cover transition-opacity duration-300"
           @error="handleImageError"
         />
