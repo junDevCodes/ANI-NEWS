@@ -18,6 +18,7 @@ import type {
   AdminSystemStatus,
   AdminDashboardPeriod,
   AdminDashboardData,
+  CategoryDistribution,
 } from "./types";
 
 // 초기값 / Fallback Mock Data
@@ -33,6 +34,12 @@ const defaultDashboardData: AdminDashboardData = {
   source_counts: {},
 };
 
+const nanToEtc = (category_distribution: CategoryDistribution[]) => {
+  const nan = category_distribution.find((d) => d.category === "nan")
+  if (nan) {
+    nan.category = "기타"
+  }
+};
 
 export const useAdminStatsStore = defineStore("adminStats", () => {
   // ── 상태 ──
@@ -99,6 +106,9 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
 
       overview.value = ov;
       userStats.value = us;
+
+      // nan -> 기타 변경
+      nanToEtc(cs.category_distribution);
       contentStats.value = cs;
       systemStatus.value = ss;
     } catch (e: unknown) {
@@ -120,6 +130,9 @@ export const useAdminStatsStore = defineStore("adminStats", () => {
         fetchAdminContentStats(period),
       ]);
       userStats.value = us;
+
+      // nan -> 기타 변경
+      nanToEtc(cs.category_distribution);
       contentStats.value = cs;
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "통계 기간 변경 실패";
