@@ -106,13 +106,13 @@ describe("serializers", () => {
     expect(normalized[0].imageUrl).toContain("/media/article.png");
   });
 
-  it("위험한 URL은 플레이스홀더로 대체해야 한다", () => {
+  it("위험한 URL은 undefined로 대체해야 한다", () => {
     const payload = {
       data: [{ id: 1, title: "기사", image_url: "javascript:alert(1)" }],
     };
 
     const normalized = normalizeExploreArticles(payload);
-    expect(normalized[0].imageUrl).toContain("placehold.co");
+    expect(normalized[0].imageUrl).toBeUndefined();
   });
 
   it("백엔드 표준 에러 포맷에서 사용자 메시지를 추출해야 한다", () => {
