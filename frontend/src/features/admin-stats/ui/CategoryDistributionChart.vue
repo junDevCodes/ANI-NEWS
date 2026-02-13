@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { CategoryDistribution } from "@/entities/admin-stats/model/types";
-import VChart from "vue-echarts";
+import VChart from 'vue-echarts'
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { PieChart } from "echarts/charts";
@@ -28,16 +28,22 @@ const option = computed(() => {
     value: item.count,
   }));
 
+  // Sort data by count descending to identify top categories
+  const sortedData = [...data].sort((a, b) => b.value - a.value);
+
   return {
     tooltip: {
       trigger: "item",
       formatter: "{b}: {c} ({d}%)",
     },
     legend: {
+      type: "scroll",
       orient: "vertical",
       left: "left",
       itemWidth: 10,
       itemHeight: 10,
+      // Limit legend to exclude less significant categories
+      data: sortedData.slice(0, 10).map((item) => item.name),
     },
     series: [
       {
@@ -59,12 +65,13 @@ const option = computed(() => {
             show: true,
             fontSize: 16,
             fontWeight: "bold",
+            padding: [20, 0, 0, 0], // add some padding to prevent overlap
           },
         },
         labelLine: {
           show: false,
         },
-        data: data,
+        data: sortedData, // Use sorted data for better visual organization
       },
     ],
   };

@@ -44,7 +44,6 @@ const periods = [
   { label: "1일", value: "1d", dashboardPeriod: "daily" },
   { label: "7일", value: "7d", dashboardPeriod: "week" },
   { label: "30일", value: "30d", dashboardPeriod: "month" },
-  { label: "90일", value: "90d", dashboardPeriod: "month" },
   { label: "1년", value: "365d", dashboardPeriod: "year" },
 ] as const;
 
@@ -215,7 +214,11 @@ const dashboardUpdatedText = computed(() => {
         <div>
           <CategoryDistributionChart
             v-if="store.contentStats"
-            :data="store.contentStats.category_distribution"
+            :data="Array.from({ length: 30 }, (_, i) => ({
+              category: `Category ${i + 1}`,
+              count: Math.floor(Math.random() * 100) + 10,
+              ratio: 0 // Dummy ratio, not used in chart
+            }))"
           />
         </div>
       </section>
