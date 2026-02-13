@@ -41,7 +41,6 @@ defineEmits<{
         :alt="article.title"
         referrerpolicy="no-referrer"
         class="w-full h-full object-cover transition-opacity duration-300"
-        referrerpolicy="no-referrer"
       />
       <div
         v-else
