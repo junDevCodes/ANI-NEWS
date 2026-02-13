@@ -595,6 +595,53 @@ pipeline {
         }
 
         // ============================================================
+        // Stage 7.5: Pipeline Graceful Drain
+        // Airflow 재시작 전 진행 중인 DAG 작업 완료 대기
+        // 데이터 적재 중 컨테이너 재시작으로 인한 정합성 문제 방지
+        // Fail-open: Airflow 미기동 시 즉시 통과 (curl 실패 → "0")
+        // ============================================================
+        stage('⏳ Pipeline Graceful Drain') {
+            when {
+                expression {
+                    env.BUILD_AIRFLOW == 'true' || env.RESTART_ALL == 'true'
+                }
+            }
+            steps {
+                script {
+                    echo '=== 데이터 파이프라인 안전 재시작 준비 ==='
+                    echo '진행 중인 DAG 작업이 있으면 완료까지 대기합니다 (최대 5분).'
+
+                    def drained = false
+
+                    for (int i = 1; i <= 30; i++) {
+                        def running = sh(
+                            script: '''
+                                curl -sf "http://ani-airflow-webserver:8080/api/v1/dags/~/dagRuns?state=running" \
+                                    -u admin:admin 2>/dev/null \
+                                    | grep -o '"total_entries" *: *[0-9]*' \
+                                    | grep -o '[0-9]*' || echo "0"
+                            ''',
+                            returnStdout: true
+                        ).trim()
+
+                        if (running == '0' || running == '') {
+                            echo '✅ 진행 중인 DAG 작업 없음 — 안전하게 재시작 가능'
+                            drained = true
+                            break
+                        }
+
+                        echo "⏳ 진행 중인 DAG 작업 ${running}개 — 완료 대기 (${i}/30)..."
+                        sleep(time: 10, unit: 'SECONDS')
+                    }
+
+                    if (!drained) {
+                        echo '⚠️ 대기 시간 초과 (5분) — 남은 작업이 있지만 배포를 진행합니다'
+                    }
+                }
+            }
+        }
+
+        // ============================================================
         // Stage 8: 환경변수 변경 → 전체 서비스 재시작
         // .env 파일이 변경되면 모든 서비스가 영향받을 수 있음
         // ============================================================
