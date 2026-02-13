@@ -1,0 +1,126 @@
+# ============================================================
+# ANI News Intelligence - 개발 환경 오버라이드
+# docker compose --profile core up --build 시 자동 적용
+# ============================================================
+# 목적:
+#   1. 사설 레지스트리 → Docker Hub 이미지로 교체 (로컬 개발용)
+#   2. Dockerfile 빌드 시 REGISTRY_PREFIX="" 전달 (Docker Hub base)
+#   3. 개발 편의 커맨드 (auto-migrate, pnpm install)
+#   4. Airflow 개발용 BASE_URL 오버라이드
+# ============================================================
+# 프로덕션 영향: 없음
+#   - Jenkins는 -f docker-compose.yml -f docker-compose.prod.yml 명시 사용
+#   - 이 파일은 -f 미지정 시에만 자동 로드됨
+# ============================================================
+
+services:
+  # ============================================================
+  # Core 프로필 — 이미지 오버라이드 (사설 레지스트리 → Docker Hub)
+  # ============================================================
+  nginx:
+    image: nginx:alpine
+
+  postgres:
+    image: pgvector/pgvector:pg16
+
+  redis:
+    image: redis:7.2-alpine
+
+  es-init:
+    image: curlimages/curl:latest
+
+  # ============================================================
+  # Core 프로필 — 빌드 서비스 (REGISTRY_PREFIX 오버라이드 + 개발 커맨드)
+  # ============================================================
+  backend:
+    image: ani-news-backend:dev
+    build:
+      args:
+        REGISTRY_PREFIX: ""
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+
+  frontend:
+    build:
+      args:
+        REGISTRY_PREFIX: ""
+    command: >
+      sh -c "CI=true pnpm install --reporter append-only &&
+             pnpm run dev --host 0.0.0.0"
+
+  elasticsearch:
+    build:
+      args:
+        REGISTRY_PREFIX: ""
+
+  # ============================================================
+  # CI/CD 프로필 — 이미지 오버라이드
+  # ============================================================
+  jenkins:
+    image: jenkins/jenkins:lts
+
+  # ============================================================
+  # Monitoring 프로필 — 이미지 오버라이드
+  # ============================================================
+  prometheus:
+    image: prom/prometheus:v2.51.0
+
+  grafana:
+    image: grafana/grafana:11.3.0
+
+  node_exporter:
+    image: prom/node-exporter:latest
+
+  # ============================================================
+  # Pipeline 프로필 — 이미지 오버라이드
+  # ============================================================
+  kafka:
+    image: confluentinc/cp-kafka:7.7.1
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.7.1
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.7.1
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.17.0
+
+  hdfs-namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+
+  hdfs-datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+
+  hdfs-init:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+
+  # ============================================================
+  # Airflow 서비스 — 빌드 오버라이드 + 개발 환경 설정
+  # ============================================================
+  airflow-webserver:
+    image: ani-news-airflow:dev
+    build:
+      args:
+        REGISTRY_PREFIX: ""
+    environment:
+      AIRFLOW__WEBSERVER__BASE_URL: "http://localhost:8181"
+
+  airflow-scheduler:
+    image: ani-news-airflow:dev
+    build:
+      args:
+        REGISTRY_PREFIX: ""
+
+  airflow-worker:
+    image: ani-news-airflow:dev
+    build:
+      args:
+        REGISTRY_PREFIX: ""
+
+  airflow-init:
+    image: ani-news-airflow:dev
+    build:
+      args:
+        REGISTRY_PREFIX: ""
