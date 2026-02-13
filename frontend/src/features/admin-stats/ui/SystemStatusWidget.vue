@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminSystemStatus } from "@/entities/admin-stats/model/types";
+import { Icon } from "@/shared/ui";
 
 defineProps<{
   status: AdminSystemStatus;
@@ -23,7 +24,7 @@ function formatNumber(value: number): string {
       <!-- DB 상태 -->
       <div class="bg-gray-50 rounded-xl p-4 flex items-center gap-3">
         <div class="p-2 bg-blue-100 rounded-lg">
-           <span class="material-symbols-outlined text-xl text-blue-600">database</span>
+           <Icon name="database" class="text-xl text-blue-600" />
         </div>
         <div>
           <div class="text-xs text-gray-500 font-medium uppercase">Database</div>
@@ -44,7 +45,7 @@ function formatNumber(value: number): string {
       <!-- ES 상태 -->
       <div class="bg-gray-50 rounded-xl p-4 flex items-center gap-3">
          <div class="p-2 bg-amber-100 rounded-lg">
-           <span class="material-symbols-outlined text-xl text-amber-600">search</span>
+           <Icon name="search" class="text-xl text-amber-600" />
         </div>
         <div>
           <div class="text-xs text-gray-500 font-medium uppercase">Elasticsearch</div>
@@ -65,7 +66,7 @@ function formatNumber(value: number): string {
       <!-- 총 사용자 -->
       <div class="bg-gray-50 rounded-xl p-4 flex items-center gap-3">
         <div class="p-2 bg-indigo-100 rounded-lg">
-           <span class="material-symbols-outlined text-xl text-indigo-600">group</span>
+           <Icon name="group" class="text-xl text-indigo-600" />
         </div>
         <div>
           <div class="text-xs text-gray-500 font-medium uppercase">Total Users</div>
@@ -78,7 +79,7 @@ function formatNumber(value: number): string {
       <!-- 총 기사 -->
       <div class="bg-gray-50 rounded-xl p-4 flex items-center gap-3">
         <div class="p-2 bg-teal-100 rounded-lg">
-           <span class="material-symbols-outlined text-xl text-teal-600">article</span>
+           <Icon name="article" class="text-xl text-teal-600" />
         </div>
         <div>
           <div class="text-xs text-gray-500 font-medium uppercase">Total Articles</div>

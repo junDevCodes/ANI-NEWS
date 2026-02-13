@@ -36,9 +36,7 @@ const isInternalLink = computed(() => props.reference.url.startsWith('/news/'))
     class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 transition-all duration-150 group"
   >
     <!-- 기사 아이콘 -->
-    <span class="material-symbols-outlined text-lg text-slate-400 dark:text-slate-500 shrink-0 group-hover:text-primary transition-colors">
-      article
-    </span>
+    <Icon name="article" class="text-lg text-slate-400 dark:text-slate-500 shrink-0 group-hover:text-primary transition-colors" />
 
     <!-- 제목 + 카테고리 -->
     <div class="flex-1 min-w-0">
@@ -54,9 +52,7 @@ const isInternalLink = computed(() => props.reference.url.startsWith('/news/'))
     </div>
 
     <!-- 내부 링크 화살표 -->
-    <span class="material-symbols-outlined text-base text-slate-300 dark:text-slate-600 group-hover:text-primary shrink-0 transition-colors">
-      chevron_right
-    </span>
+    <Icon name="chevron_right" class="text-base text-slate-300 dark:text-slate-600 group-hover:text-primary shrink-0 transition-colors" />
   </RouterLink>
 
   <!-- 외부 링크: a 태그 사용 -->

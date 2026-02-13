@@ -6,6 +6,9 @@
 import type { ExploreArticle } from '@/entities/explore'
 import { Icon } from '@/shared/ui';
 import { getCategoryStyle } from '@/shared/lib/categoryStyle';
+import { ref } from 'vue';
+
+const showImage = ref(true)
 
 // ============================================
 // Props 정의
@@ -36,11 +39,12 @@ defineEmits<{
     <!-- 이미지 / Placeholder -->
     <div class="h-32 rounded-xl overflow-hidden">
       <img
-        v-if="article.imageUrl"
+        v-if="article.imageUrl && showImage"
         :src="article.imageUrl"
         :alt="article.title"
         referrerpolicy="no-referrer"
         class="w-full h-full object-cover transition-opacity duration-300"
+        @error="showImage = false"
       />
       <div
         v-else
