@@ -68,6 +68,8 @@ class HybridSearchService:
     # ---- 계약 준수 상수 (DATA_PIPELINE_CONTRACT.md) ----
     CATEGORY_FIELD = "category_code"
     DATE_FIELD = "write_date"
+    # ES 인덱스에서 write_date가 text 타입일 경우 range 필터용 keyword 서브필드
+    DATE_FILTER_FIELD = "write_date.keyword"
     EMBEDDING_FIELD = "embedding"
     EMBEDDING_DIMS = 1536
     EMBEDDING_MODEL = "text-embedding-3-small"
@@ -207,8 +209,8 @@ class HybridSearchService:
         """ES multi_match 텍스트 검색 (날짜 최신성 가중치 포함)
 
         function_score + gauss decay를 사용하여 최신 기사에 더 높은
-        점수를 부여한다. 텍스트 관련도와 날짜 최신성을 곱(multiply)하여
-        최종 점수를 산출한다.
+        점수를 부여한다. write_date가 date 타입이 아닌 인덱스에서는
+        gauss가 실패하므로, 실패 시 일반 bool 쿼리로 fallback한다.
         """
         es = self._es
 
@@ -224,7 +226,20 @@ class HybridSearchService:
             "filter": filters,
         }
 
-        # function_score: 텍스트 관련도 x 날짜 최신성 가중치
+        highlight_config = {
+            "fields": {
+                "title": {"pre_tags": ["<mark>"], "post_tags": ["</mark>"]},
+                "content": {
+                    "pre_tags": ["<mark>"],
+                    "post_tags": ["</mark>"],
+                    "fragment_size": 200,
+                    "number_of_fragments": 1,
+                },
+            }
+        }
+
+        # function_score + gauss decay 시도 (write_date가 date 타입일 때만 동작)
+        origin_date = timezone.now().strftime("%Y-%m-%dT%H:%M:%S")
         function_score_query: Dict[str, Any] = {
             "function_score": {
                 "query": {"bool": bool_query},
@@ -232,7 +247,7 @@ class HybridSearchService:
                     {
                         "gauss": {
                             self.DATE_FIELD: {
-                                "origin": "now",
+                                "origin": origin_date,
                                 "scale": self.RECENCY_DECAY_SCALE,
                                 "offset": self.RECENCY_DECAY_OFFSET,
                                 "decay": self.RECENCY_DECAY_VALUE,
@@ -246,21 +261,23 @@ class HybridSearchService:
             }
         }
 
+        try:
+            result = es.search(
+                index=self.es_index,
+                query=function_score_query,
+                size=limit,
+                highlight=highlight_config,
+            )
+            return (result or {}).get("hits", {}).get("hits", [])
+        except Exception:
+            logger.info("gauss decay 실패 — 일반 bool 쿼리로 fallback")
+
+        # fallback: gauss 없이 텍스트 관련도만으로 검색
         result = es.search(
             index=self.es_index,
-            query=function_score_query,
+            query={"bool": bool_query},
             size=limit,
-            highlight={
-                "fields": {
-                    "title": {"pre_tags": ["<mark>"], "post_tags": ["</mark>"]},
-                    "content": {
-                        "pre_tags": ["<mark>"],
-                        "post_tags": ["</mark>"],
-                        "fragment_size": 200,
-                        "number_of_fragments": 1,
-                    },
-                }
-            },
+            highlight=highlight_config,
         )
 
         return (result or {}).get("hits", {}).get("hits", [])
@@ -433,7 +450,7 @@ class HybridSearchService:
             if gte_date:
                 filters.append({
                     "range": {
-                        self.DATE_FIELD: {
+                        self.DATE_FILTER_FIELD: {
                             "gte": gte_date,
                         }
                     }
