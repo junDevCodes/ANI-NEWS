@@ -109,7 +109,7 @@ const router = createRouter({
   },
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const title = to.meta.title as string | undefined;
   if (title) {
     document.title = title;
@@ -126,9 +126,14 @@ router.beforeEach((to) => {
       return { path: "/" };
     }
 
-    // 관리자 필요 라우트 가드
-    if (to.meta.requiresAdmin && !profileStore.isAdmin) {
-      return { path: "/" };
+    // 관리자 필요 라우트 가드: 프로필 미로드 시 먼저 로드
+    if (to.meta.requiresAdmin) {
+      if (!profileStore.profile) {
+        await profileStore.loadProfile();
+      }
+      if (!profileStore.isAdmin) {
+        return { path: "/" };
+      }
     }
   }
 
