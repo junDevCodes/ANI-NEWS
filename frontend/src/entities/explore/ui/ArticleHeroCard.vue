@@ -29,6 +29,19 @@ defineEmits<{
   click: [articleId: number]
   likeClick: [articleId: number]
 }>()
+const formatDate = (dateString: string) => {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  return new Intl.DateTimeFormat('ko-KR', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    hour12: false,
+    timeZone: 'Asia/Seoul',
+  }).format(date)
+}
 </script>
 
 <template>
@@ -61,7 +74,7 @@ defineEmits<{
           :class="{ 'justify-end': reversed }"
         >
           <Icon name="schedule" class="text-xs" />
-          <span>게시됨 {{ article.publishedAt }}</span>
+          <span>게시됨 {{ formatDate(article.publishedAt) }}</span>
         </div>
 
         <!-- 요약 -->
