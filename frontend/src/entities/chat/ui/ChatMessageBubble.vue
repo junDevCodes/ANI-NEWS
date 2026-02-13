@@ -145,21 +145,22 @@ function formatTime(timestamp: string): string {
         v-if="!isUser && !isStreaming && ttsSupported"
         class="flex items-center gap-1 mt-1"
       >
-        <button
-          type="button"
-          :class="[
-            'p-1 rounded-md text-xs transition-colors',
-            isSpeaking
-              ? 'text-primary bg-primary/10'
-              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300',
-          ]"
+      <button
+      type="button"
+      :class="[
+        'p-1 rounded-md text-xs transition-colors flex items-center gap-1',
+        isSpeaking
+        ? 'text-primary bg-primary/10'
+        : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300',
+      ]"
           :aria-label="isSpeaking ? '읽기 중지' : '음성으로 읽기'"
           @click="toggleTTS(message.content)"
-        >
+          >
           <Icon
-            :name="isSpeaking ? 'volume_up' : 'volume_down'"
-            class="text-base"
+          :name="isSpeaking ? 'volume_up' : 'volume_down'"
+          class="text-base"
           />
+          <span class="text-xs">듣기</span>
         </button>
       </div>
 

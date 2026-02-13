@@ -180,6 +180,17 @@ watch(
     void syncSessionByRouteId(rawId);
   },
 );
+
+watch(
+  () => chatStore.currentSessionId,
+  (newSessionId) => {
+    // 새 채팅(URL에 ID 없음) 상태에서 세션 ID가 생성되면 해당 URL로 이동
+    if (!route.params.id && newSessionId) {
+      void router.replace(`/chat/${newSessionId}`);
+    }
+  }
+);
+
 </script>
 
 <template>
