@@ -3,8 +3,11 @@
 # 타겟: dev (Vite HMR), prod (nginx 정적 파일 서빙)
 # ============================================================
 
+# 레지스트리 프리픽스 (개발: "" = Docker Hub, 프로덕션: 사설 레지스트리)
+ARG REGISTRY_PREFIX=i14m104.p.ssafy.io:8088/ani-news/
+
 # === 의존성 설치 (공통) ===
-FROM i14m104.p.ssafy.io:8088/ani-news/node:20-alpine AS base
+FROM ${REGISTRY_PREFIX}node:20-alpine AS base
 
 # pnpm 설치 및 환경 설정
 ENV PNPM_HOME="/pnpm"
@@ -39,7 +42,7 @@ ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
 RUN pnpm run build
 
 # === 프로덕션 타겟 (nginx로 정적 파일 서빙) ===
-FROM i14m104.p.ssafy.io:8088/ani-news/nginx:1.27-alpine AS prod
+FROM ${REGISTRY_PREFIX}nginx:1.27-alpine AS prod
 
 # 빌드된 정적 파일 복사
 COPY --from=build /app/dist /usr/share/nginx/html

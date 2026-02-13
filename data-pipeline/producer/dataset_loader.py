@@ -87,7 +87,7 @@ class KafkaLoader:
     def flush(self):
         self.producer.flush()
 
-def load_dataset(file_path, max_age_days=None, crawl_images=False):
+def load_dataset(file_path, max_age_days=None, crawl_images=False, end_date=None):
     # 파일 확인
     if not os.path.exists(file_path):
         logger.error(f"파일을 찾을 수 없습니다: {file_path}")
@@ -95,16 +95,21 @@ def load_dataset(file_path, max_age_days=None, crawl_images=False):
 
     loader = KafkaLoader(KAFKA_BOOTSTRAP_SERVERS, KAFKA_TOPIC_NEWS)
     logger.info(f"데이터셋 로딩 시작: {file_path}")
-    
+
     crawler = None
     if crawl_images:
         logger.info("이미지 크롤링 활성화됨 (속도가 느려질 수 있음)")
         crawler = ArticleCrawler()
-    
+
     cutoff_date = None
     if max_age_days:
         cutoff_date = datetime.now() - timedelta(days=max_age_days)
         logger.info(f"📅 날짜 필터링 활성: 최근 {max_age_days}일 이내 데이터만 전송 (기준일: {cutoff_date.strftime('%Y-%m-%d')})")
+
+    end_date_dt = None
+    if end_date:
+        end_date_dt = datetime.strptime(end_date, "%Y-%m-%d")
+        logger.info(f"📅 종료일 필터링: {end_date} 이전 데이터만 전송")
     
     logger.info(f"타겟 Kafka: {KAFKA_BOOTSTRAP_SERVERS}, 토픽: {KAFKA_TOPIC_NEWS}")
     
@@ -127,16 +132,20 @@ def load_dataset(file_path, max_age_days=None, crawl_images=False):
             total_rows += len(chunk)
             
             # 1. 날짜 필터링 (Pandas 고속 연산)
-            if cutoff_date:
+            if cutoff_date or end_date_dt:
                 # published 컬럼을 datetime으로 변환 (오류는 NaT 처리)
                 chunk['published_dt'] = pd.to_datetime(chunk['published'], errors='coerce')
-                
-                # 기준일 이후 데이터만 남김
+
                 original_len = len(chunk)
-                chunk = chunk[chunk['published_dt'] >= cutoff_date]
+                # 시작일 필터
+                if cutoff_date:
+                    chunk = chunk[chunk['published_dt'] >= cutoff_date]
+                # 종료일 필터
+                if end_date_dt:
+                    chunk = chunk[chunk['published_dt'] < end_date_dt]
                 skipped = original_len - len(chunk)
                 total_skipped += skipped
-                
+
                 if chunk.empty:
                     continue
 
@@ -193,7 +202,8 @@ if __name__ == "__main__":
     parser.add_argument("files", nargs="*", help="로드할 CSV 파일 경로들 (지정하지 않으면 datasets 폴더 자동 탐색)")
     parser.add_argument("--max-age-days", type=int, help="최근 N일 이내의 기사만 전송 (예: 90)")
     parser.add_argument("--crawl-images", action="store_true", help="기사 링크에서 이미지 URL을 크롤링합니다.")
-    
+    parser.add_argument("--end-date", type=str, default=None, help="이 날짜 이전 데이터만 전송 (YYYY-MM-DD, 미포함)")
+
     args = parser.parse_args()
 
     files_to_load = args.files
@@ -222,4 +232,4 @@ if __name__ == "__main__":
         if args.max_age_days:
             print(f"옵션: 최근 {args.max_age_days}일 데이터만 필터링")
         print(f"{'='*50}")
-        load_dataset(fpath, max_age_days=args.max_age_days, crawl_images=args.crawl_images)
+        load_dataset(fpath, max_age_days=args.max_age_days, crawl_images=args.crawl_images, end_date=args.end_date)

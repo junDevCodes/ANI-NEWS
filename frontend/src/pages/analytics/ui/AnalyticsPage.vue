@@ -353,6 +353,7 @@ function categoryBadgeClass(category: string): string {
                   v-if="item.thumbnailUrl"
                   :src="item.thumbnailUrl"
                   :alt="item.title"
+                  referrerpolicy="no-referrer"
                   class="w-full h-full object-cover"
                 />
                 <div
