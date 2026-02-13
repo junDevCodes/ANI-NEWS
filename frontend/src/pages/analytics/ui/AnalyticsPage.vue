@@ -2,7 +2,7 @@
 import type { InterestDistributionItem } from "@/entities/analytics";
 import { NewsKeywordsChart } from "@/features/admin-stats";
 import { useAnalyticsStore } from "@/features/analytics";
-import { Icon, TheHeader, TheSideNav } from "@/shared/ui";
+import { Icon, BaseLayout } from "@/shared/ui";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
@@ -183,203 +183,195 @@ function categoryBadgeClass(category: string): string {
 </script>
 
 <template>
-  <div
-    class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden"
-  >
-    <TheHeader />
+  <BaseLayout active-nav-id="analytics">
+    <div class="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+          나의 뉴스 인사이트
+        </h2>
+        <button
+          type="button"
+          class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+          :disabled="analyticsStore.isLoading"
+          @click="handleRefresh"
+        >
+          새로고침
+        </button>
+      </div>
 
-    <main class="flex-1 overflow-y-auto">
-      <div class="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-            나의 뉴스 인사이트
-          </h2>
+      <!-- 로딩 상태 -->
+      <div
+        v-if="analyticsStore.isLoading"
+        class="flex items-center justify-center py-20"
+      >
+        <div class="flex flex-col items-center gap-3 text-slate-400 dark:text-slate-500">
+          <Icon name="progress_activity" class="text-4xl animate-spin" />
+          <p class="text-sm font-medium">통계를 불러오는 중...</p>
+        </div>
+      </div>
+
+      <!-- API 에러 → 샘플 데이터 안내 배너 -->
+      <div
+        v-else-if="analyticsStore.error"
+        class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 px-4 py-3 text-sm flex items-center gap-2"
+      >
+        <Icon name="warning" class="text-base" />
+        API 연결에 실패해 샘플 통계를 표시 중입니다. ({{ analyticsStore.error }})
+      </div>
+
+      <!-- 빈 데이터 안내 배너 (신규 사용자) — 통계 본문과 함께 표시 -->
+      <div
+        v-if="!analyticsStore.isLoading && analyticsStore.isEmpty"
+        class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200 px-5 py-4 text-sm flex items-center gap-3"
+      >
+        <Icon name="auto_stories" class="text-2xl shrink-0" />
+        <div>
+          <p class="font-bold">아직 읽은 기사가 없어요</p>
+          <p class="mt-0.5 opacity-80">기사를 읽으면 나만의 뉴스 인사이트가 여기에 표시됩니다.</p>
+        </div>
+      </div>
+
+      <!-- 통계 본문 (로딩이 아닐 때, 데이터가 있을 때 표시) -->
+      <template v-if="!analyticsStore.isLoading && !analyticsStore.isEmpty">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <article
+          v-for="card in summaryCards"
+          :key="card.id"
+          :class="[
+            'relative overflow-hidden rounded-2xl px-5 py-4 text-white shadow-md',
+            'bg-gradient-to-br',
+            card.gradient,
+          ]"
+        >
+          <p class="text-xs font-medium text-white/80">{{ card.label }}</p>
+          <p class="mt-1 text-4xl font-black tracking-tight">{{ card.value }}</p>
+          <Icon
+            :name="card.icon"
+            class="absolute right-4 bottom-3 text-6xl text-white/20"
+          />
+        </article>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <section class="glass-card rounded-2xl p-6">
+          <h3 class="text-xl font-bold text-slate-900 dark:text-white">
+            나의 관심사 분포
+          </h3>
+          <!-- 관심사 데이터 있을 때 -->
+          <div v-if="interestDistribution.length > 0" class="mt-5 flex flex-col sm:flex-row items-center gap-8">
+            <div class="relative w-44 h-44 rounded-full shrink-0" :style="pieChartStyle">
+              <div
+                class="absolute inset-[23%] rounded-full bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70"
+              />
+            </div>
+
+            <ul class="w-full space-y-3">
+              <li
+                v-for="item in interestDistribution"
+                :key="item.category"
+                class="flex items-center justify-between text-sm"
+              >
+                <div class="flex items-center gap-2">
+                  <span
+                    class="inline-block w-2.5 h-2.5 rounded-full"
+                    :style="{ backgroundColor: item.color }"
+                  />
+                  <span class="text-slate-700 dark:text-slate-200">{{ item.category }}</span>
+                </div>
+                <span class="font-semibold text-slate-600 dark:text-slate-300">
+                  {{ Math.round(item.percentage) }}%
+                </span>
+              </li>
+            </ul>
+          </div>
+          <!-- 관심사 데이터 없을 때 -->
+          <div v-else class="mt-5 flex items-center justify-center min-h-[180px] text-slate-400 dark:text-slate-500 text-sm">
+            관심사 데이터가 아직 없습니다.
+          </div>
+        </section>
+
+        <NewsKeywordsChart
+          title="나의 주요 키워드"
+          color-class="bg-indigo-500"
+          :keywords="keywordChartItems"
+        />
+      </div>
+
+      <section class="glass-card rounded-2xl overflow-hidden">
+        <div
+          class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between"
+        >
+          <h3 class="text-xl font-bold text-slate-900 dark:text-white">나의 뉴스 타임라인</h3>
           <button
+            v-if="hasMoreTimeline"
             type="button"
-            class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
-            :disabled="analyticsStore.isLoading"
-            @click="handleRefresh"
+            class="text-sm text-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
+            @click="handleTimelineToggle"
           >
-            새로고침
+            {{ showAllTimeline ? '접기' : '전체 보기' }}
           </button>
         </div>
 
-        <!-- 로딩 상태 -->
-        <div
-          v-if="analyticsStore.isLoading"
-          class="flex items-center justify-center py-20"
-        >
-          <div class="flex flex-col items-center gap-3 text-slate-400 dark:text-slate-500">
-            <Icon name="progress_activity" class="text-4xl animate-spin" />
-            <p class="text-sm font-medium">통계를 불러오는 중...</p>
-          </div>
-        </div>
-
-        <!-- API 에러 → 샘플 데이터 안내 배너 -->
-        <div
-          v-else-if="analyticsStore.error"
-          class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200 px-4 py-3 text-sm flex items-center gap-2"
-        >
-          <Icon name="warning" class="text-base" />
-          API 연결에 실패해 샘플 통계를 표시 중입니다. ({{ analyticsStore.error }})
-        </div>
-
-        <!-- 빈 데이터 안내 배너 (신규 사용자) — 통계 본문과 함께 표시 -->
-        <div
-          v-if="!analyticsStore.isLoading && analyticsStore.isEmpty"
-          class="rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200 px-5 py-4 text-sm flex items-center gap-3"
-        >
-          <Icon name="auto_stories" class="text-2xl shrink-0" />
-          <div>
-            <p class="font-bold">아직 읽은 기사가 없어요</p>
-            <p class="mt-0.5 opacity-80">기사를 읽으면 나만의 뉴스 인사이트가 여기에 표시됩니다.</p>
-          </div>
-        </div>
-
-        <!-- 통계 본문 (로딩이 아닐 때, 데이터가 있을 때 표시) -->
-        <template v-if="!analyticsStore.isLoading && !analyticsStore.isEmpty">
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          <article
-            v-for="card in summaryCards"
-            :key="card.id"
-            :class="[
-              'relative overflow-hidden rounded-2xl px-5 py-4 text-white shadow-md',
-              'bg-gradient-to-br',
-              card.gradient,
-            ]"
+        <!-- 타임라인 데이터 있을 때 -->
+        <ul v-if="timelineItems.length > 0">
+          <li
+            v-for="(item, index) in timelineItems"
+            :key="item.id"
+            class="px-6 py-5 flex items-center gap-4 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+            @click="handleTimelineArticleClick(item.id)"
           >
-            <p class="text-xs font-medium text-white/80">{{ card.label }}</p>
-            <p class="mt-1 text-4xl font-black tracking-tight">{{ card.value }}</p>
-            <Icon
-              :name="card.icon"
-              class="absolute right-4 bottom-3 text-6xl text-white/20"
-            />
-          </article>
-        </div>
+            <div
+              class="hidden sm:flex w-24 text-xs text-slate-500 dark:text-slate-400 shrink-0"
+            >
+              {{ formatTimelineDate(item.viewedAt) }}
+            </div>
 
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <section class="glass-card rounded-2xl p-6">
-            <h3 class="text-xl font-bold text-slate-900 dark:text-white">
-              나의 관심사 분포
-            </h3>
-            <!-- 관심사 데이터 있을 때 -->
-            <div v-if="interestDistribution.length > 0" class="mt-5 flex flex-col sm:flex-row items-center gap-8">
-              <div class="relative w-44 h-44 rounded-full shrink-0" :style="pieChartStyle">
-                <div
-                  class="absolute inset-[23%] rounded-full bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700/70"
-                />
+            <div class="min-w-0 flex-1">
+              <p class="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {{ item.title }}
+              </p>
+              <div class="mt-2 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span class="px-2 py-0.5 rounded-full font-medium" :class="categoryBadgeClass(item.category)">
+                  {{ item.category }}
+                </span>
+                <span>• 읽는 시간 {{ item.readDurationMinutes }}분</span>
               </div>
-
-              <ul class="w-full space-y-3">
-                <li
-                  v-for="item in interestDistribution"
-                  :key="item.category"
-                  class="flex items-center justify-between text-sm"
-                >
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="inline-block w-2.5 h-2.5 rounded-full"
-                      :style="{ backgroundColor: item.color }"
-                    />
-                    <span class="text-slate-700 dark:text-slate-200">{{ item.category }}</span>
-                  </div>
-                  <span class="font-semibold text-slate-600 dark:text-slate-300">
-                    {{ Math.round(item.percentage) }}%
-                  </span>
-                </li>
-              </ul>
-            </div>
-            <!-- 관심사 데이터 없을 때 -->
-            <div v-else class="mt-5 flex items-center justify-center min-h-[180px] text-slate-400 dark:text-slate-500 text-sm">
-              관심사 데이터가 아직 없습니다.
-            </div>
-          </section>
-
-          <NewsKeywordsChart
-            title="나의 주요 키워드"
-            color-class="bg-indigo-500"
-            :keywords="keywordChartItems"
-          />
-        </div>
-
-        <section class="glass-card rounded-2xl overflow-hidden">
-          <div
-            class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between"
-          >
-            <h3 class="text-xl font-bold text-slate-900 dark:text-white">나의 뉴스 타임라인</h3>
-            <button
-              v-if="hasMoreTimeline"
-              type="button"
-              class="text-sm text-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
-              @click="handleTimelineToggle"
-            >
-              {{ showAllTimeline ? '접기' : '전체 보기' }}
-            </button>
-          </div>
-
-          <!-- 타임라인 데이터 있을 때 -->
-          <ul v-if="timelineItems.length > 0">
-            <li
-              v-for="(item, index) in timelineItems"
-              :key="item.id"
-              class="px-6 py-5 flex items-center gap-4 border-b border-slate-100 dark:border-slate-800/70 last:border-b-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-              @click="handleTimelineArticleClick(item.id)"
-            >
-              <div
-                class="hidden sm:flex w-24 text-xs text-slate-500 dark:text-slate-400 shrink-0"
-              >
+              <p class="mt-1 text-xs text-slate-400 dark:text-slate-500 sm:hidden">
                 {{ formatTimelineDate(item.viewedAt) }}
-              </div>
+              </p>
+            </div>
 
-              <div class="min-w-0 flex-1">
-                <p class="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {{ item.title }}
-                </p>
-                <div class="mt-2 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <span class="px-2 py-0.5 rounded-full font-medium" :class="categoryBadgeClass(item.category)">
-                    {{ item.category }}
-                  </span>
-                  <span>• 읽는 시간 {{ item.readDurationMinutes }}분</span>
-                </div>
-                <p class="mt-1 text-xs text-slate-400 dark:text-slate-500 sm:hidden">
-                  {{ formatTimelineDate(item.viewedAt) }}
-                </p>
-              </div>
-
+            <div
+              class="w-24 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0"
+            >
+              <img
+                v-if="item.thumbnailUrl"
+                :src="item.thumbnailUrl"
+                :alt="item.title"
+                class="w-full h-full object-cover"
+              />
               <div
-                class="w-24 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0"
+                v-else
+                :class="[
+                  'w-full h-full flex items-center justify-center bg-gradient-to-br',
+                  timelinePlaceholderGradients[index % timelinePlaceholderGradients.length],
+                ]"
               >
-                <img
-                  v-if="item.thumbnailUrl"
-                  :src="item.thumbnailUrl"
-                  :alt="item.title"
-                  class="w-full h-full object-cover"
-                />
-                <div
-                  v-else
-                  :class="[
-                    'w-full h-full flex items-center justify-center bg-gradient-to-br',
-                    timelinePlaceholderGradients[index % timelinePlaceholderGradients.length],
-                  ]"
-                >
-                  <Icon name="article" class="text-white/80" />
-                </div>
+                <Icon name="article" class="text-white/80" />
               </div>
-            </li>
-          </ul>
-          <!-- 타임라인 데이터 없을 때 -->
-          <div v-else class="px-6 py-10 text-center text-slate-400 dark:text-slate-500 text-sm">
-            타임라인 데이터가 아직 없습니다.
-          </div>
-        </section>
-        </template>
+            </div>
+          </li>
+        </ul>
+        <!-- 타임라인 데이터 없을 때 -->
+        <div v-else class="px-6 py-10 text-center text-slate-400 dark:text-slate-500 text-sm">
+          타임라인 데이터가 아직 없습니다.
+        </div>
+      </section>
+      </template>
 
-        <p class="pt-4 text-center text-xs text-slate-400 dark:text-slate-500">
-          © 2026 ANI 사용자 통계. All rights reserved.
-        </p>
-      </div>
-    </main>
-
-    <TheSideNav active-id="analytics" />
-  </div>
+      <p class="pt-4 text-center text-xs text-slate-400 dark:text-slate-500">
+        © 2026 ANI 사용자 통계. All rights reserved.
+      </p>
+    </div>
+  </BaseLayout>
 </template>

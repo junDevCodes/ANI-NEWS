@@ -2,7 +2,7 @@
 import { SUGGESTION_TAGS } from "@/features/search/model/searchStore";
 import type { SuggestionTag } from "@/entities/search/model/types";
 import { useSpeechRecognition } from "@/shared/lib/hooks/useSpeechRecognition";
-import { SuggestionTags, TheHeader, TheSideNav } from "@/shared/ui";
+import { SuggestionTags, BaseLayout } from "@/shared/ui";
 import { ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import HeroSection from "./HeroSection.vue";
@@ -79,30 +79,26 @@ async function handleTagClick(tag: SuggestionTag): Promise<void> {
 </script>
 
 <template>
-  <div
-    class="mesh-bg font-sans text-slate-900 dark:text-slate-100 h-screen flex flex-col transition-colors duration-150 overflow-y-hidden"
-  >
-    <TheHeader />
+  <BaseLayout active-nav-id="home" main-class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 pt-14 pb-8 relative">
+    <div class="w-full max-w-[840px] flex flex-col items-center">
+      <HeroSection />
+      <SearchBox ref="searchBoxRef" v-model="searchQuery" :is-loading="isSubmitting" :disabled="isSubmitting"
+        @submit="handleSearch" @attach-click="handleAttachClick"
+        @voice-click="handleVoiceClick" />
+      <SuggestionTags :tags="SUGGESTION_TAGS" :disabled="isSubmitting" @tag-click="handleTagClick">
+        <template #custom-tag>
+          <button
+            class="glass-pill-reverse px-5 py-2 rounded-full text-sm font-medium text-slate-300 dark:text-slate-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            @click="isSearchModalOpen = true">
+            <span class="material-symbols-outlined text-[18px]">public</span>
+            뉴스 검색
+          </button>
+        </template>
+      </SuggestionTags>
+    </div>
 
-    <main class="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 pt-14 pb-8 relative">
-      <div class="w-full max-w-[840px] flex flex-col items-center">
-        <HeroSection />
-        <SearchBox ref="searchBoxRef" v-model="searchQuery" :is-loading="isSubmitting" :disabled="isSubmitting"
-          @submit="handleSearch" @attach-click="handleAttachClick"
-          @voice-click="handleVoiceClick" />
-        <SuggestionTags :tags="SUGGESTION_TAGS" :disabled="isSubmitting" @tag-click="handleTagClick">
-          <template #custom-tag>
-            <button
-              class="glass-pill-reverse px-5 py-2 rounded-full text-sm font-medium text-slate-300 dark:text-slate-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              @click="isSearchModalOpen = true">
-              <span class="material-symbols-outlined text-[18px]">public</span>
-              뉴스 검색
-            </button>
-          </template>
-        </SuggestionTags>
-      </div>
-    </main>
-    <TheSideNav active-id="home" />
-    <SearchModal v-model="isSearchModalOpen"/>
-  </div>
+    <template #footer>
+      <SearchModal v-model="isSearchModalOpen"/>
+    </template>
+  </BaseLayout>
 </template>
