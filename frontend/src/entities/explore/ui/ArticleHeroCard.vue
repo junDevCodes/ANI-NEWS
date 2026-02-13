@@ -3,16 +3,9 @@
  * ArticleHeroCard 컴포넌트
  * 대형 히어로 기사 카드 (피처드 뉴스)
  */
-import { ref } from 'vue';
 import type { ExploreArticle } from '@/entities/explore'
 import { Icon } from '@/shared/ui';
 import { getCategoryStyle } from '@/shared/lib/categoryStyle';
-
-const showImage = ref(true);
-
-function handleImageError() {
-  showImage.value = false;
-}
 
 // ============================================
 // Props 정의
@@ -144,11 +137,10 @@ defineEmits<{
         class="w-full md:w-[320px] h-[210px] rounded-2xl overflow-hidden shadow-sm relative"
       >
         <img
-          v-if="article.imageUrl && showImage"
+          v-if="article.imageUrl"
           :src="article.imageUrl"
           :alt="article.title"
           class="w-full h-full object-cover transition-opacity duration-300"
-          @error="handleImageError"
         />
         <template v-else>
           <!-- 그라디언트 + 아이콘 -->

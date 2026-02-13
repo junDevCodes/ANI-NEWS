@@ -3,16 +3,9 @@
  * ArticleSmallCard 컴포넌트
  * 소형 기사 카드 (glass-card 스타일)
  */
-import { ref } from 'vue';
 import type { ExploreArticle } from '@/entities/explore'
 import { Icon } from '@/shared/ui';
 import { getCategoryStyle } from '@/shared/lib/categoryStyle';
-
-const showImage = ref(true);
-
-function handleImageError() {
-  showImage.value = false;
-}
 
 // ============================================
 // Props 정의
@@ -43,11 +36,10 @@ defineEmits<{
     <!-- 이미지 / Placeholder -->
     <div class="h-32 rounded-xl overflow-hidden">
       <img
-        v-if="article.imageUrl && showImage"
+        v-if="article.imageUrl"
         :src="article.imageUrl"
         :alt="article.title"
         class="w-full h-full object-cover transition-opacity duration-300"
-        @error="handleImageError"
       />
       <div
         v-else
