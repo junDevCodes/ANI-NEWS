@@ -58,7 +58,7 @@ function handleLikeClick(articleId: number): void {
 
       <div
         v-else
-        class="max-w-[1400px] mx-auto px-6 lg:px-10 py-8 grid grid-cols-12 gap-8"
+        class="max-w-[1400px] mx-auto px-20 py-8 grid grid-cols-12 gap-8"
       >
         <div class="col-span-12 lg:col-span-8 space-y-10">
           <ArticleHeroCard

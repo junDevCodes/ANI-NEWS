@@ -40,6 +40,7 @@ defineEmits<{
         :src="article.imageUrl"
         :alt="article.title"
         class="w-full h-full object-cover transition-opacity duration-300"
+        referrerpolicy="no-referrer"
       />
       <div
         v-else

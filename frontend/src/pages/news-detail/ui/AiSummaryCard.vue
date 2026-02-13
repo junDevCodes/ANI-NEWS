@@ -87,6 +87,7 @@ function changeIcon(change: string): string {
               :src="imageUrl"
               :alt="title"
               class="w-full sm:w-40 h-28 object-cover rounded-lg"
+              referrerpolicy="no-referrer"
             />
           </div>
           <p
@@ -160,6 +161,7 @@ function changeIcon(change: string): string {
               :src="imageUrl"
               :alt="title"
               class="w-full sm:w-40 h-28 object-cover rounded-lg"
+              referrerpolicy="no-referrer"
             />
           </div>
           <p

@@ -86,6 +86,7 @@ defineEmits<{
               alt="출처 로고"
               class="w-5 h-5 rounded-full object-cover"
               @error="($event.target as HTMLImageElement).style.display = 'none'"
+              referrerpolicy="no-referrer"
             />
             <Icon v-else name="article" class="w-5 h-5 text-slate-400" />
             <div class="flex items-center gap-2 justify-end">
@@ -112,6 +113,7 @@ defineEmits<{
               alt="출처 로고"
               class="w-5 h-5 rounded-full object-cover"
               @error="($event.target as HTMLImageElement).style.display = 'none'"
+              referrerpolicy="no-referrer"
             />
             <Icon v-else name="article" class="w-5 h-5 text-slate-400" />
             <div class="flex items-center gap-2 justify-end">
@@ -141,6 +143,7 @@ defineEmits<{
           :src="article.imageUrl"
           :alt="article.title"
           class="w-full h-full object-cover transition-opacity duration-300"
+          referrerpolicy="no-referrer"
         />
         <template v-else>
           <!-- 그라디언트 + 아이콘 -->
