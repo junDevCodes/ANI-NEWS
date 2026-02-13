@@ -168,6 +168,7 @@ function formatDate(dateString: string): string {
                             <div v-if="store.rels.source.logo_url"
                                 class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
                                 <img :src="store.rels.source.logo_url" :alt="store.rels.source.name"
+                                    referrerpolicy="no-referrer"
                                     class="w-full h-full object-cover" />
                             </div>
                             <div v-else
