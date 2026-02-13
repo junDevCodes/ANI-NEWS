@@ -8,6 +8,8 @@ RAG 프롬프트 빌더 (RAGPromptBuilder)
 import logging
 from typing import List, Optional
 
+from django.utils import timezone
+
 from chat.services.article_ranker import RankedArticle
 from chat.services.intent_classifier import ClassifiedIntent, IntentType
 
@@ -76,9 +78,13 @@ class RAGPromptBuilder:
             user_preferences, context_summary, custom_instructions,
         )
 
-        # 5. 조립
+        # 5. 현재 날짜 (LLM이 "이번 주", "오늘" 등 시간 표현을 정확히 이해하도록)
+        today_str = timezone.now().strftime("%Y년 %m월 %d일")
+
+        # 6. 조립
         parts = [
             instruction,
+            f"오늘 날짜: {today_str}",
             "",
             "=== 참고 기사 ===",
             article_context,
@@ -271,6 +277,10 @@ class RAGPromptBuilder:
                 "사용자의 질문에 친절하고 정확하게 답변하라. "
                 "모르는 것은 모른다고 답하라.",
             ]
+
+        # 현재 날짜 주입
+        today_str = timezone.now().strftime("%Y년 %m월 %d일")
+        parts.append(f"\n오늘 날짜: {today_str}")
 
         if custom_instructions:
             parts.append(

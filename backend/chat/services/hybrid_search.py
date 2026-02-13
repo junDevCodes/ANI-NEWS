@@ -195,10 +195,21 @@ class HybridSearchService:
     # ES 텍스트 검색 (multi_match, Nori)
     # ============================================================
 
+    # 날짜 최신성 가중치 파라미터
+    RECENCY_DECAY_SCALE = "7d"     # 7일 이내 기사는 거의 감점 없음
+    RECENCY_DECAY_OFFSET = "1d"    # 1일 이내는 완전 만점
+    RECENCY_DECAY_VALUE = 0.5      # scale 거리에서 점수가 50%로 감쇠
+    RECENCY_BOOST_WEIGHT = 1.5     # 최신성 가중치 (텍스트 점수와 곱하기)
+
     def _search_text(
         self, query: str, filters: List[Dict], limit: int
     ) -> List[Dict]:
-        """ES multi_match 텍스트 검색"""
+        """ES multi_match 텍스트 검색 (날짜 최신성 가중치 포함)
+
+        function_score + gauss decay를 사용하여 최신 기사에 더 높은
+        점수를 부여한다. 텍스트 관련도와 날짜 최신성을 곱(multiply)하여
+        최종 점수를 산출한다.
+        """
         es = self._es
 
         bool_query: Dict[str, Any] = {
@@ -213,9 +224,31 @@ class HybridSearchService:
             "filter": filters,
         }
 
+        # function_score: 텍스트 관련도 x 날짜 최신성 가중치
+        function_score_query: Dict[str, Any] = {
+            "function_score": {
+                "query": {"bool": bool_query},
+                "functions": [
+                    {
+                        "gauss": {
+                            self.DATE_FIELD: {
+                                "origin": "now",
+                                "scale": self.RECENCY_DECAY_SCALE,
+                                "offset": self.RECENCY_DECAY_OFFSET,
+                                "decay": self.RECENCY_DECAY_VALUE,
+                            }
+                        },
+                        "weight": self.RECENCY_BOOST_WEIGHT,
+                    }
+                ],
+                "score_mode": "sum",
+                "boost_mode": "multiply",
+            }
+        }
+
         result = es.search(
             index=self.es_index,
-            query={"bool": bool_query},
+            query=function_score_query,
             size=limit,
             highlight={
                 "fields": {
@@ -408,6 +441,21 @@ class HybridSearchService:
 
         return filters
 
+    # 시간 필터 점진적 완화 순서 (today → 3days → week → month → None)
+    TIME_RANGE_ESCALATION = {
+        "today": "3days",
+        "3days": "week",
+        "week": "month",
+        "month": None,
+    }
+
+    @classmethod
+    def get_next_time_range(cls, current: Optional[str]) -> Optional[str]:
+        """현재 시간 범위의 다음 완화 단계를 반환한다. None이면 더 이상 완화 불가."""
+        if current is None:
+            return None
+        return cls.TIME_RANGE_ESCALATION.get(current)
+
     @staticmethod
     def _time_range_to_date(time_range: str) -> Optional[str]:
         """시간 범위 문자열을 ES range 쿼리용 날짜 문자열로 변환"""
@@ -415,6 +463,8 @@ class HybridSearchService:
 
         if time_range == "today":
             target = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        elif time_range == "3days":
+            target = now - timedelta(days=3)
         elif time_range == "week":
             target = now - timedelta(days=7)
         elif time_range == "month":
@@ -431,6 +481,8 @@ class HybridSearchService:
 
         if time_range == "today":
             return now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if time_range == "3days":
+            return now - timedelta(days=3)
         if time_range == "week":
             return now - timedelta(days=7)
         if time_range == "month":
