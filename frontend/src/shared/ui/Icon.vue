@@ -17,7 +17,7 @@ const iconStyle = computed(() => ({
 
 <template>
     <span
-        class="material-symbols-outlined icon-glyph block"
+        class="material-symbols-outlined icon-glyph block select-none"
         :style="iconStyle"
         :data-icon-name="props.name"
     >

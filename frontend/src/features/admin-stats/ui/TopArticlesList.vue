@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TopArticle } from "@/entities/admin-stats/model/types";
+import { Icon } from "@/shared/ui";
 
 defineProps<{
   articles: TopArticle[];
@@ -39,11 +40,11 @@ defineProps<{
         </div>
         <div class="flex items-center gap-3 text-xs text-gray-400 flex-shrink-0">
           <span class="flex items-center gap-1">
-            <span class="material-symbols-outlined text-[14px]">visibility</span>
+            <Icon name="visibility" class="text-[14px]" />
             {{ article.view_count }}
           </span>
           <span class="flex items-center gap-1">
-            <span class="material-symbols-outlined text-[14px]">favorite</span>
+            <Icon name="favorite" class="text-[14px]" />
             {{ article.like_count }}
           </span>
         </div>
