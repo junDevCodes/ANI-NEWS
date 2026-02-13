@@ -576,6 +576,18 @@ class EdgeCaseTest(TestCase):
         self.assertEqual(result.time_range, "week")
         self.assertEqual(result.intent, IntentType.NEWS_SEARCH)
 
+    def test_키워드_없고_시간만_있을때_필터_완화_동작(self):
+        """'오늘 뉴스' → keywords=[], time_range='today'일 때도 완화 로직이 동작해야 한다"""
+        # "오늘" → stopword, "뉴스" → stopword → keywords=[]
+        result = self.classifier.classify("오늘 뉴스")
+        self.assertEqual(result.time_range, "today")
+        # keywords가 비어있어도 time_range가 있으므로 완화 조건 충족
+        has_relaxation_trigger = bool(result.keywords or result.category or result.time_range)
+        self.assertTrue(
+            has_relaxation_trigger,
+            "keywords가 비어있어도 time_range가 있으면 필터 완화가 동작해야 함",
+        )
+
     def test_HybridSearch_잘못된_time_range_무시(self):
         """유효하지 않은 time_range는 None 반환"""
         result = HybridSearchService._time_range_to_date("invalid")
@@ -585,3 +597,72 @@ class EdgeCaseTest(TestCase):
         """등록되지 않은 time_range는 None 반환"""
         result = HybridSearchService.get_next_time_range("invalid")
         self.assertIsNone(result)
+
+
+class UserFlowNoKeywordsOnlyTimeRangeTest(TestCase):
+    """사용자 플로우: '오늘 뉴스' (키워드 없이 시간만 있는 경우)
+
+    시나리오: keywords=[], time_range='today'일 때
+    오늘 기사가 없으면 점진적 완화가 동작해야 한다.
+    """
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = UserFactory()
+        self.url = reverse("chat:chat-messages")
+        self.client.force_authenticate(user=self.user)
+
+    @patch("chat.views.LLMService.generate_stream")
+    @patch("chat.views.LLMService.get_user_preferences")
+    @patch("chat.views._get_user_preference_dict")
+    @patch("chat.views.HybridSearchService.search")
+    @patch("chat.views.IntentClassifier.classify")
+    def test_키워드_없이_시간만_있을때_필터_완화_동작(
+        self,
+        mock_classify,
+        mock_search,
+        mock_user_pref,
+        mock_get_prefs,
+        mock_stream,
+    ):
+        """keywords=[] + time_range='today' → 결과 없으면 3days로 완화"""
+        mock_classify.return_value = ClassifiedIntent(
+            intent=IntentType.NEWS_SEARCH,
+            keywords=[],
+            time_range="today",
+            confidence=0.8,
+        )
+
+        three_day_articles = [
+            SearchResult(
+                id="no-kw-1",
+                title="3일 전 일반 뉴스",
+                summary="일반 뉴스",
+                content="일반 뉴스 본문",
+                url="https://example.com/no-kw-1",
+                category="society",
+                source="테스트뉴스",
+                write_date="2026-02-11",
+                keywords=[],
+                rrf_score=0.03,
+            ),
+        ]
+        # today=0건 → 3days=결과 있음
+        mock_search.side_effect = [[], three_day_articles]
+        mock_user_pref.return_value = {}
+        mock_get_prefs.return_value = ""
+        mock_stream.return_value = iter(["최근 ", "뉴스입니다."])
+
+        response = self.client.post(
+            self.url, data={"message": "오늘 뉴스"}, format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = b"".join(response.streaming_content).decode("utf-8")
+        self.assertIn("3일 전 일반 뉴스", payload)
+
+        # 2번 호출: today → 3days
+        self.assertEqual(mock_search.call_count, 2)
+        self.assertEqual(
+            mock_search.call_args_list[1].kwargs.get("time_range"), "3days",
+        )

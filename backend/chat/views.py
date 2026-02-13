@@ -349,7 +349,7 @@ class ChatMessageView(APIView):
 
                     # 검색 결과 없으면 시간 범위를 점진적으로 완화하여 재검색
                     # today → 3days → week → month → (카테고리 제거) → 전체
-                    if not search_results and intent.keywords:
+                    if not search_results and (intent.keywords or intent.category or search_time_range):
                         current_range = search_time_range
                         current_category = intent.category
 
