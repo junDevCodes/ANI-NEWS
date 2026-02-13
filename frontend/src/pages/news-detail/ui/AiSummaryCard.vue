@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { Icon } from "@/shared/ui";
 import type { AiSummaryStructured } from "@/entities/article/model/types";
+import { ref } from "vue";
+
+const showImage = ref(true);
 
 defineProps<{
   structured: AiSummaryStructured | null;
@@ -80,7 +83,7 @@ function changeIcon(change: string): string {
           :class="{ 'flex-col sm:flex-row': imageUrl}"
         >
           <div
-            v-if="imageUrl"
+            v-if="imageUrl && showImage"
             class="shrink-0"
           >
             <img
@@ -88,6 +91,7 @@ function changeIcon(change: string): string {
               :alt="title"
               referrerpolicy="no-referrer"
               class="w-full sm:w-40 h-28 object-cover rounded-lg"
+              @error="showImage = false"
             />
           </div>
           <p
